@@ -27,3 +27,20 @@ test("paralyzed target gives melee advantage and an automatic critical hit", () 
   assert.equal(target.currentHP, 28);
   assert.match(state.log.join("\n"), /crit/i);
 });
+
+test("successful hit applies a declared condition unless the target is immune", () => {
+  const sting = new CombatActionModel({ name: "Sting", attackBonus: 10, damageFormula: "1", conditionPayload: { id: "poisoned", remainingRounds: 2 } });
+  const attacker = new CombatantModel({ name: "Spider", team: "enemy", actions: [sting] });
+  const target = new CombatantModel({ name: "Hero", team: "party", AC: 10 });
+  const immune = new CombatantModel({ name: "Immune", team: "party", AC: 10, conditionImmunities: ["poisoned"] });
+  const simulator = new EncounterSimulator({ combatants: [attacker, target, immune], options: { showDebugRun: true } });
+  const state = new SimulationState({ combatants: [attacker, target, immune], options: simulator.options, rng: () => 0 });
+  const stats = simulator.createRoundStats(state);
+
+  simulator.resolveAttackDamage(state, attacker, target, sting, new DiceRoller(() => 0.9), stats);
+  simulator.resolveAttackDamage(state, attacker, immune, sting, new DiceRoller(() => 0.9), stats);
+
+  assert.deepEqual(target.conditions.map(condition => condition.id), ["poisoned"]);
+  assert.deepEqual(immune.conditions, []);
+  assert.match(state.log.join("\n"), /immune.*poisoned/i);
+});

@@ -42,6 +42,7 @@ class CombatActionModel {
         this.atWill = data.atWill !== false && !this.uses && !this.recharge && !this.consumesSpellSlot
         this.consumesResource = data.consumesResource === true || this.uses > 0 || this.recharge > 0 || this.consumesSpellSlot
         this.condition = data.condition ?? ""
+        this.conditionPayload = normalizeConditionPayload(data.conditionPayload ?? data.condition)
         this.reaction = data.reaction && typeof data.reaction === "object" ? { ...data.reaction } : null
         this.effect = data.effect && typeof data.effect === "object" ? normalizeActiveEffect(data.effect) : null
         this.disabled = data.disabled === true
@@ -108,6 +109,7 @@ class CombatActionModel {
             components: this.components.map(action => action.clone()),
             alternatives: this.alternatives.map(action => action.clone()),
             effect: this.effect ? cloneActiveEffect(this.effect) : null,
+            conditionPayload: this.conditionPayload ? cloneConditionPayload(this.conditionPayload) : null,
             tags: [...this.tags]
         })
     }
@@ -1210,7 +1212,10 @@ class EncounterSimulator {
             const healing = roller.roll(action.healingFormula || "1d6")
             const applied = Math.max(0, Math.min(healing, target.maxHP - target.currentHP))
             target.currentHP += applied
-            if (target.currentHP > 0) activateCombatant(target)
+            if (target.currentHP > 0) {
+                activateCombatant(target)
+                target.conditions = target.conditions.filter(condition => condition.id !== "unconscious")
+            }
             actor.healingDone += applied
             roundStats[actor.team === "party" ? "partyHealing" : "enemyHealing"] += applied
             this.log(state, `${actor.name} лечит ${target.name} на ${applied}`)
@@ -1474,6 +1479,27 @@ class EncounterSimulator {
             name: attackPart.name || action.name,
             damageType: damageSource.damageType ?? attackPart.damageType ?? action.damageType
         }, damage, roundStats, { adjusted: true, roller })
+        this.applyCondition(state, actor, target, action)
+    }
+
+    applyCondition(state, actor, target, action) {
+        const payload = action?.conditionPayload
+        if (!payload?.supported) return false
+        if (target.conditionImmunities.includes(payload.id)) {
+            this.log(state, `[condition] ${target.name} is immune to ${payload.id}`)
+            return false
+        }
+        const condition = {
+            ...cloneConditionPayload(payload),
+            sourceCombatantId: actor.id,
+            sourceActionId: action.id
+        }
+        target.conditions = [
+            ...target.conditions.filter(entry => !(entry.id === condition.id && entry.sourceCombatantId === condition.sourceCombatantId)),
+            condition
+        ]
+        this.log(state, `[condition] ${actor.name} applies ${condition.id} to ${target.name}`)
+        return true
     }
 
     collectOnHitRiders(state, actor, target, action, attackPart, { critical = false } = {}) {
@@ -1592,6 +1618,7 @@ class EncounterSimulator {
         }
 
         this.applyDamage(state, actor, target, action, damage, roundStats, { adjusted: true, roller })
+        if (failed) this.applyCondition(state, actor, target, action)
     }
 
     rollTypedDamage(state, roller, source, fallback, target, { critical = false, multiplier = 1 } = {}) {
@@ -1728,6 +1755,13 @@ class EncounterSimulator {
             }
             this.log(state, `[death-save] ${target.name}: damage at 0 HP; failures ${target.deathFailures}/3${target.dead ? "; dead" : ""}`)
             return
+        }
+
+        if (target.currentHP <= 0 && !target.dead) {
+            target.conditions = [
+                ...target.conditions.filter(condition => condition.id !== "unconscious"),
+                { id: "unconscious", level: 1, sourceCombatantId: "", sourceActionId: "", remainingRounds: 0, endSave: null, supported: true }
+            ]
         }
 
         if (target.currentHP <= 0 && this.tryRelentlessRage(state, target, applied, hpBeforeDamage, roller)) {
@@ -1923,6 +1957,11 @@ class EncounterSimulator {
     }
 
     expireActiveEffects(combatant, state = null) {
+        if (Array.isArray(combatant.conditions)) {
+            combatant.conditions = combatant.conditions
+                .map(condition => condition.remainingRounds ? { ...condition, remainingRounds: Math.max(0, condition.remainingRounds - 1) } : condition)
+                .filter(condition => !condition.remainingRounds || condition.remainingRounds > 0)
+        }
         if (!Array.isArray(combatant.activeEffects) || !combatant.activeEffects.length) return
         const decremented = combatant.activeEffects
             .map(effect => {
@@ -4096,6 +4135,23 @@ function normalizeConditionEndSave(value) {
     const ability = cleanFormula(value.ability).toLowerCase()
     const dc = toNumber(value.dc, 0)
     return ability && dc > 0 ? { ability, dc } : null
+}
+
+function normalizeConditionPayload(value) {
+    const row = value && typeof value === "object" ? value : { id: value }
+    const id = normalizeConditionId(row.id ?? row.condition)
+    if (!id) return null
+    return {
+        id,
+        level: id === "exhaustion" ? clampInteger(row.level, 1, 6, 1) : 1,
+        remainingRounds: clampInteger(row.remainingRounds ?? row.durationRounds, 0, 100, 0),
+        endSave: normalizeConditionEndSave(row.endSave),
+        supported: row.supported !== false
+    }
+}
+
+function cloneConditionPayload(payload) {
+    return { ...payload, endSave: payload.endSave ? { ...payload.endSave } : null }
 }
 
 function normalizeConditions(values) {
