@@ -44,3 +44,13 @@ test("successful hit applies a declared condition unless the target is immune", 
   assert.deepEqual(immune.conditions, []);
   assert.match(state.log.join("\n"), /immune.*poisoned/i);
 });
+
+test("incapacitated combatant cannot take a turn", () => {
+  const actor = new CombatantModel({ name: "Stunned", conditions: ["stunned"], actions: [new CombatActionModel({ damageFormula: "9" })] });
+  const enemy = new CombatantModel({ name: "Enemy", team: "enemy" });
+  const simulator = new EncounterSimulator({ combatants: [actor, enemy] });
+  const state = new SimulationState({ combatants: [actor, enemy], options: simulator.options, rng: () => 0 });
+
+  assert.equal(simulator.runTurn(state, actor, new DiceRoller(() => 0), simulator.createRoundStats(state)), false);
+  assert.equal(enemy.currentHP, enemy.maxHP);
+});

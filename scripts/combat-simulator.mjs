@@ -1016,7 +1016,7 @@ class EncounterSimulator {
     }
 
     canAct(combatant) {
-        return combatant.currentHP > 0 && combatant.lifeState === "active" && combatant.dead !== true
+        return combatant.currentHP > 0 && combatant.lifeState === "active" && combatant.dead !== true && !hasCondition(combatant, "incapacitated") && !hasCondition(combatant, "stunned") && !hasCondition(combatant, "paralyzed") && !hasCondition(combatant, "petrified") && !hasCondition(combatant, "unconscious")
     }
 
     refreshStartOfTurnDefenses(combatant) {
@@ -4208,7 +4208,9 @@ function createSpawnPosition(combatant, index = 0, rng = Math.random, options = 
 }
 
 function getMovementCells(actor) {
-    return Math.max(0, toNumber(actor?.speed, 0) / 5)
+    if (hasCondition(actor, "grappled") || hasCondition(actor, "restrained") || hasCondition(actor, "stunned") || hasCondition(actor, "paralyzed") || hasCondition(actor, "petrified") || hasCondition(actor, "unconscious")) return 0
+    const base = Math.max(0, toNumber(actor?.speed, 0) / 5)
+    return hasCondition(actor, "prone") ? Math.floor(base / 2) : base
 }
 
 function positionsDiffer(left, right) {
