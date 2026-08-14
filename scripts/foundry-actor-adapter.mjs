@@ -128,7 +128,7 @@ class FoundryActorAdapter {
             resistances: getTraitValues(actor, "dr"),
             vulnerabilities: getTraitValues(actor, "dv"),
             immunities: getTraitValues(actor, "di"),
-            conditions: [],
+            conditions: getActorConditions(actor),
             conditionImmunities: getTraitValues(actor, "ci"),
             passiveEffects,
             warnings
@@ -1030,12 +1030,13 @@ function mapActivityAction(activity, item, actor, context) {
     const damageFormula = joinFormulaParts(damageParts.map(part => part.formula))
     const healingFormula = resolveFormulaReferences(getActivityHealingFormula(activity, item), actor, context, item, activity)
     const hasSave = hasActivitySave(activity)
+    const conditionPayload = getActivityConditionPayload(activity, item)
     const actionType = healingFormula ? "heal" : (type === "save" || (type === "damage" && hasSave) ? "save" : (type === "damage" ? "damage" : "attack"))
     const attackTags = actionType === "attack" ? [...new Set([...getActivityAttackTags(activity, item, actor, context), ...getWeaponPropertyTags(item)])] : []
     const reactionAction = mapReactionSpellAction(activity, item)
     if (reactionAction && !damageFormula && !healingFormula) return reactionAction
 
-    if (!damageFormula && !healingFormula) return null
+    if (!damageFormula && !healingFormula && !conditionPayload) return null
     if (!["attack", "save", "heal", "damage"].includes(type) && !damageFormula && !healingFormula) return null
 
     const target = getActivityTarget(activity, item)
@@ -1071,6 +1072,7 @@ function mapActivityAction(activity, item, actor, context) {
         attackBonus,
         saveDC,
         saveAbility: getActivitySaveAbility(activity) || "dex",
+        conditionPayload,
         damageFormula,
         healingFormula,
         damageType,
@@ -2840,6 +2842,74 @@ function getTraitValues(actor, key) {
     if (Array.isArray(value)) return value.map(entry => String(entry).trim()).filter(Boolean)
     if (value instanceof Set) return [...value]
     return []
+}
+
+const CONDITION_IDS = new Set([
+    "blinded", "charmed", "deafened", "exhaustion", "frightened", "grappled",
+    "incapacitated", "invisible", "paralyzed", "petrified", "poisoned", "prone",
+    "restrained", "stunned", "unconscious"
+])
+
+function canonicalConditionId(value) {
+    const id = cleanFormula(value).toLowerCase().replace(/^.*[.:]/, "").replace(/[\s_]+/g, "-")
+    return CONDITION_IDS.has(id) ? id : ""
+}
+
+function conditionStatusRow(value) {
+    const rawId = cleanFormula(value).toLowerCase().replace(/^.*[.:]/, "").replace(/[\s_]+/g, "-")
+    if (!rawId) return null
+    const id = canonicalConditionId(rawId)
+    return { id: id || rawId, supported: Boolean(id) }
+}
+
+function conditionSourceIds(effect) {
+    const origin = cleanFormula(effect?.origin)
+    return {
+        sourceCombatantId: origin.match(/(?:^|\.)Actor\.([^.]+)/i)?.[1] ?? origin,
+        sourceActionId: origin.match(/(?:^|\.)Item\.([^.]+)/i)?.[1] ?? cleanFormula(effect?.id ?? effect?._id)
+    }
+}
+
+function getActorConditions(actor) {
+    return collectionContents(actor?.effects).flatMap(effect => {
+        const source = conditionSourceIds(effect)
+        const statuses = effect?.statuses instanceof Set
+            ? [...effect.statuses]
+            : Array.isArray(effect?.statuses) ? effect.statuses : [effect?.statusId, effect?.system?.statusId]
+        return statuses.map(conditionStatusRow).filter(Boolean).map(status => ({
+            id: status.id,
+            sourceCombatantId: source.sourceCombatantId,
+            sourceActionId: source.sourceActionId,
+            durationRounds: clampInteger(effect?.duration?.rounds, 0, 100, 0),
+            remainingRounds: clampInteger(effect?.duration?.remaining ?? effect?.duration?.rounds, 0, 100, 0),
+            supported: status.supported
+        }))
+    })
+}
+
+function getActivityConditionPayload(activity, item) {
+    const candidates = [
+        activity?.condition,
+        activity?.conditionId,
+        activity?.effects?.condition,
+        activity?.effects?.conditionId,
+        ...(Array.isArray(activity?.effects) ? activity.effects.flatMap(effect => [effect?.condition, effect?.conditionId, effect?.statusId]) : []),
+        item?.system?.condition,
+        item?.system?.conditionId
+    ]
+    const status = candidates.map(conditionStatusRow).find(Boolean)
+    if (!status) return null
+    const rawDuration = activity?.duration?.value ?? activity?.duration?.rounds ?? item?.system?.duration?.value
+    const durationIsValid = rawDuration == null || rawDuration === "" || (Number.isFinite(Number(rawDuration)) && Number(rawDuration) >= 0)
+    const durationRounds = clampInteger(rawDuration, 0, 100, 0)
+    const ability = cleanFormula(activity?.save?.ability ?? activity?.save?.abilityId)
+    const dc = readNumber(activity?.save?.dc?.value ?? activity?.save?.dc, 0)
+    return {
+        id: status.id,
+        durationRounds,
+        endSave: activity?.effects?.saveAtEnd === true && ability && dc > 0 ? { ability, dc } : null,
+        supported: status.supported && durationIsValid && (activity?.effects?.saveAtEnd !== true || Boolean(ability && dc > 0))
+    }
 }
 
 async function resolveActor(uuid) {

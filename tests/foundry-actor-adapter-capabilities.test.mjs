@@ -128,7 +128,7 @@ test("CONDITION-1 ci is not current condition", () => {
   assert.deepEqual(combatant.conditionImmunities, ["poisoned"]);
 });
 
-test("CONDITION-2 unsupported condition metadata is disclosed", () => {
+test("CONDITION-2 condition metadata is executable and disclosed", () => {
   const conditionOnly = new CombatActionModel({
     name: "Poison Gaze",
     type: "save",
@@ -142,6 +142,7 @@ test("CONDITION-2 unsupported condition metadata is disclosed", () => {
     name: "Medusa",
     team: "enemy",
     maxHP: 100,
+    conditions: [{ id: "poisoned", sourceCombatantId: "snake", remainingRounds: 2 }],
     conditionImmunities: ["poisoned"],
     actions: [conditionOnly]
   });
@@ -151,12 +152,16 @@ test("CONDITION-2 unsupported condition metadata is disclosed", () => {
   const plan = app.renderActionPlan(combatant.actions);
   const snapshot = app.buildDebugActionSnapshot("condition-test");
 
-  assert.equal(conditionOnly.supportStatus, "unsupported");
-  assert.equal(conditionOnly.executable, false);
+  assert.equal(conditionOnly.supportStatus, "supported");
+  assert.equal(conditionOnly.executable, true);
+  assert.match(details, /Активные состояния/i);
+  assert.match(details, /Отравлен.*2 раунд/i);
+  assert.match(details, /помеха атак/i);
   assert.match(details, /Иммунитеты к состояниям/i);
-  assert.match(details, /не учитывается/i);
-  assert.doesNotMatch(plan, /Poison Gaze/);
+  assert.match(details, /учитываются симулятором/i);
+  assert.match(plan, /Poison Gaze/);
   assert.deepEqual(snapshot.combatants[0].conditionImmunities, ["poisoned"]);
-  assert.equal(snapshot.combatants[0].actions[0].supportStatus, "unsupported");
-  assert.equal(snapshot.combatants[0].actions[0].executable, false);
+  assert.equal(snapshot.combatants[0].conditions[0].sourceCombatantId, "snake");
+  assert.equal(snapshot.combatants[0].actions[0].supportStatus, "supported");
+  assert.equal(snapshot.combatants[0].actions[0].executable, true);
 });

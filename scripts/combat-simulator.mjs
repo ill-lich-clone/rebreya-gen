@@ -3,6 +3,7 @@ import { normalizeCombatBehaviorSettings } from "./combat-behavior-settings.mjs"
 class CombatActionModel {
     constructor(data = {}) {
         const hasDeclaredDamage = hasDeclaredDamagePayload(data)
+        const seedConditionPayload = normalizeConditionPayload(data.conditionPayload ?? data.condition)
         this.id = data.id ?? createId("action")
         this.name = data.name ?? "Атака"
         this.type = data.type ?? "attack"
@@ -11,12 +12,12 @@ class CombatActionModel {
         this.saveDC = toNumber(data.saveDC, 12)
         this.saveAbility = data.saveAbility ?? "dex"
         const offensiveType = ["attack", "save", "damage"].includes(this.type)
-        const fallbackDamageFormula = cleanFormula(data.damageFormula || (offensiveType ? "1d6" : ""))
+        const fallbackDamageFormula = cleanFormula(data.damageFormula || (offensiveType && !seedConditionPayload ? "1d6" : ""))
         const seedDamageParts = normalizeDamageParts(data.damageParts, {
             formula: fallbackDamageFormula,
             type: cleanFormula(data.damageType ?? "")
         })
-        this.damageFormula = cleanFormula(data.damageFormula || joinDamagePartFormulas(seedDamageParts) || (offensiveType ? "1d6" : ""))
+        this.damageFormula = cleanFormula(data.damageFormula || joinDamagePartFormulas(seedDamageParts) || (offensiveType && !seedConditionPayload ? "1d6" : ""))
         this.healingFormula = cleanFormula(data.healingFormula || "")
         this.damageType = cleanFormula(data.damageType ?? damagePartsTypeLabel(seedDamageParts))
         this.damageParts = seedDamageParts
@@ -42,7 +43,7 @@ class CombatActionModel {
         this.atWill = data.atWill !== false && !this.uses && !this.recharge && !this.consumesSpellSlot
         this.consumesResource = data.consumesResource === true || this.uses > 0 || this.recharge > 0 || this.consumesSpellSlot
         this.condition = data.condition ?? ""
-        this.conditionPayload = normalizeConditionPayload(data.conditionPayload ?? data.condition)
+        this.conditionPayload = seedConditionPayload
         this.reaction = data.reaction && typeof data.reaction === "object" ? { ...data.reaction } : null
         this.effect = data.effect && typeof data.effect === "object" ? normalizeActiveEffect(data.effect) : null
         this.disabled = data.disabled === true
@@ -150,13 +151,21 @@ class CombatantModel {
         this.vulnerabilities = normalizeStrings(data.vulnerabilities)
         this.immunities = normalizeStrings(data.immunities)
         this.conditions = normalizeConditions(data.conditions)
+        this.baseMaxHP = clampInteger(data.baseMaxHP ?? this.maxHP, 1, 9999, this.maxHP)
+        if (getExhaustionLevel(this) >= 4) {
+            this.maxHP = Math.max(1, Math.floor(this.baseMaxHP / 2))
+            this.currentHP = Math.min(this.currentHP, this.maxHP)
+        }
         this.conditionImmunities = normalizeStrings(data.conditionImmunities)
         this.passiveEffects = normalizePassiveEffects(data.passiveEffects)
         this.activeEffects = normalizeActiveEffects(data.activeEffects)
         this.abilityGroups = buildAbilityGroups(this)
         this.manual = data.manual === true
         this.excluded = data.excluded === true
-        this.warnings = Array.isArray(data.warnings) ? [...data.warnings] : []
+        this.warnings = uniqueStrings([
+            ...(Array.isArray(data.warnings) ? data.warnings : []),
+            ...this.conditions.filter(condition => condition.supported === false).map(condition => `unsupported condition: ${condition.id}`)
+        ])
         this.initiative = toNumber(data.initiative, 0)
         this.turns = clampInteger(data.turns, 0, 1000, 0)
         this.damageDealt = toNumber(data.damageDealt, 0)
@@ -171,7 +180,7 @@ class CombatantModel {
         this.temporaryResistances = normalizeStrings(data.temporaryResistances)
         this.fellToZero = data.fellToZero === true
         this.firstDropRound = clampInteger(data.firstDropRound, 0, 1000, 0)
-        this.dead = data.dead === true || data.lifeState === "dead"
+        this.dead = data.dead === true || data.lifeState === "dead" || getExhaustionLevel(this) >= 6
         this.lifeState = normalizeLifeState(data.lifeState, this.currentHP, this.dead)
         this.deathSuccesses = clampInteger(data.deathSuccesses, 0, 3, 0)
         this.deathFailures = clampInteger(data.deathFailures, 0, 3, 0)
@@ -572,6 +581,12 @@ class EncounterSimulator {
             if (state.options.useDeathSaves && combatant.team === "party" && combatant.lifeState === "unstable" && !combatant.dead) {
                 this.rollDeathSave(state, combatant, roller)
             }
+            if (combatant.currentHP > 0 && !combatant.dead && combatant.lifeState === "active") {
+                combatant.turns += 1
+                combatant.roundsAlive += 1
+                this.expireActiveEffects(combatant, state, roller)
+                return true
+            }
             return false
         }
 
@@ -580,7 +595,7 @@ class EncounterSimulator {
         this.refreshStartOfTurnDefenses(combatant)
         if (this.consumeSkipTurnEffect(state, combatant)) {
             this.grantEndOfTurnEffects(state, combatant, roller)
-            this.expireActiveEffects(combatant, state)
+            this.expireActiveEffects(combatant, state, roller)
             return true
         }
         combatant.legendaryActionsRemaining = combatant.legendaryActionsMax ?? getLegendaryActionBudget(combatant)
@@ -595,7 +610,7 @@ class EncounterSimulator {
             bonusActionUsed = true
             if (this.getWinner(state)) {
                 this.grantEndOfTurnEffects(state, combatant, roller)
-                this.expireActiveEffects(combatant, state)
+                this.expireActiveEffects(combatant, state, roller)
                 return true
             }
         }
@@ -604,7 +619,7 @@ class EncounterSimulator {
         if (!action || !hasActionAvailable(combatant)) {
             this.tryDodge(state, combatant)
             this.grantEndOfTurnEffects(state, combatant, roller)
-            this.expireActiveEffects(combatant, state)
+            this.expireActiveEffects(combatant, state, roller)
             combatant.turnSpellCast = null
             combatant.turnActionSpent = false
             return true
@@ -617,7 +632,7 @@ class EncounterSimulator {
         this.prepareMovementForAction(state, combatant, action, roller, roundStats)
         if (!hasActionAvailable(combatant)) {
             this.grantEndOfTurnEffects(state, combatant, roller)
-            this.expireActiveEffects(combatant, state)
+            this.expireActiveEffects(combatant, state, roller)
             combatant.turnSpellCast = null
             combatant.turnActionSpent = false
             return true
@@ -626,7 +641,7 @@ class EncounterSimulator {
         if (!this.canActionAffectAnyTarget(state, combatant, action)) {
             this.tryDodge(state, combatant)
             this.grantEndOfTurnEffects(state, combatant, roller)
-            this.expireActiveEffects(combatant, state)
+            this.expireActiveEffects(combatant, state, roller)
             combatant.turnSpellCast = null
             combatant.turnActionSpent = false
             return true
@@ -635,7 +650,7 @@ class EncounterSimulator {
 
         if (this.getWinner(state)) {
             this.grantEndOfTurnEffects(state, combatant, roller)
-            this.expireActiveEffects(combatant, state)
+            this.expireActiveEffects(combatant, state, roller)
             combatant.turnSpellCast = null
             combatant.turnActionSpent = false
             return true
@@ -647,7 +662,7 @@ class EncounterSimulator {
         }
 
         this.grantEndOfTurnEffects(state, combatant, roller)
-        this.expireActiveEffects(combatant, state)
+        this.expireActiveEffects(combatant, state, roller)
         combatant.turnSpellCast = null
         combatant.turnActionSpent = false
 
@@ -935,6 +950,10 @@ class EncounterSimulator {
 
     chooseMovementPosition(state, actor, target, rangeFeet, movementCells, action = null) {
         const directPosition = moveTowardRange(actor, target, rangeFeet / 5, movementCells)
+        if (!canMoveCloserUnderConditions(actor, target, directPosition)) {
+            this.logReasoning(state, `${actor.name} cannot approach ${target.name} while frightened`)
+            return clonePosition(actor.position)
+        }
         const choice = chooseTacticalMovementPosition(state, actor, target, rangeFeet, movementCells, action, directPosition)
         if (state?.options?.showDecisionReasons && choice.changed) {
             const aggression = getCombatantAggressionProfile(actor)
@@ -1498,6 +1517,7 @@ class EncounterSimulator {
             ...target.conditions.filter(entry => !(entry.id === condition.id && entry.sourceCombatantId === condition.sourceCombatantId)),
             condition
         ]
+        syncExhaustionState(target)
         this.log(state, `[condition] ${actor.name} applies ${condition.id} to ${target.name}`)
         return true
     }
@@ -1611,6 +1631,12 @@ class EncounterSimulator {
             : { total: 0 }
         const damage = damageResult.total + riderResult.total
         this.log(state, `[save] ${target.name} vs ${action.name}: ${action.saveAbility} d20 ${d20} + ${saveBonus}${activeBonus.label} = ${saveRoll} vs DC ${action.saveDC} => ${failed ? "fail" : "success"}${damage > 0 ? `; x${multiplier}; damage ${describeAdjustedDamage(damageResult.adjustedParts)} = ${damage}` : ""}`)
+        const conditionApplied = failed ? this.applyCondition(state, actor, target, action) : false
+
+        if (damage <= 0 && conditionApplied) {
+            this.log(state, `${target.name} suffers ${action.conditionPayload.id} from ${action.name}`)
+            return
+        }
 
         if (damage <= 0) {
             this.log(state, `${target.name} избегает эффекта ${action.name}`)
@@ -1618,7 +1644,6 @@ class EncounterSimulator {
         }
 
         this.applyDamage(state, actor, target, action, damage, roundStats, { adjusted: true, roller })
-        if (failed) this.applyCondition(state, actor, target, action)
     }
 
     rollTypedDamage(state, roller, source, fallback, target, { critical = false, multiplier = 1 } = {}) {
@@ -1626,8 +1651,9 @@ class EncounterSimulator {
     }
 
     rollDamageParts(roller, source, fallback, { critical = false } = {}) {
+        const conditionOnly = Boolean(source?.conditionPayload || fallback?.conditionPayload)
         const parts = normalizeDamageParts(source?.damageParts, {
-            formula: source?.damageFormula || fallback?.damageFormula || "1d6",
+            formula: source?.damageFormula || fallback?.damageFormula || (conditionOnly ? "" : "1d6"),
             type: source?.damageType ?? fallback?.damageType ?? ""
         })
 
@@ -1751,6 +1777,7 @@ class EncounterSimulator {
             if (target.deathFailures >= 3) {
                 target.dead = true
                 target.lifeState = "dead"
+                clearTransientConditionsOnDeath(target)
                 actor.kills += 1
             }
             this.log(state, `[death-save] ${target.name}: damage at 0 HP; failures ${target.deathFailures}/3${target.dead ? "; dead" : ""}`)
@@ -1784,6 +1811,7 @@ class EncounterSimulator {
         if (target.currentHP <= 0 && target.team === "enemy") {
             target.dead = true
             target.lifeState = "dead"
+            clearTransientConditionsOnDeath(target)
             actor.kills += 1
         }
     }
@@ -1939,6 +1967,7 @@ class EncounterSimulator {
         const barbarianLevel = passive.barbarianLevel || target.level || 1
         target.currentHP = Math.min(target.maxHP, Math.max(1, barbarianLevel * 2))
         activateCombatant(target)
+        target.conditions = target.conditions.filter(condition => condition.id !== "unconscious")
         refreshAbilityGroups(target)
         return true
     }
@@ -1956,11 +1985,26 @@ class EncounterSimulator {
         return consumedSpellSlot
     }
 
-    expireActiveEffects(combatant, state = null) {
+    expireActiveEffects(combatant, state = null, roller = null) {
         if (Array.isArray(combatant.conditions)) {
-            combatant.conditions = combatant.conditions
-                .map(condition => condition.remainingRounds ? { ...condition, remainingRounds: Math.max(0, condition.remainingRounds - 1) } : condition)
-                .filter(condition => !condition.remainingRounds || condition.remainingRounds > 0)
+            const retained = []
+            for (const condition of combatant.conditions) {
+                let remove = false
+                if (condition.endSave && roller) {
+                    const bonus = toNumber(combatant.saveBonuses?.[condition.endSave.ability], toNumber(combatant.abilityMods?.[condition.endSave.ability], 0))
+                    const roll = roller.d20(getSaveRollMode(combatant, condition.endSave.ability, state?.options ?? {}))
+                    remove = roll + bonus >= condition.endSave.dc
+                    this.log(state, `[condition-save] ${combatant.name} ${condition.id}: ${roll} + ${bonus} vs DC ${condition.endSave.dc} => ${remove ? "removed" : "remains"}`)
+                }
+                const next = condition.durationRounds > 0
+                    ? { ...condition, remainingRounds: Math.max(0, condition.remainingRounds - 1) }
+                    : condition
+                if (next.durationRounds > 0 && next.remainingRounds <= 0) remove = true
+                if (!remove) retained.push(next)
+                else this.log(state, `[condition] ${combatant.name} loses ${condition.id}`)
+            }
+            combatant.conditions = retained
+            syncExhaustionState(combatant)
         }
         if (!Array.isArray(combatant.activeEffects) || !combatant.activeEffects.length) return
         const decremented = combatant.activeEffects
@@ -2004,6 +2048,7 @@ class EncounterSimulator {
         if (roll === 20) {
             combatant.currentHP = 1
             activateCombatant(combatant)
+            combatant.conditions = combatant.conditions.filter(condition => condition.id !== "unconscious")
             this.log(state, `[death-save] ${combatant.name}: d20 20 => nat20, returns to 1 HP`)
             return
         }
@@ -2016,6 +2061,7 @@ class EncounterSimulator {
             combatant.deathFailures = 3
             combatant.dead = true
             combatant.lifeState = "dead"
+            clearTransientConditionsOnDeath(combatant)
         } else if (combatant.deathSuccesses >= 3) {
             combatant.lifeState = "stable"
             combatant.deathSuccesses = 0
@@ -2025,6 +2071,7 @@ class EncounterSimulator {
     }
 
     chooseTargets(state, actor, action, { ignoreRange = false, suppressReasoning = false } = {}) {
+        state.conditionDecisionReasons = new Map()
         const enemies = action.isAoE
             ? state.combatants.filter(combatant => combatant.team === opposingTeam(actor.team) && !combatant.dead && (combatant.currentHP > 0 || ["unstable", "stable"].includes(combatant.lifeState)))
             : this.aliveTeam(state, opposingTeam(actor.team))
@@ -2045,7 +2092,8 @@ class EncounterSimulator {
 
         const targetCount = Math.min(action.targetCount, enemies.length)
 
-        const candidates = ignoreRange ? enemies : enemies.filter(enemy => isWithinFeet(actor, enemy, getActionRangeFeet(action)))
+        const legalEnemies = enemies.filter(enemy => canTargetUnderConditions(actor, enemy))
+        const candidates = ignoreRange ? legalEnemies : legalEnemies.filter(enemy => isWithinFeet(actor, enemy, getActionRangeFeet(action)))
         if (!candidates.length) return []
 
         if (action.isAoE && hasAreaTemplate(action) && actor?.position) {
@@ -2055,7 +2103,7 @@ class EncounterSimulator {
                 : chooseAreaTemplatePlacement(actor, action, candidates, state, areaMembers)
             if (placement?.targets?.length) {
                 this.logTemplatePlacement(state, actor, action, placement)
-                return placement.targets
+                return placement.targets.filter(target => canTargetUnderConditions(actor, target))
             }
         }
 
@@ -2065,7 +2113,7 @@ class EncounterSimulator {
             return [target]
         }
 
-        const ranked = rankWeightedCandidates(candidates, target => scoreTargetChoice(action, state.round, target, state.options), {
+        const ranked = rankWeightedCandidates(candidates, target => scoreTargetChoice(action, state.round, target, state.options, actor, state), {
             rng: getDecisionRng(state),
             options: state.options,
             variance: getTargetVarianceFor(state.options, actor)
@@ -2074,6 +2122,8 @@ class EncounterSimulator {
         if (ranked[0]?.changed) {
             this.log(state, `[target-choice] ${actor.name} targets ${ranked[0].candidate.name}: base ${formatScore(ranked[0].baseScore)}, weighted ${formatScore(ranked[0].adjustedScore)} over ${ranked[0].bestBaseName}`)
         }
+        const conditionReason = state.conditionDecisionReasons?.get(ranked[0]?.candidate?.id)
+        if (conditionReason) this.logReasoning(state, `${actor.name} prioritizes ${ranked[0].candidate.name}: ${conditionReason}`)
 
         return ranked.map(entry => entry.candidate).slice(0, targetCount)
     }
@@ -2222,11 +2272,12 @@ function deriveActionSupportStatus(action, { hasDeclaredDamage = false } = {}) {
     const type = String(action?.type ?? "").toLowerCase()
     const tags = new Set((action?.tags ?? []).map(tag => String(tag).toLowerCase()))
     if (tags.has("unsupported") || type === "utility" || type === "control") return "unsupported"
-    if (action?.condition && !hasDeclaredDamage && !action?.effect?.kind) return "unsupported"
+    if (action?.conditionPayload?.supported === false) return "unsupported"
+    if (action?.condition && !action?.conditionPayload && !hasDeclaredDamage && !action?.effect?.kind) return "unsupported"
     if (action?.components?.some(component => component.executable !== true)) return "unsupported"
 
     if (type === "attack") return hasDeclaredDamage && action?.attacks?.length ? "supported" : "unsupported"
-    if (type === "save" || type === "damage") return hasDeclaredDamage ? "supported" : "unsupported"
+    if (type === "save" || type === "damage") return hasDeclaredDamage || action?.conditionPayload?.supported === true ? "supported" : "unsupported"
     if (type === "heal") return action?.healingFormula ? "supported" : "unsupported"
     if (type === "effect") {
         if (!action?.effect?.kind) return "unsupported"
@@ -2592,7 +2643,8 @@ function getActionTagSet(action, attackPart = action) {
 }
 
 function getAttackRollMode(actor, target, action, attackPart, options = {}) {
-    if (options?.useAdvantage === false) return { advantage: false, disadvantage: false, reasons: [] }
+    const criticalOnHit = isMeleeAction(action) && isWithinFeet(actor, target, 5) && (hasCondition(target, "paralyzed") || hasCondition(target, "unconscious"))
+    if (options?.useAdvantage === false) return { advantage: false, disadvantage: false, reasons: [], criticalOnHit }
 
     const reasons = []
     let advantage = actor?.advantage === true
@@ -2619,7 +2671,7 @@ function getAttackRollMode(actor, target, action, attackPart, options = {}) {
         reasons.push(`${target.name} protected`)
     }
 
-    if (hasCondition(actor, "blinded") || hasCondition(actor, "poisoned") || hasCondition(actor, "prone") || hasCondition(actor, "restrained")) {
+    if (hasCondition(actor, "blinded") || hasCondition(actor, "poisoned") || hasCondition(actor, "prone") || hasCondition(actor, "restrained") || hasCondition(actor, "frightened") || getExhaustionLevel(actor) >= 3) {
         disadvantage = true
         reasons.push("condition")
     }
@@ -2640,7 +2692,7 @@ function getAttackRollMode(actor, target, action, attackPart, options = {}) {
         advantage,
         disadvantage,
         reasons,
-        criticalOnHit: isMeleeAction(action) && isWithinFeet(actor, target, 5) && (hasCondition(target, "paralyzed") || hasCondition(target, "unconscious"))
+        criticalOnHit
     }
 }
 
@@ -2651,9 +2703,9 @@ function describeRollModeLabel(rollMode = {}) {
 }
 
 function getSaveRollMode(actor, ability, options = {}) {
-    if (options?.useAdvantage === false) return { advantage: false, disadvantage: false }
-    const effects = normalizeActiveEffects(actor?.activeEffects)
     const autoFail = ["str", "dex"].includes(ability) && (hasCondition(actor, "paralyzed") || hasCondition(actor, "petrified") || hasCondition(actor, "stunned") || hasCondition(actor, "unconscious"))
+    if (options?.useAdvantage === false) return { advantage: false, disadvantage: false, autoFail }
+    const effects = normalizeActiveEffects(actor?.activeEffects)
     return {
         advantage: ability === "dex" && effects.some(effect => effect.dexSaveAdvantage),
         disadvantage: (ability === "dex" && hasCondition(actor, "restrained")) || getExhaustionLevel(actor) >= 3,
@@ -2841,9 +2893,28 @@ function scoreActionBase(action, round, targets = [], options = {}) {
     let score = action.components?.length
         ? sum(action.components.map(component => scoreActionBase(component, round, targetList, options)))
         : expectedDamageAgainstTargets(action, targetList, options, targetCount)
+    if (action.conditionPayload?.supported === true) {
+        const eligible = targetList.filter(target => !target.conditionImmunities?.includes(action.conditionPayload.id))
+        const impact = conditionTacticalValue(action.conditionPayload.id, action.conditionPayload.level)
+        if (eligible.length) {
+            const chance = action.type === "save"
+                ? average(eligible.map(target => 1 - saveSuccessChance(action, target, options)))
+                : 1
+            score += impact * chance * (action.isAoE ? Math.min(action.targetCount, eligible.length) : 1)
+        }
+    }
     if (action.uses > 0 && round <= 3) score *= 1.2
     if (action.recharge > 0 && action.rechargeCharged) score *= 1.15
     return score
+}
+
+function conditionTacticalValue(id, level = 1) {
+    const values = {
+        blinded: 14, charmed: 10, deafened: 1, exhaustion: 8 * level, frightened: 12,
+        grappled: 8, incapacitated: 32, invisible: 18, paralyzed: 42, petrified: 45,
+        poisoned: 10, prone: 10, restrained: 18, stunned: 36, unconscious: 50
+    }
+    return values[id] ?? 0
 }
 
 function isSleepAction(action) {
@@ -2875,13 +2946,45 @@ function selectActionVariant(action, round, targets = [], options = {}, state = 
     })?.candidate ?? action
 }
 
-function scoreTargetChoice(action, round, target, options = {}) {
+function scoreTargetChoice(action, round, target, options = {}, actor = null, state = null) {
     const base = scoreActionBase(action, round, [target], options)
     const maxHP = Math.max(1, toNumber(target?.maxHP, 1))
     const currentHP = Math.max(1, toNumber(target?.currentHP, maxHP) + toNumber(target?.tempHP, 0))
     const hpRatio = Math.max(0, Math.min(1, currentHP / maxHP))
     const killPressure = Math.min(0.5, (base / currentHP) * 4)
-    return base * (1 + (1 - hpRatio) * 0.15 + killPressure)
+    let score = base * (1 + (1 - hpRatio) * 0.15 + killPressure)
+    const attackPart = action?.attacks?.[0] ?? action
+    const rollMode = actor ? getAttackRollMode(actor, target, action, attackPart, options) : null
+    if (rollMode) {
+        const normalChance = attackHitChance(attackPart?.attackBonus ?? action?.attackBonus, target)
+        const conditionChance = attackHitChance(attackPart?.attackBonus ?? action?.attackBonus, target, rollMode)
+        if (normalChance > 0) score *= conditionChance / normalChance
+        if (rollMode.criticalOnHit) {
+            const weaponBonus = criticalDiceAverage(attackPart)
+            const smite = availableDivineSmiteAverage(actor)
+            score += (weaponBonus + smite) * conditionChance
+            if (state?.options?.showDecisionReasons) {
+                state.conditionDecisionReasons ??= new Map()
+                state.conditionDecisionReasons.set(target.id, `paralyzed/unconscious melee critical${smite > 0 ? ` + Divine Smite ${formatScore(smite)}` : ""}`)
+            }
+        }
+    }
+    return score
+}
+
+function criticalDiceAverage(source) {
+    const parts = normalizeDamageParts(source?.damageParts, { formula: source?.damageFormula || "", type: source?.damageType || "" })
+    return sum(parts.map(part => {
+        const dice = cleanFormula(part.formula).match(/\d*d\d+/gi) ?? []
+        return sum(dice.map(averageFormula))
+    }))
+}
+
+function availableDivineSmiteAverage(actor) {
+    const rider = normalizeRiders(actor?.riders).find(entry => entry.kind === "divine-smite" && entry.trigger === "weapon-hit")
+    if (!rider) return 0
+    const slotLevel = findAvailableSpellSlotLevel(actor, rider.spellLevel)
+    return slotLevel ? averageFormula(divineSmiteDamageFormula(slotLevel, rider)) : 0
 }
 
 function chooseWeightedCandidate(candidates = [], scoreFn = () => 0, { rng = null, options = {}, variance = 0 } = {}) {
@@ -3049,7 +3152,7 @@ function expectedSaveDamageAgainstTargets(action, targets = [], options = {}, ta
     const scores = targetList
         .map(target => {
             const baseDamage = averageDamageAgainstTargets(action, [target], options, 1)
-            const successChance = saveSuccessChance(action, target)
+            const successChance = saveSuccessChance(action, target, options)
             const failChance = 1 - successChance
             return baseDamage * (failChance + (saveHalf ? successChance * 0.5 : 0))
         })
@@ -3088,15 +3191,29 @@ function isAttackRollHit(roll, bonus, armorClass) {
     return roll === 20 || roll + bonus >= armorClass
 }
 
-function saveSuccessChance(action, target) {
+function saveSuccessChance(action, target, options = {}) {
     const ability = action?.saveAbility || "dex"
     const bonus = toNumber(target?.saveBonuses?.[ability], toNumber(target?.abilityMods?.[ability], 0))
     const dc = toNumber(action?.saveDC, 12)
+    const rollMode = getSaveRollMode(target, ability, options)
+    if (rollMode.autoFail) return 0
     let successes = 0
-    for (let roll = 1; roll <= 20; roll += 1) {
-        if (roll + bonus >= dc) successes += 1
+    let total = 0
+    if (rollMode.advantage === rollMode.disadvantage) {
+        for (let roll = 1; roll <= 20; roll += 1) {
+            total += 1
+            if (roll + bonus >= dc) successes += 1
+        }
+    } else {
+        for (let first = 1; first <= 20; first += 1) {
+            for (let second = 1; second <= 20; second += 1) {
+                const roll = rollMode.advantage ? Math.max(first, second) : Math.min(first, second)
+                total += 1
+                if (roll + bonus >= dc) successes += 1
+            }
+        }
     }
-    return successes / 20
+    return successes / total
 }
 
 function isVariantAvailable(action, options) {
@@ -3781,6 +3898,10 @@ function isTemporaryHpAction(action) {
 }
 
 function adjustDamageForTraits(damage, type, target) {
+    if (hasCondition(target, "petrified")) {
+        if (["poison", "disease"].includes(cleanFormula(type).toLowerCase())) return 0
+        return Math.floor(damage / 2)
+    }
     if (!type) return damage
     if (hasTrait(target.immunities, type) || hasTrait(activeEffectImmunities(target), type)) return 0
     if (hasTrait(target.vulnerabilities, type) || hasTrait(activeEffectVulnerabilities(target), type)) return damage * 2
@@ -4139,14 +4260,17 @@ function normalizeConditionEndSave(value) {
 
 function normalizeConditionPayload(value) {
     const row = value && typeof value === "object" ? value : { id: value }
-    const id = normalizeConditionId(row.id ?? row.condition)
-    if (!id) return null
+    const rawId = cleanFormula(row.id ?? row.condition).toLowerCase().replace(/[\s_]+/g, "-")
+    const id = normalizeConditionId(rawId)
+    if (!rawId) return null
+    const durationRounds = clampInteger(row.remainingRounds ?? row.durationRounds, 0, 100, 0)
     return {
-        id,
+        id: id || rawId,
         level: id === "exhaustion" ? clampInteger(row.level, 1, 6, 1) : 1,
-        remainingRounds: clampInteger(row.remainingRounds ?? row.durationRounds, 0, 100, 0),
+        durationRounds,
+        remainingRounds: durationRounds,
         endSave: normalizeConditionEndSave(row.endSave),
-        supported: row.supported !== false
+        supported: row.supported !== false && Boolean(id)
     }
 }
 
@@ -4158,16 +4282,18 @@ function normalizeConditions(values) {
     const rows = Array.isArray(values) ? values : []
     return rows.map(value => {
         const row = value && typeof value === "object" ? value : { id: value }
-        const id = normalizeConditionId(row.id ?? row.condition)
-        if (!id) return null
+        const rawId = cleanFormula(row.id ?? row.condition).toLowerCase().replace(/[\s_]+/g, "-")
+        const id = normalizeConditionId(rawId)
+        if (!rawId) return null
         return {
-            id,
+            id: id || rawId,
             level: id === "exhaustion" ? clampInteger(row.level, 1, 6, 1) : 1,
             sourceCombatantId: cleanFormula(row.sourceCombatantId),
             sourceActionId: cleanFormula(row.sourceActionId),
-            remainingRounds: clampInteger(row.remainingRounds, 0, 100, 0),
+            durationRounds: clampInteger(row.durationRounds ?? row.remainingRounds, 0, 100, 0),
+            remainingRounds: clampInteger(row.remainingRounds ?? row.durationRounds, 0, 100, 0),
             endSave: normalizeConditionEndSave(row.endSave),
-            supported: row.supported !== false
+            supported: row.supported !== false && Boolean(id)
         }
     }).filter(Boolean)
 }
@@ -4176,8 +4302,46 @@ function hasCondition(combatant, id) {
     return normalizeConditions(combatant?.conditions).some(condition => condition.id === id)
 }
 
+function conditionSources(combatant, id) {
+    return normalizeConditions(combatant?.conditions)
+        .filter(condition => condition.id === id)
+        .map(condition => condition.sourceCombatantId)
+        .filter(Boolean)
+}
+
+function canTargetUnderConditions(actor, target) {
+    return !conditionSources(actor, "charmed").some(sourceId => sourceId === target?.id || sourceId === target?.baseId)
+}
+
+function canMoveCloserUnderConditions(actor, target, nextPosition) {
+    if (!actor?.position || !target?.position || !nextPosition) return true
+    const sources = conditionSources(actor, "frightened")
+    if (!sources.some(sourceId => sourceId === target.id || sourceId === target.baseId)) return true
+    const before = distanceBetweenCombatantsFeet(actor, target)
+    const after = distanceBetweenCombatantsFeet({ ...actor, position: nextPosition }, target)
+    return after >= before - 0.001
+}
+
 function getExhaustionLevel(combatant) {
     return normalizeConditions(combatant?.conditions).find(condition => condition.id === "exhaustion")?.level ?? 0
+}
+
+function syncExhaustionState(combatant) {
+    if (!combatant) return
+    const baseMaxHP = clampInteger(combatant.baseMaxHP ?? combatant.maxHP, 1, 9999, combatant.maxHP || 1)
+    combatant.baseMaxHP = baseMaxHP
+    combatant.maxHP = getExhaustionLevel(combatant) >= 4 ? Math.max(1, Math.floor(baseMaxHP / 2)) : baseMaxHP
+    combatant.currentHP = Math.min(combatant.currentHP, combatant.maxHP)
+    if (getExhaustionLevel(combatant) >= 6) {
+        combatant.dead = true
+        combatant.lifeState = "dead"
+    }
+}
+
+function clearTransientConditionsOnDeath(combatant) {
+    combatant.conditions = normalizeConditions(combatant?.conditions).filter(condition => (
+        condition.id === "petrified" || (condition.id !== "unconscious" && condition.durationRounds <= 0)
+    ))
 }
 
 function cloneCondition(condition) {
@@ -4208,8 +4372,10 @@ function createSpawnPosition(combatant, index = 0, rng = Math.random, options = 
 }
 
 function getMovementCells(actor) {
-    if (hasCondition(actor, "grappled") || hasCondition(actor, "restrained") || hasCondition(actor, "stunned") || hasCondition(actor, "paralyzed") || hasCondition(actor, "petrified") || hasCondition(actor, "unconscious")) return 0
-    const base = Math.max(0, toNumber(actor?.speed, 0) / 5)
+    const exhaustion = getExhaustionLevel(actor)
+    if (exhaustion >= 5 || hasCondition(actor, "grappled") || hasCondition(actor, "restrained") || hasCondition(actor, "stunned") || hasCondition(actor, "paralyzed") || hasCondition(actor, "petrified") || hasCondition(actor, "unconscious")) return 0
+    let base = Math.max(0, toNumber(actor?.speed, 0) / 5)
+    if (exhaustion >= 2) base = Math.floor(base / 2)
     return hasCondition(actor, "prone") ? Math.floor(base / 2) : base
 }
 

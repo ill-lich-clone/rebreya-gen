@@ -395,6 +395,7 @@ class EncounterSimulatorApp extends foundry.applications.api.ApplicationV2 {
         const actions = Array.isArray(combatant.actions) ? combatant.actions : []
         const riders = Array.isArray(combatant.riders) ? combatant.riders : []
         const warnings = Array.isArray(combatant.warnings) ? combatant.warnings : []
+        const conditions = Array.isArray(combatant.conditions) ? combatant.conditions : []
         const conditionImmunities = Array.isArray(combatant.conditionImmunities) ? combatant.conditionImmunities : []
         return `
             <article class="ttg-sim-detail-card">
@@ -416,7 +417,8 @@ class EncounterSimulatorApp extends foundry.applications.api.ApplicationV2 {
                     ${renderDetailStat("Проф.", signedNumber(combatant.proficiencyBonus))}
                     ${renderDetailStat(combatant.team === "enemy" ? "ПО" : "Ур.", combatant.team === "enemy" ? combatant.cr || "0" : combatant.level || "0")}
                 </div>
-                ${conditionImmunities.length ? `<p class="ttg-sim-detail-note"><strong>Иммунитеты к состояниям:</strong> ${escapeHtml(conditionImmunities.join(", "))} · не учитывается симулятором</p>` : ""}
+                ${conditionImmunities.length ? `<p class="ttg-sim-detail-note"><strong>Иммунитеты к состояниям:</strong> ${escapeHtml(conditionImmunities.join(", "))} · учитываются симулятором</p>` : ""}
+                ${conditions.length ? `<p class="ttg-sim-detail-note"><strong>Активные состояния:</strong> ${conditions.map(renderConditionSummary).join(", ")}</p>` : ""}
                 ${actions.length ? this.renderActionPlan(actions) : ""}
                 <div class="ttg-sim-action-list">
                     ${actions.length ? actions.map((action, actionIndex) => this.renderActionDetails(action, index, actionIndex)).join("") : `<p class="ttg-empty-row">Действия не извлечены.</p>`}
@@ -1608,6 +1610,32 @@ function riderSummary(rider = {}) {
     return pieces
 }
 
+const CONDITION_LABELS = {
+    blinded: "Ослеплён", charmed: "Очарован", deafened: "Оглох", exhaustion: "Истощение",
+    frightened: "Испуган", grappled: "Схвачен", incapacitated: "Недееспособен", invisible: "Невидим",
+    paralyzed: "Парализован", petrified: "Окаменел", poisoned: "Отравлен", prone: "Сбит с ног",
+    restrained: "Скован", stunned: "Ошеломлён", unconscious: "Без сознания"
+}
+
+const CONDITION_EFFECT_LABELS = {
+    blinded: "помеха атак; атаки по цели с преимуществом", charmed: "не атакует источник", deafened: "отслеживается; применимого боевого правила нет",
+    exhaustion: "штраф зависит от уровня", frightened: "помеха атак; не приближается к источнику", grappled: "скорость 0",
+    incapacitated: "не может действовать", invisible: "атаки с преимуществом; по цели с помехой", paralyzed: "не действует; авто-провал STR/DEX; мили-крит",
+    petrified: "не действует; сопротивление урону", poisoned: "помеха атак", prone: "ползёт; помеха атак", restrained: "скорость 0; помеха атак и DEX",
+    stunned: "не действует; авто-провал STR/DEX", unconscious: "не действует; авто-провал STR/DEX; мили-крит"
+}
+
+function renderConditionSummary(condition = {}) {
+    const pieces = [CONDITION_LABELS[condition.id] ?? condition.id ?? "Неизвестно"]
+    if (CONDITION_EFFECT_LABELS[condition.id]) pieces.push(CONDITION_EFFECT_LABELS[condition.id])
+    if (condition.id === "exhaustion" && condition.level) pieces.push(`ур. ${condition.level}`)
+    if (condition.sourceCombatantId) pieces.push(`источник ${condition.sourceCombatantId}`)
+    if (condition.remainingRounds > 0) pieces.push(`${condition.remainingRounds} раунд.`)
+    if (condition.endSave) pieces.push(`${condition.endSave.ability.toUpperCase()} СЛ ${condition.endSave.dc} в конце хода`)
+    if (condition.supported === false) pieces.push("не поддерживается")
+    return escapeHtml(pieces.join(" · "))
+}
+
 function serializeCombatantDebug(combatant) {
     return {
         id: combatant.id,
@@ -1661,6 +1689,7 @@ function serializeActionDebug(action) {
         attackBonus: action.attackBonus,
         saveDC: action.saveDC,
         saveAbility: action.saveAbility,
+        conditionPayload: action.conditionPayload,
         damageFormula: action.damageFormula,
         damageType: action.damageType,
         damageParts: action.damageParts,
