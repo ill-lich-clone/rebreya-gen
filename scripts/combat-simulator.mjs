@@ -147,7 +147,7 @@ class CombatantModel {
         this.resistances = normalizeStrings(data.resistances)
         this.vulnerabilities = normalizeStrings(data.vulnerabilities)
         this.immunities = normalizeStrings(data.immunities)
-        this.conditions = normalizeStrings(data.conditions)
+        this.conditions = normalizeConditions(data.conditions)
         this.conditionImmunities = normalizeStrings(data.conditionImmunities)
         this.passiveEffects = normalizePassiveEffects(data.passiveEffects)
         this.activeEffects = normalizeActiveEffects(data.activeEffects)
@@ -201,7 +201,7 @@ class CombatantModel {
             resistances: [...this.resistances],
             vulnerabilities: [...this.vulnerabilities],
             immunities: [...this.immunities],
-            conditions: [...this.conditions],
+            conditions: this.conditions.map(cloneCondition),
             conditionImmunities: [...this.conditionImmunities],
             passiveEffects: this.passiveEffects.map(effect => ({ ...effect, tags: [...(effect.tags ?? [])] })),
             activeEffects: this.activeEffects.map(cloneActiveEffect),
@@ -1435,13 +1435,13 @@ class EncounterSimulator {
         const attackRoll = roller.d20Result(rollMode)
         let d20 = attackRoll.value
         let d20Label = describeD20Result(attackRoll)
-        let critical = state.options.useCriticalHits && d20 === 20
+        let critical = state.options.useCriticalHits && (d20 === 20 || rollMode.criticalOnHit === true)
         if (critical) {
             const reaction = this.trySilveryBarbs(state, actor, target, roller)
             if (reaction.used) {
                 d20 = Math.min(d20, reaction.reroll)
                 d20Label = `${d20Label}; reroll ${reaction.reroll} keep ${d20}`
-                critical = state.options.useCriticalHits && d20 === 20
+                critical = state.options.useCriticalHits && (d20 === 20 || rollMode.criticalOnHit === true)
             }
         }
 
@@ -1571,10 +1571,11 @@ class EncounterSimulator {
 
     resolveSaveDamage(state, actor, target, action, roller, roundStats, rolledParts = null) {
         const saveBonus = toNumber(target.saveBonuses[action.saveAbility], toNumber(target.abilityMods[action.saveAbility], 0))
-        const d20 = roller.d20(getSaveRollMode(target, action.saveAbility, state.options))
+        const saveMode = getSaveRollMode(target, action.saveAbility, state.options)
+        const d20 = roller.d20(saveMode)
         const activeBonus = this.rollActiveSaveBonus(state, target, action.saveAbility, roller)
         const saveRoll = d20 + saveBonus + activeBonus.total
-        const failed = saveRoll < action.saveDC
+        const failed = saveMode.autoFail === true || saveRoll < action.saveDC
         const multiplier = failed ? 1 : 0.5
         const damageResult = failed || action.tags.includes("saveHalf")
             ? this.finalizeRolledTypedDamage(state, target, rolledParts ?? this.rollDamageParts(roller, action, action), { multiplier })
@@ -2579,7 +2580,29 @@ function getAttackRollMode(actor, target, action, attackPart, options = {}) {
         reasons.push(`${target.name} protected`)
     }
 
-    return { advantage, disadvantage, reasons }
+    if (hasCondition(actor, "blinded") || hasCondition(actor, "poisoned") || hasCondition(actor, "prone") || hasCondition(actor, "restrained")) {
+        disadvantage = true
+        reasons.push("condition")
+    }
+    if (hasCondition(actor, "invisible")) {
+        advantage = true
+        reasons.push("invisible")
+    }
+    if (hasCondition(target, "blinded") || hasCondition(target, "restrained") || hasCondition(target, "stunned") || hasCondition(target, "paralyzed") || hasCondition(target, "unconscious") || hasCondition(target, "petrified")) {
+        advantage = true
+        reasons.push(`${target.name} condition`)
+    }
+    if (hasCondition(target, "invisible")) {
+        disadvantage = true
+        reasons.push(`${target.name} invisible`)
+    }
+
+    return {
+        advantage,
+        disadvantage,
+        reasons,
+        criticalOnHit: isMeleeAction(action) && isWithinFeet(actor, target, 5) && (hasCondition(target, "paralyzed") || hasCondition(target, "unconscious"))
+    }
 }
 
 function describeRollModeLabel(rollMode = {}) {
@@ -2591,9 +2614,11 @@ function describeRollModeLabel(rollMode = {}) {
 function getSaveRollMode(actor, ability, options = {}) {
     if (options?.useAdvantage === false) return { advantage: false, disadvantage: false }
     const effects = normalizeActiveEffects(actor?.activeEffects)
+    const autoFail = ["str", "dex"].includes(ability) && (hasCondition(actor, "paralyzed") || hasCondition(actor, "petrified") || hasCondition(actor, "stunned") || hasCondition(actor, "unconscious"))
     return {
         advantage: ability === "dex" && effects.some(effect => effect.dexSaveAdvantage),
-        disadvantage: false
+        disadvantage: (ability === "dex" && hasCondition(actor, "restrained")) || getExhaustionLevel(actor) >= 3,
+        autoFail
     }
 }
 
@@ -3777,7 +3802,7 @@ function mapCombatantResult(combatant) {
         position: clonePosition(combatant.position),
         size: { ...combatant.size },
         movement: { ...combatant.movement },
-        conditions: [...(combatant.conditions ?? [])],
+        conditions: normalizeConditions(combatant.conditions).map(cloneCondition),
         conditionImmunities: [...(combatant.conditionImmunities ?? [])]
     }
 }
@@ -4053,6 +4078,57 @@ function averageFormula(formula) {
 function normalizeStrings(values) {
     if (!Array.isArray(values)) return []
     return values.map(value => String(value ?? "").trim()).filter(Boolean)
+}
+
+const CONDITION_IDS = new Set([
+    "blinded", "charmed", "deafened", "exhaustion", "frightened",
+    "grappled", "incapacitated", "invisible", "paralyzed", "petrified",
+    "poisoned", "prone", "restrained", "stunned", "unconscious"
+])
+
+function normalizeConditionId(value) {
+    const id = cleanFormula(value).toLowerCase().replace(/[\s_]+/g, "-")
+    return CONDITION_IDS.has(id) ? id : ""
+}
+
+function normalizeConditionEndSave(value) {
+    if (!value || typeof value !== "object") return null
+    const ability = cleanFormula(value.ability).toLowerCase()
+    const dc = toNumber(value.dc, 0)
+    return ability && dc > 0 ? { ability, dc } : null
+}
+
+function normalizeConditions(values) {
+    const rows = Array.isArray(values) ? values : []
+    return rows.map(value => {
+        const row = value && typeof value === "object" ? value : { id: value }
+        const id = normalizeConditionId(row.id ?? row.condition)
+        if (!id) return null
+        return {
+            id,
+            level: id === "exhaustion" ? clampInteger(row.level, 1, 6, 1) : 1,
+            sourceCombatantId: cleanFormula(row.sourceCombatantId),
+            sourceActionId: cleanFormula(row.sourceActionId),
+            remainingRounds: clampInteger(row.remainingRounds, 0, 100, 0),
+            endSave: normalizeConditionEndSave(row.endSave),
+            supported: row.supported !== false
+        }
+    }).filter(Boolean)
+}
+
+function hasCondition(combatant, id) {
+    return normalizeConditions(combatant?.conditions).some(condition => condition.id === id)
+}
+
+function getExhaustionLevel(combatant) {
+    return normalizeConditions(combatant?.conditions).find(condition => condition.id === "exhaustion")?.level ?? 0
+}
+
+function cloneCondition(condition) {
+    return {
+        ...condition,
+        endSave: condition.endSave ? { ...condition.endSave } : null
+    }
 }
 
 function uniqueStrings(values) {
