@@ -1,0 +1,93 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import test from "node:test";
+
+import {
+  isPurchaseDraftActorChange,
+  registerPurchasePanelTool,
+  resetPurchasePanelRegistrationForTests
+} from "../scripts/purchase/purchase-panel-integration.mjs";
+
+test("Actor refresh filter accepts only purchase draft updates and deletion", () => {
+  assert.equal(isPurchaseDraftActorChange({ flags: { "rebreya-gen": { purchaseDraft: { revision: 2 } } } }), true);
+  assert.equal(isPurchaseDraftActorChange({ "flags.rebreya-gen.purchaseDraft": null }), true);
+  assert.equal(isPurchaseDraftActorChange({ system: { currency: { gp: 2 } } }), false);
+  assert.equal(isPurchaseDraftActorChange({ flags: { "rebreya-gen": { other: true } } }), false);
+});
+
+test("purchase button registers once through the canonical Rebreya Main panel API", () => {
+  resetPurchasePanelRegistrationForTests();
+  const calls = [];
+  const opened = [];
+  const mainApi = {
+    registerPanelTool: (owner, definition) => {
+      calls.push({ owner, definition });
+      return { registered: true };
+    }
+  };
+
+  assert.equal(registerPurchasePanelTool({ mainApi, open: () => opened.push("open"), userProvider: () => ({ isGM: false }), actorsProvider: () => [{ type: "character", isOwner: true }] }), true);
+  assert.equal(registerPurchasePanelTool({ mainApi, open: () => opened.push("again") }), false);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].owner, "rebreya-gen");
+  assert.deepEqual(
+    Object.keys(calls[0].definition).sort(),
+    ["icon", "name", "onChange", "order", "title", "visible"].sort()
+  );
+  assert.equal(calls[0].definition.name, "rebreya-gen-purchase");
+  assert.equal(calls[0].definition.visible(), true);
+  calls[0].definition.onChange();
+  assert.deepEqual(opened, ["open"]);
+});
+
+test("player without an owned character does not see the purchase button while GM does", () => {
+  resetPurchasePanelRegistrationForTests();
+  let definition;
+  registerPurchasePanelTool({
+    mainApi: { registerPanelTool: (_owner, value) => { definition = value; } },
+    open: () => undefined,
+    userProvider: () => ({ isGM: false }),
+    actorsProvider: () => [{ type: "character", isOwner: false }]
+  });
+  assert.equal(definition.visible(), false);
+
+  resetPurchasePanelRegistrationForTests();
+  registerPurchasePanelTool({
+    mainApi: { registerPanelTool: (_owner, value) => { definition = value; } },
+    open: () => undefined,
+    userProvider: () => ({ isGM: true }),
+    actorsProvider: () => []
+  });
+  assert.equal(definition.visible(), true);
+});
+
+test("composition root exposes the purchase app, ready registration, and Actor refresh hook", async () => {
+  const source = await readFile(new URL("../scripts/rebreya-gen.mjs", import.meta.url), "utf8");
+
+  assert.match(source, /openPurchaseApp/u);
+  assert.match(source, /registerPurchasePanelTool/u);
+  assert.match(source, /Hooks\.once\("ready"/u);
+  assert.match(source, /Hooks\.on\("updateActor"/u);
+});
+
+test("manifest publishes the purchase release without making Main a hard dependency", async () => {
+  const manifest = JSON.parse(await readFile(new URL("../module.json", import.meta.url), "utf8"));
+
+  assert.equal(manifest.version, "1.5.0");
+  assert.equal(manifest.relationships?.requires, undefined);
+});
+
+test("missing Main panel API emits only one diagnostic and stays inert", () => {
+  resetPurchasePanelRegistrationForTests();
+  const originalWarn = console.warn;
+  const warnings = [];
+  console.warn = message => warnings.push(message);
+  try {
+    assert.equal(registerPurchasePanelTool({ mainApi: null, open: () => undefined }), false);
+    assert.equal(registerPurchasePanelTool({ mainApi: null, open: () => undefined }), false);
+    assert.equal(warnings.length, 1);
+  }
+  finally {
+    console.warn = originalWarn;
+  }
+});

@@ -1,0 +1,49 @@
+{
+  "id": "rebreya-gen",
+  "title": "Rebreya-gen",
+  "description": "Foundry VTT v13 generators, encounter tools, and persistent character purchase drafts for Rebreya.",
+  "version": "1.5.0",
+  "authors": [
+    {
+      "name": "Etignis / Tentaculus",
+      "url": "https://github.com/Etignis/Tavern_Generator"
+    }
+  ],
+  "url": "https://github.com/Etignis/Tavern_Generator",
+  "license": "CC BY-NC-SA 3.0",
+  "compatibility": {
+    "minimum": "13",
+    "verified": "13"
+  },
+  "esmodules": [
+    "scripts/rebreya-gen.mjs"
+  ],
+  "styles": [
+    "styles/rebreya-gen.css"
+  ],
+  "packs": [
+    {
+      "name": "rebreya-npc-tables",
+      "label": "Rebreya: NPC Tables",
+      "path": "packs/rebreya-npc-tables",
+      "type": "RollTable",
+      "system": "dnd5e",
+      "ownership": {
+        "PLAYER": "NONE",
+        "ASSISTANT": "OWNER"
+      },
+      "flags": {}
+    }
+  ],
+  "packFolders": [
+    {
+      "name": "Rebreya-gen",
+      "sorting": "m",
+      "color": "#6f4ca3",
+      "packs": [
+        "rebreya-npc-tables"
+      ],
+      "folders": []
+    }
+  ]
+}

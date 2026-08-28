@@ -1,0 +1,115 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+
+import { PurchaseDraftConflictError, PurchaseDraftStore } from "../scripts/purchase/purchase-draft-store.mjs";
+
+function actorFixture({ id = "actor-a", owner = true, draft = null } = {}) {
+  const flags = new Map();
+  if (draft) flags.set("purchaseDraft", structuredClone(draft));
+  const writes = [];
+  return {
+    id,
+    name: id,
+    type: "character",
+    img: `${id}.webp`,
+    flags: { "rebreya-gen": draft ? { purchaseDraft: structuredClone(draft) } : {} },
+    isOwner: owner,
+    getFlag: (_scope, key) => structuredClone(flags.get(key)),
+    async setFlag(_scope, key, value) {
+      flags.set(key, structuredClone(value));
+      this.flags["rebreya-gen"][key] = structuredClone(value);
+      writes.push(structuredClone(value));
+    },
+    async unsetFlag(_scope, key) {
+      flags.delete(key);
+      delete this.flags["rebreya-gen"][key];
+      writes.push(null);
+    },
+    writes
+  };
+}
+
+test("store saves one revisioned shared draft on the Actor", async () => {
+  const actor = actorFixture();
+  const store = new PurchaseDraftStore();
+
+  const saved = await store.save(actor, {
+    version: 1,
+    revision: 0,
+    rows: [{
+      rowId: "row-a",
+      sourceUuid: "Item.rope",
+      name: "Верёвка",
+      img: "rope.webp",
+      quantity: 1,
+      unitPrice: { value: 2, denomination: "gp" }
+    }],
+    pendingPurchase: null
+  }, { expectedRevision: 0 });
+
+  assert.equal(saved.revision, 1);
+  assert.equal(actor.writes.length, 1);
+  assert.deepEqual(store.load(actor), saved);
+});
+
+test("store rejects stale revisions and non-owned player writes", async () => {
+  const actor = actorFixture({ draft: { version: 1, revision: 2, rows: [], pendingPurchase: null } });
+  const store = new PurchaseDraftStore({ userProvider: () => ({ isGM: false }) });
+
+  await assert.rejects(
+    store.save(actor, { version: 1, revision: 1, rows: [], pendingPurchase: null }, { expectedRevision: 1 }),
+    PurchaseDraftConflictError
+  );
+
+  const notOwned = actorFixture({ owner: false });
+  await assert.rejects(store.save(notOwned, store.load(notOwned), { expectedRevision: 0 }), /нет прав/u);
+});
+
+test("GM can list every non-empty character draft while player sees only owned actors", () => {
+  const filled = { version: 1, revision: 1, rows: [{ rowId: "row", sourceUuid: "Item.x", name: "X", img: "", quantity: 1, unitPrice: { value: 0, denomination: "gp" } }], pendingPurchase: null };
+  const owned = actorFixture({ id: "owned", draft: filled });
+  const foreign = actorFixture({ id: "foreign", owner: false, draft: filled });
+  const empty = actorFixture({ id: "empty" });
+  const actors = [owned, foreign, empty];
+
+  assert.deepEqual(
+    new PurchaseDraftStore({ userProvider: () => ({ isGM: false }) }).listAvailableActors(actors).map(actor => actor.id),
+    ["empty", "owned"]
+  );
+  assert.deepEqual(
+    new PurchaseDraftStore({ userProvider: () => ({ isGM: true }) }).listAvailableActors(actors, { nonEmptyOnly: true }).map(actor => actor.id),
+    ["foreign", "owned"]
+  );
+});
+
+test("debounced writes flush on demand and coalesce the latest draft", async () => {
+  const actor = actorFixture();
+  const timers = [];
+  const store = new PurchaseDraftStore({
+    schedule: callback => { timers.push(callback); return callback; },
+    cancel: () => undefined
+  });
+
+  const first = store.queueSave(actor, { version: 1, revision: 0, rows: [], pendingPurchase: null }, { expectedRevision: 0 });
+  const second = store.queueSave(actor, { version: 1, revision: 0, rows: [], pendingPurchase: { transactionId: "tx", fingerprint: "fp" } }, { expectedRevision: 0 });
+  const flushed = await store.flush(actor.id);
+
+  assert.equal((await first).revision, 1);
+  assert.equal((await second).revision, 1);
+  assert.equal(flushed.pendingPurchase.transactionId, "tx");
+  assert.equal(actor.writes.length, 1);
+});
+
+test("clear removes only the exact revision and basket fingerprint", async () => {
+  const draft = { version: 1, revision: 4, rows: [{ rowId: "row", sourceUuid: "Item.x", name: "X", img: "", quantity: 1, unitPrice: { value: 1, denomination: "gp" } }], pendingPurchase: null };
+  const actor = actorFixture({ draft });
+  const store = new PurchaseDraftStore({ userProvider: () => ({ id: "gm", isGM: true }) });
+  const fingerprint = JSON.stringify(["actor-a", [{ rowId: "row", sourceUuid: "Item.x", quantity: 1, unitPrice: { value: 1, denomination: "gp" } }]]);
+
+  await assert.rejects(store.clear(actor, { expectedRevision: 3, fingerprint }), PurchaseDraftConflictError);
+  await assert.rejects(store.clear(actor, { expectedRevision: 4, fingerprint: "other" }), PurchaseDraftConflictError);
+  await store.clear(actor, { expectedRevision: 4, fingerprint });
+
+  assert.equal(actor.writes.at(-1), null);
+  assert.equal(store.load(actor).rows.length, 0);
+});

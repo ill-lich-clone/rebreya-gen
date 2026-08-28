@@ -1,0 +1,188 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+
+globalThis.foundry = {
+  applications: { api: { ApplicationV2: class {} } },
+  utils: { randomID: () => "generated-id" }
+};
+
+const {
+  PurchaseWorkflow,
+  resolvePurchaseItemDrop,
+  resolvePurchaseTokenDrop
+} = await import(`../scripts/purchase/purchase-app.mjs?test=${Date.now()}`);
+
+function actorFixture() {
+  return {
+    id: "actor-a",
+    uuid: "Actor.actor-a",
+    name: "Алиса",
+    type: "character",
+    isOwner: true,
+    system: { currency: { pp: 0, gp: 10, ep: 0, sp: 0, cp: 0 } }
+  };
+}
+
+function itemFixture() {
+  return {
+    uuid: "Item.rope",
+    documentName: "Item",
+    name: "Верёвка",
+    img: "rope.webp",
+    system: { price: { value: 2, denomination: "gp" } }
+  };
+}
+
+class ImmediateStore {
+  drafts = new Map();
+  writes = [];
+
+  load(actor) {
+    return structuredClone(this.drafts.get(actor.id) ?? { version: 1, revision: 0, rows: [], pendingPurchase: null });
+  }
+
+  async save(actor, draft, { expectedRevision }) {
+    assert.equal(this.load(actor).revision, expectedRevision);
+    const saved = { ...structuredClone(draft), revision: expectedRevision + 1 };
+    this.drafts.set(actor.id, saved);
+    this.writes.push(structuredClone(saved));
+    return structuredClone(saved);
+  }
+
+  queueSave(actor, draft, options) {
+    return this.save(actor, draft, options);
+  }
+
+  async flush() { return null; }
+}
+
+test("token drop resolves only an owned character token", async () => {
+  const actor = actorFixture();
+  const token = { documentName: "Token", actor };
+
+  assert.equal(await resolvePurchaseTokenDrop({ type: "Token", uuid: "Scene.s.Token.t" }, { fromUuid: async () => token, user: { isGM: false } }), actor);
+  await assert.rejects(
+    resolvePurchaseTokenDrop({ type: "Actor", uuid: actor.uuid }, { fromUuid: async () => actor, user: { isGM: false } }),
+    /токен/u
+  );
+  await assert.rejects(
+    resolvePurchaseTokenDrop({ type: "Token", uuid: "Scene.s.Token.t" }, { fromUuid: async () => ({ ...token, actor: { ...actor, isOwner: false } }), user: { isGM: false } }),
+    /прав/u
+  );
+});
+
+test("item drop accepts an exact Foundry Item and never changes the source", async () => {
+  const item = itemFixture();
+  const snapshot = structuredClone(item);
+
+  assert.equal(await resolvePurchaseItemDrop({ type: "Item", uuid: item.uuid }, { fromUuid: async () => item }), item);
+  assert.deepEqual(item, snapshot);
+  await assert.rejects(resolvePurchaseItemDrop({ type: "Actor", uuid: "Actor.a" }, { fromUuid: async () => ({ documentName: "Actor" }) }), /Item/u);
+});
+
+test("drop resolution supports compendium Items and unlinked scene Token ids", async () => {
+  const actor = actorFixture();
+  const item = itemFixture();
+  const game = {
+    packs: new Map([["world.gear", { getDocument: async id => id === "rope" ? item : null }]])
+  };
+  const canvas = { tokens: new Map([["token-a", { document: { documentName: "TokenDocument", actor } }]]) };
+
+  assert.equal(await resolvePurchaseItemDrop({ type: "Item", pack: "world.gear", id: "rope" }, { fromUuid: async () => null, game }), item);
+  assert.equal(await resolvePurchaseTokenDrop({ type: "Token", id: "token-a" }, { fromUuid: async () => null, canvas, user: { isGM: false } }), actor);
+});
+
+test("workflow persists pending identity before commit and clears the draft after success", async () => {
+  const actor = actorFixture();
+  const store = new ImmediateStore();
+  const calls = [];
+  const workflow = new PurchaseWorkflow({
+    store,
+    mainApi: { purchaseItemBasket: async payload => { calls.push(structuredClone(payload)); return { status: "committed" }; } },
+    randomId: () => "tx-a"
+  });
+  workflow.selectActor(actor);
+  await workflow.addItem(itemFixture());
+
+  const result = await workflow.purchase();
+
+  assert.equal(result.status, "committed");
+  assert.equal(store.writes.at(-2).pendingPurchase.transactionId, "purchase_basket_tx-a");
+  assert.equal(store.writes.at(-1).pendingPurchase, null);
+  assert.deepEqual(store.writes.at(-1).rows, []);
+  assert.equal(calls[0].transactionId, "purchase_basket_tx-a");
+});
+
+test("timeout freezes the draft and retry reuses the same transaction id", async () => {
+  const actor = actorFixture();
+  const store = new ImmediateStore();
+  const calls = [];
+  let attempt = 0;
+  const workflow = new PurchaseWorkflow({
+    store,
+    mainApi: { purchaseItemBasket: async payload => {
+      calls.push(payload.transactionId);
+      attempt += 1;
+      if (attempt === 1) throw Object.assign(new Error("timeout"), { code: "timeout" });
+      return { status: "committed" };
+    } },
+    randomId: () => "tx-retry"
+  });
+  workflow.selectActor(actor);
+  await workflow.addItem(itemFixture());
+
+  await assert.rejects(workflow.purchase(), /timeout/u);
+  assert.equal(workflow.draft.pendingPurchase.transactionId, "purchase_basket_tx-retry");
+  assert.equal(workflow.editable, false);
+  await workflow.purchase();
+
+  assert.deepEqual(calls, ["purchase_basket_tx-retry", "purchase_basket_tx-retry"]);
+  assert.deepEqual(workflow.draft.rows, []);
+});
+
+test("terminal compensation clears pending identity but keeps rows editable", async () => {
+  const actor = actorFixture();
+  const store = new ImmediateStore();
+  const workflow = new PurchaseWorkflow({
+    store,
+    mainApi: { purchaseItemBasket: async () => { throw Object.assign(new Error("compensated"), { code: "transaction-compensated" }); } },
+    randomId: () => "tx-compensated"
+  });
+  workflow.selectActor(actor);
+  await workflow.addItem(itemFixture());
+
+  await assert.rejects(workflow.purchase(), /compensated/u);
+
+  assert.equal(workflow.draft.pendingPurchase, null);
+  assert.equal(workflow.draft.rows.length, 1);
+  assert.equal(workflow.editable, true);
+});
+
+test("rapid row edits are coalesced from optimistic local state", async () => {
+  const actor = actorFixture();
+  const pending = [];
+  const store = new ImmediateStore();
+  store.queueSave = (_actor, draft) => new Promise(resolve => pending.push({ draft: structuredClone(draft), resolve }));
+  const workflow = new PurchaseWorkflow({
+    store,
+    mainApi: { purchaseItemBasket: async () => ({ status: "committed" }) },
+    randomId: () => "tx"
+  });
+  workflow.selectActor(actor);
+  const add = workflow.addItem(itemFixture());
+  pending[0].resolve({ ...pending[0].draft, revision: 1 });
+  await add;
+
+  const rowId = workflow.draft.rows[0].rowId;
+  const quantity = workflow.updateRow(rowId, { quantity: 3 });
+  const price = workflow.updateRow(rowId, { unitPrice: { value: 1.5, denomination: "gp" } });
+  assert.equal(pending[2].draft.rows[0].quantity, 3);
+  assert.equal(pending[2].draft.rows[0].unitPrice.value, 1.5);
+  const saved = { ...pending[2].draft, revision: 2 };
+  pending[1].resolve(saved);
+  pending[2].resolve(saved);
+  await Promise.all([quantity, price]);
+
+  assert.equal(workflow.draft.rows[0].quantity, 3);
+  assert.equal(workflow.draft.rows[0].unitPrice.value, 1.5);
+});
