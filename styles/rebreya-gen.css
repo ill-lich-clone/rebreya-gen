@@ -2092,12 +2092,15 @@
 .rebreya-gen .rg-purchase__footer {
   display: flex;
   justify-content: flex-end;
+  gap: 8px;
+  flex-wrap: wrap;
   padding: 12px 20px;
   border-top: 1px solid var(--rm-border-strong);
   background: var(--rm-surface-panel);
 }
 
-.rebreya-gen .rg-purchase__buy {
+.rebreya-gen .rg-purchase__buy,
+.rebreya-gen .rg-purchase__clear {
   min-width: 180px;
   min-height: 38px;
   font-weight: 700;

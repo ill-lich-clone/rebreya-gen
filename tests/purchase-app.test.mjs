@@ -8,6 +8,7 @@ globalThis.foundry = {
 
 const purchaseApp = await import(`../scripts/purchase/purchase-app.mjs?test=${Date.now()}`);
 const {
+  clearPurchaseItemsWithConfirmation,
   PurchaseWorkflow,
   RebreyaPurchaseApplication,
   resolvePurchaseItemDrop,
@@ -39,6 +40,7 @@ function itemFixture() {
 
 class ImmediateStore {
   drafts = new Map();
+  clears = [];
   writes = [];
 
   load(actor) {
@@ -58,6 +60,12 @@ class ImmediateStore {
   }
 
   async flush() { return null; }
+
+  async clear(actor, options) {
+    this.clears.push({ actor, ...options });
+    this.drafts.delete(actor.id);
+    return { version: 1, revision: 0, rows: [], pendingPurchase: null };
+  }
 
   listAvailableActors() { return []; }
 }
@@ -92,6 +100,8 @@ test("purchase window renders aligned Rebreya Main fields and controls", async (
   assert.match(root.innerHTML, /<label>Валюта<\/label>/u);
   assert.match(root.innerHTML, /<label>Сумма<\/label>/u);
   assert.match(root.innerHTML, /class="rm-button rm-button--primary rg-purchase__buy"/u);
+  assert.match(root.innerHTML, /data-action="clear-items"/u);
+  assert.match(root.innerHTML, />\s*<i class="fa-solid fa-trash"><\/i> Очистить предметы\s*<\/button>/u);
   assert.match(root.innerHTML, /class="rm-icon-button rm-button--danger"/u);
   assert.match(root.innerHTML, /src="prototype-token\.webp"/u);
   assert.match(root.innerHTML, /data-action="open-document" data-uuid="Actor\.actor-a"/u);
@@ -101,6 +111,39 @@ test("purchase window renders aligned Rebreya Main fields and controls", async (
   const normalizedHtml = root.innerHTML.replaceAll("&nbsp;", " ").replaceAll("\u00a0", " ");
   assert.match(normalizedHtml, /Стоимость<\/dt><dd>2 зм<\/dd>/u);
   assert.match(normalizedHtml, /Остаток<\/dt><dd>1 998,8 зм<\/dd>/u);
+});
+
+test("clear-all confirmation keeps the Actor and removes rows only after approval", async () => {
+  const actor = actorFixture();
+  const store = new ImmediateStore();
+  const workflow = new PurchaseWorkflow({ store, mainApi: { purchaseItemBasket: async () => ({}) } });
+  workflow.selectActor(actor);
+  await workflow.addItem(itemFixture());
+
+  assert.equal(await clearPurchaseItemsWithConfirmation(workflow, { confirm: async () => false }), false);
+  assert.equal(workflow.draft.rows.length, 1);
+
+  assert.equal(await clearPurchaseItemsWithConfirmation(workflow, { confirm: async () => true }), true);
+  assert.equal(workflow.actor, actor);
+  assert.deepEqual(workflow.draft.rows, []);
+});
+
+test("closing cleanup deletes an empty draft but preserves a non-empty one", async () => {
+  const actor = actorFixture();
+  const store = new ImmediateStore();
+  const workflow = new PurchaseWorkflow({ store, mainApi: { purchaseItemBasket: async () => ({}) } });
+  workflow.selectActor(actor);
+  await workflow.addItem(itemFixture());
+
+  assert.equal(await workflow.cleanupEmptyDraft(), false);
+  assert.equal(store.clears.length, 0);
+
+  await workflow.clearItems();
+  const emptyRevision = workflow.draft.revision;
+  assert.equal(await workflow.cleanupEmptyDraft(), true);
+  assert.equal(store.clears.length, 1);
+  assert.equal(store.clears[0].actor, actor);
+  assert.equal(store.clears[0].expectedRevision, emptyRevision);
 });
 
 test("document links resolve their UUID and open the Foundry sheet", async () => {

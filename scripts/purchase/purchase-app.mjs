@@ -1,6 +1,7 @@
 import {
   PURCHASE_DENOMINATIONS,
   addPurchaseItem,
+  basketFingerprint,
   buildPurchasePayload,
   calculateDraftTotalCopper,
   formatCopperAsGold,
@@ -110,6 +111,24 @@ export async function openPurchaseDocument(uuid, {
   return document;
 }
 
+async function confirmPurchaseItemClear() {
+  const DialogV2 = globalThis.foundry?.applications?.api?.DialogV2;
+  if (typeof DialogV2?.confirm !== "function") throw new Error("Окно подтверждения Foundry недоступно.");
+  return DialogV2.confirm({
+    window: { title: "Очистить предметы" },
+    content: "<p>Удалить все предметы из текущего черновика закупки?</p>",
+    modal: true,
+    rejectClose: false
+  });
+}
+
+export async function clearPurchaseItemsWithConfirmation(workflow, { confirm = confirmPurchaseItemClear } = {}) {
+  if (typeof workflow?.clearItems !== "function") throw new TypeError("Черновик закупки недоступен.");
+  if (await confirm() !== true) return false;
+  await workflow.clearItems();
+  return true;
+}
+
 export class PurchaseWorkflow {
   #actor = null;
   #draft = null;
@@ -155,11 +174,30 @@ export class PurchaseWorkflow {
     return this.#persist(removePurchaseRow(this.#draft, rowId));
   }
 
+  async clearItems() {
+    this.#assertEditable();
+    if (!this.#draft.rows.length) return this.draft;
+    return this.#persist({ ...this.#draft, rows: [] });
+  }
+
   async flush() {
     if (!this.#actor) return null;
     const saved = await this.#store.flush(this.#actor.id);
     if (saved) this.#draft = saved;
     return this.draft;
+  }
+
+  async cleanupEmptyDraft() {
+    if (!this.#actor) return false;
+    await this.flush();
+    if (this.#draft.rows.length || this.#draft.pendingPurchase) return false;
+    const actor = this.#actor;
+    const expectedRevision = this.#draft.revision;
+    this.#draft = await this.#store.clear(actor, {
+      expectedRevision,
+      fingerprint: basketFingerprint({ actorId: actor.id, rows: [] })
+    });
+    return true;
   }
 
   async purchase() {
@@ -258,9 +296,9 @@ export class RebreyaPurchaseApplication extends foundry.applications.api.Applica
   _replaceHTML(result, content) { content.replaceChildren(result); }
 
   async _onClose(options) {
-    try { await this.workflow.flush(); }
-    catch (error) { console.error(`${MODULE_ID} | Purchase draft flush failed.`, error); }
     if (activePurchaseApp === this) activePurchaseApp = null;
+    try { await this.workflow.cleanupEmptyDraft(); }
+    catch (error) { console.error(`${MODULE_ID} | Purchase draft cleanup failed.`, error); }
     return super._onClose(options);
   }
 
@@ -312,6 +350,9 @@ export class RebreyaPurchaseApplication extends foundry.applications.api.Applica
         </main>
       </div>
       <footer class="rg-purchase__footer">
+        <button type="button" class="rm-button rm-button--danger rg-purchase__clear" data-action="clear-items" ${!draft.rows.length || frozen ? "disabled" : ""}>
+          <i class="fa-solid fa-trash"></i> Очистить предметы
+        </button>
         <button type="button" class="rm-button rm-button--primary rg-purchase__buy" data-action="purchase" ${!actor || !draft.rows.length || this.busy || availableCopper < totalCopper ? "disabled" : ""}>
           <i class="fa-solid fa-coins"></i> ${pending ? "Повторить покупку" : "Купить"}
         </button>
@@ -339,6 +380,10 @@ export class RebreyaPurchaseApplication extends foundry.applications.api.Applica
     }
     if (button.dataset.action === "remove-row") {
       await this.#run(() => this.workflow.removeRow(button.closest("[data-row-id]")?.dataset.rowId));
+      return;
+    }
+    if (button.dataset.action === "clear-items") {
+      await this.#run(() => clearPurchaseItemsWithConfirmation(this.workflow));
       return;
     }
     if (button.dataset.action === "purchase") {
