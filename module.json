@@ -2,7 +2,7 @@
   "id": "rebreya-gen",
   "title": "Rebreya-gen",
   "description": "Foundry VTT v13 generators, encounter tools, and persistent character purchase drafts for Rebreya.",
-  "version": "1.5.1",
+  "version": "1.5.2",
   "authors": [
     {
       "name": "Etignis / Tentaculus",

@@ -395,6 +395,7 @@ Hooks.once("init", () => {
   globalThis.RebreyaGen = api;
   globalThis.TentaculusTavernGenerator = api;
   registerCombatBehaviorSettings();
+  schedulePurchasePanelRegistration({ open: openPurchaseApp });
 
   game.keybindings.register(MODULE_ID, "open", {
     name: "Открыть генератор таверн",

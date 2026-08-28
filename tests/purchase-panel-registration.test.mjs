@@ -83,11 +83,16 @@ test("player without an owned character does not see the purchase button while G
   assert.equal(definition.visible(), true);
 });
 
-test("composition root exposes the purchase app, ready registration, and Actor refresh hook", async () => {
+test("composition root registers during init with a ready fallback and refreshes Actor drafts", async () => {
   const source = await readFile(new URL("../scripts/rebreya-gen.mjs", import.meta.url), "utf8");
+  const initBlock = source.slice(
+    source.indexOf('Hooks.once("init"'),
+    source.indexOf('Hooks.on("getSceneControlButtons"')
+  );
 
   assert.match(source, /openPurchaseApp/u);
   assert.match(source, /schedulePurchasePanelRegistration/u);
+  assert.match(initBlock, /schedulePurchasePanelRegistration\(\{ open: openPurchaseApp \}\);/u);
   assert.match(source, /Hooks\.once\("ready"/u);
   assert.match(source, /Hooks\.on\("updateActor"/u);
 });
@@ -95,7 +100,7 @@ test("composition root exposes the purchase app, ready registration, and Actor r
 test("manifest publishes the purchase release without making Main a hard dependency", async () => {
   const manifest = JSON.parse(await readFile(new URL("../module.json", import.meta.url), "utf8"));
 
-  assert.equal(manifest.version, "1.5.1");
+  assert.equal(manifest.version, "1.5.2");
   assert.equal(manifest.relationships?.requires, undefined);
 });
 
