@@ -62,6 +62,7 @@ async function resolveDropDocument(dropData, { fromUuid, game, canvas }) {
   if (dropData?.type === "Token" && dropData?.id) {
     return canvas?.tokens?.get?.(dropData.id)?.document ?? canvas?.tokens?.get?.(dropData.id) ?? null;
   }
+  if (dropData?.type === "Actor" && dropData?.id) return game?.actors?.get?.(dropData.id) ?? null;
   if (dropData?.type === "Item" && dropData?.id) return game?.items?.get?.(dropData.id) ?? null;
   return null;
 }
@@ -72,11 +73,10 @@ export async function resolvePurchaseTokenDrop(dropData, {
   game = globalThis.game,
   canvas = globalThis.canvas
 } = {}) {
-  if (dropData?.type !== "Token") throw new TypeError("Перетащите токен персонажа.");
-  const token = await resolveDropDocument(dropData, { fromUuid, game, canvas });
-  if (!token || !["Token", "TokenDocument"].includes(documentName(token))) throw new TypeError("Перетащите токен персонажа.");
-  const actor = token.actor;
-  if (!actor || actor.type !== "character") throw new TypeError("Токен должен принадлежать персонажу.");
+  if (!["Token", "Actor"].includes(dropData?.type)) throw new TypeError("Перетащите токен или персонажа.");
+  const document = await resolveDropDocument(dropData, { fromUuid, game, canvas });
+  const actor = dropData.type === "Actor" ? document : document?.actor;
+  if (!actor || actor.type !== "character") throw new TypeError("Перетащите токен или персонажа типа character.");
   if (user?.isGM !== true && actor.isOwner !== true) throw new Error("У вас нет прав на этого персонажа.");
   return actor;
 }
@@ -263,7 +263,7 @@ export class RebreyaPurchaseApplication extends foundry.applications.api.Applica
         <aside class="rg-purchase__character">
           <h2>Персонаж</h2>
           <div class="rg-purchase__token-drop" data-drop-zone="token">
-            ${actor ? `<img src="${escapeHtml(actor.img)}" alt=""><strong>${escapeHtml(actor.name)}</strong>` : `<i class="fa-solid fa-user-plus"></i><span>Перетащите токен персонажа</span>`}
+            ${actor ? `<img src="${escapeHtml(actor.img)}" alt=""><strong>${escapeHtml(actor.name)}</strong>` : `<i class="fa-solid fa-user-plus"></i><span>Перетащите токен со сцены или персонажа из каталога</span>`}
           </div>
           <label>Черновик персонажа
             <select data-action="select-actor" ${this.busy ? "disabled" : ""}>

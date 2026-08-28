@@ -56,15 +56,12 @@ class ImmediateStore {
   async flush() { return null; }
 }
 
-test("token drop resolves only an owned character token", async () => {
+test("character field accepts both an owned scene Token and an Actor directory entry", async () => {
   const actor = actorFixture();
   const token = { documentName: "Token", actor };
 
   assert.equal(await resolvePurchaseTokenDrop({ type: "Token", uuid: "Scene.s.Token.t" }, { fromUuid: async () => token, user: { isGM: false } }), actor);
-  await assert.rejects(
-    resolvePurchaseTokenDrop({ type: "Actor", uuid: actor.uuid }, { fromUuid: async () => actor, user: { isGM: false } }),
-    /токен/u
-  );
+  assert.equal(await resolvePurchaseTokenDrop({ type: "Actor", uuid: actor.uuid }, { fromUuid: async () => actor, user: { isGM: false } }), actor);
   await assert.rejects(
     resolvePurchaseTokenDrop({ type: "Token", uuid: "Scene.s.Token.t" }, { fromUuid: async () => ({ ...token, actor: { ...actor, isOwner: false } }), user: { isGM: false } }),
     /прав/u
@@ -90,6 +87,16 @@ test("drop resolution supports compendium Items and unlinked scene Token ids", a
 
   assert.equal(await resolvePurchaseItemDrop({ type: "Item", pack: "world.gear", id: "rope" }, { fromUuid: async () => null, game }), item);
   assert.equal(await resolvePurchaseTokenDrop({ type: "Token", id: "token-a" }, { fromUuid: async () => null, canvas, user: { isGM: false } }), actor);
+});
+
+test("Actor directory drop resolves by world id when drag data has no uuid", async () => {
+  const actor = actorFixture();
+  const game = { actors: new Map([[actor.id, actor]]) };
+
+  assert.equal(await resolvePurchaseTokenDrop(
+    { type: "Actor", id: actor.id },
+    { fromUuid: async () => null, game, user: { isGM: false } }
+  ), actor);
 });
 
 test("workflow persists pending identity before commit and clears the draft after success", async () => {
