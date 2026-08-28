@@ -58,3 +58,8 @@ export function isPurchaseDraftActorChange(changes) {
     || Object.hasOwn(changes ?? {}, `flags.${MODULE_ID}.-=purchaseDraft`)
     || Object.hasOwn(changes?.flags?.[MODULE_ID] ?? {}, "purchaseDraft");
 }
+
+export function isPurchaseCurrencyActorChange(changes) {
+  if (Object.hasOwn(changes?.system ?? {}, "currency")) return true;
+  return Object.keys(changes ?? {}).some(key => key === "system.currency" || key.startsWith("system.currency."));
+}

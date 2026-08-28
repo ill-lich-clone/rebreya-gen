@@ -6,18 +6,21 @@ globalThis.foundry = {
   utils: { randomID: () => "generated-id" }
 };
 
+const purchaseApp = await import(`../scripts/purchase/purchase-app.mjs?test=${Date.now()}`);
 const {
   PurchaseWorkflow,
   RebreyaPurchaseApplication,
   resolvePurchaseItemDrop,
   resolvePurchaseTokenDrop
-} = await import(`../scripts/purchase/purchase-app.mjs?test=${Date.now()}`);
+} = purchaseApp;
 
 function actorFixture() {
   return {
     id: "actor-a",
     uuid: "Actor.actor-a",
     name: "Алиса",
+    img: "actor.webp",
+    prototypeToken: { texture: { src: "prototype-token.webp" } },
     type: "character",
     isOwner: true,
     system: { currency: { pp: 0, gp: 10, ep: 0, sp: 0, cp: 0 } }
@@ -90,9 +93,40 @@ test("purchase window renders aligned Rebreya Main fields and controls", async (
   assert.match(root.innerHTML, /<label>Сумма<\/label>/u);
   assert.match(root.innerHTML, /class="rm-button rm-button--primary rg-purchase__buy"/u);
   assert.match(root.innerHTML, /class="rm-icon-button rm-button--danger"/u);
+  assert.match(root.innerHTML, /src="prototype-token\.webp"/u);
+  assert.match(root.innerHTML, /data-action="open-document" data-uuid="Actor\.actor-a"/u);
+  assert.match(root.innerHTML, /data-action="open-document" data-uuid="Item\.rope"/u);
+  assert.match(root.innerHTML, /<main class="rg-purchase__basket rm-app-main" data-drop-zone="item">/u);
+  assert.doesNotMatch(root.innerHTML, /rg-purchase__item-drop/u);
   const normalizedHtml = root.innerHTML.replaceAll("&nbsp;", " ").replaceAll("\u00a0", " ");
   assert.match(normalizedHtml, /Стоимость<\/dt><dd>2 зм<\/dd>/u);
   assert.match(normalizedHtml, /Остаток<\/dt><dd>1 998,8 зм<\/dd>/u);
+});
+
+test("document links resolve their UUID and open the Foundry sheet", async () => {
+  assert.equal(typeof purchaseApp.openPurchaseDocument, "function");
+  const calls = [];
+  const document = { sheet: { render: force => calls.push(force) } };
+
+  assert.equal(await purchaseApp.openPurchaseDocument("Item.rope", { fromUuid: async () => document }), document);
+  assert.deepEqual(calls, [true]);
+});
+
+test("currency refresh replaces the Actor reference without reloading draft rows", async () => {
+  const actor = actorFixture();
+  const store = new ImmediateStore();
+  const app = new RebreyaPurchaseApplication({ store, mainApi: { purchaseItemBasket: async () => ({}) } });
+  app.render = () => undefined;
+  app.workflow.selectActor(actor);
+  await app.workflow.addItem(itemFixture());
+  store.drafts.set(actor.id, { version: 1, revision: 99, rows: [], pendingPurchase: null });
+  const updatedActor = { ...actor, system: { currency: { ...actor.system.currency, gp: 25 } } };
+
+  app.refreshActor(updatedActor, { reloadDraft: false });
+
+  assert.equal(app.workflow.actor, updatedActor);
+  assert.equal(app.workflow.draft.rows.length, 1);
+  assert.equal(app.workflow.draft.rows[0].sourceUuid, "Item.rope");
 });
 
 test("character field accepts both an owned scene Token and an Actor directory entry", async () => {

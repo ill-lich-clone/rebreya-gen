@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 
+import * as purchasePanelIntegration from "../scripts/purchase/purchase-panel-integration.mjs";
+
 import {
   isPurchaseDraftActorChange,
   registerPurchasePanelTool,
@@ -36,6 +38,14 @@ test("Actor refresh filter accepts only purchase draft updates and deletion", ()
   assert.equal(isPurchaseDraftActorChange({ "flags.rebreya-gen.-=purchaseDraft": null }), true);
   assert.equal(isPurchaseDraftActorChange({ system: { currency: { gp: 2 } } }), false);
   assert.equal(isPurchaseDraftActorChange({ flags: { "rebreya-gen": { other: true } } }), false);
+});
+
+test("currency refresh filter accepts nested and flattened dnd5e wallet updates", () => {
+  assert.equal(typeof purchasePanelIntegration.isPurchaseCurrencyActorChange, "function");
+  assert.equal(purchasePanelIntegration.isPurchaseCurrencyActorChange({ system: { currency: { gp: 2 } } }), true);
+  assert.equal(purchasePanelIntegration.isPurchaseCurrencyActorChange({ "system.currency.gp": 2 }), true);
+  assert.equal(purchasePanelIntegration.isPurchaseCurrencyActorChange({ "system.currency": { gp: 2 } }), true);
+  assert.equal(purchasePanelIntegration.isPurchaseCurrencyActorChange({ system: { attributes: { hp: { value: 10 } } } }), false);
 });
 
 test("purchase button registers once through the canonical Rebreya Main panel API", () => {
@@ -96,12 +106,14 @@ test("composition root registers during init with a ready fallback and refreshes
   assert.match(initBlock, /schedulePurchasePanelRegistration\(\{ open: openPurchaseApp \}\);/u);
   assert.match(source, /Hooks\.once\("ready"/u);
   assert.match(source, /Hooks\.on\("updateActor"/u);
+  assert.match(source, /isPurchaseCurrencyActorChange/u);
+  assert.match(source, /reloadDraft: draftChanged/u);
 });
 
 test("manifest publishes the purchase release without making Main a hard dependency", async () => {
   const manifest = JSON.parse(await readFile(new URL("../module.json", import.meta.url), "utf8"));
 
-  assert.equal(manifest.version, "1.5.5");
+  assert.equal(manifest.version, "1.5.6");
   assert.equal(manifest.relationships?.requires, undefined);
 });
 

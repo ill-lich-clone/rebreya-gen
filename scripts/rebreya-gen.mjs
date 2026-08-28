@@ -21,6 +21,7 @@ import {
   refreshOpenPurchaseApp
 } from "./purchase/purchase-app.mjs";
 import {
+  isPurchaseCurrencyActorChange,
   isPurchaseDraftActorChange,
   schedulePurchasePanelRegistration
 } from "./purchase/purchase-panel-integration.mjs";
@@ -445,8 +446,9 @@ Hooks.once("ready", () => {
 });
 
 Hooks.on("updateActor", (actor, changes) => {
-  if (!isPurchaseDraftActorChange(changes)) return;
-  refreshOpenPurchaseApp(actor);
+  const draftChanged = isPurchaseDraftActorChange(changes);
+  if (!draftChanged && !isPurchaseCurrencyActorChange(changes)) return;
+  refreshOpenPurchaseApp(actor, { reloadDraft: draftChanged });
 });
 
 export {

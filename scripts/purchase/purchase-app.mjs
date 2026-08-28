@@ -50,6 +50,12 @@ function formatPrice(price) {
   return `${price.value} ${price.denomination}`;
 }
 
+function actorTokenImage(actor) {
+  return cleanText(actor?.prototypeToken?.texture?.src)
+    || cleanText(actor?.img)
+    || "icons/svg/mystery-man.svg";
+}
+
 async function resolveDropDocument(dropData, { fromUuid, game, canvas }) {
   const uuid = cleanText(dropData?.uuid);
   if (uuid && typeof fromUuid === "function") {
@@ -93,6 +99,17 @@ export async function resolvePurchaseItemDrop(dropData, {
   return item;
 }
 
+export async function openPurchaseDocument(uuid, {
+  fromUuid = value => globalThis.fromUuid?.(value) ?? globalThis.foundry?.utils?.fromUuid?.(value)
+} = {}) {
+  const documentUuid = cleanText(uuid);
+  if (!documentUuid || typeof fromUuid !== "function") throw new TypeError("Документ недоступен.");
+  const document = await fromUuid(documentUuid);
+  if (!document || typeof document.sheet?.render !== "function") throw new Error("Документ больше не найден.");
+  document.sheet.render(true);
+  return document;
+}
+
 export class PurchaseWorkflow {
   #actor = null;
   #draft = null;
@@ -115,6 +132,12 @@ export class PurchaseWorkflow {
     this.#actor = actor ?? null;
     this.#draft = actor ? this.#store.load(actor) : null;
     return this.draft;
+  }
+
+  refreshActor(actor) {
+    if (!actor || actor.id !== this.#actor?.id) return false;
+    this.#actor = actor;
+    return true;
   }
 
   async addItem(item) {
@@ -241,9 +264,10 @@ export class RebreyaPurchaseApplication extends foundry.applications.api.Applica
     return super._onClose(options);
   }
 
-  refreshActor(actor) {
+  refreshActor(actor, { reloadDraft = true } = {}) {
     if (actor?.id !== this.workflow.actor?.id) return false;
-    this.workflow.selectActor(actor);
+    if (reloadDraft) this.workflow.selectActor(actor);
+    else this.workflow.refreshActor(actor);
     this.render({ force: true, focus: false });
     return true;
   }
@@ -264,7 +288,7 @@ export class RebreyaPurchaseApplication extends foundry.applications.api.Applica
         <aside class="rg-purchase__character rm-app-sidebar">
           <h2>Персонаж</h2>
           <div class="rg-purchase__token-drop" data-drop-zone="token">
-            ${actor ? `<img src="${escapeHtml(actor.img)}" alt=""><strong>${escapeHtml(actor.name)}</strong>` : `<i class="fa-solid fa-user-plus"></i><span>Перетащите токен со сцены или персонажа из каталога</span>`}
+            ${actor ? `<img src="${escapeHtml(actorTokenImage(actor))}" alt=""><button type="button" class="rm-link-button rg-purchase__actor-link" data-action="open-document" data-uuid="${escapeHtml(actor.uuid)}">${escapeHtml(actor.name)}</button>` : `<i class="fa-solid fa-user-plus"></i><span>Токен или персонаж</span>`}
           </div>
           <div class="rm-field rg-purchase__actor-field">
             <label>Черновик персонажа</label>
@@ -281,8 +305,7 @@ export class RebreyaPurchaseApplication extends foundry.applications.api.Applica
           ${pending ? `<p class="rg-purchase__pending"><i class="fa-solid fa-clock-rotate-left"></i> Ожидается подтверждение. Повтор использует ту же транзакцию.</p>` : ""}
           ${this.error ? `<p class="rg-purchase__error">${escapeHtml(this.error)}</p>` : ""}
         </aside>
-        <main class="rg-purchase__basket rm-app-main">
-          <div class="rg-purchase__item-drop" data-drop-zone="item"><i class="fa-solid fa-box-open"></i><span>Перетащите сюда Item из мира или компендиума</span></div>
+        <main class="rg-purchase__basket rm-app-main" data-drop-zone="item">
           <div class="rg-purchase__rows">
             ${draft.rows.length ? draft.rows.map(row => this.#renderRow(row, frozen)).join("") : `<p class="rg-purchase__empty">Предметы ещё не добавлены.</p>`}
           </div>
@@ -298,7 +321,7 @@ export class RebreyaPurchaseApplication extends foundry.applications.api.Applica
   #renderRow(row, frozen) {
     return `<article class="rg-purchase-row" data-row-id="${escapeHtml(row.rowId)}">
       <img src="${escapeHtml(row.img)}" alt="">
-      <div class="rg-purchase-row__name"><strong>${escapeHtml(row.name)}</strong><small>${escapeHtml(row.sourceUuid)}</small></div>
+      <div class="rg-purchase-row__name"><button type="button" class="rm-link-button rg-purchase-row__document" data-action="open-document" data-uuid="${escapeHtml(row.sourceUuid)}">${escapeHtml(row.name)}</button><small>${escapeHtml(row.sourceUuid)}</small></div>
       <div class="rm-field rg-purchase-row__field"><label>Цена</label><input type="number" min="0" step="0.01" data-field="price" value="${escapeHtml(row.unitPrice.value)}" ${frozen ? "disabled" : ""}></div>
       <div class="rm-field rg-purchase-row__field"><label>Валюта</label><select data-field="denomination" ${frozen ? "disabled" : ""}>${Object.keys(PURCHASE_DENOMINATIONS).map(key => `<option value="${key}" ${key === row.unitPrice.denomination ? "selected" : ""}>${key}</option>`).join("")}</select></div>
       <div class="rm-field rg-purchase-row__field"><label>Кол-во</label><input type="number" min="1" step="1" data-field="quantity" value="${row.quantity}" ${frozen ? "disabled" : ""}></div>
@@ -310,8 +333,13 @@ export class RebreyaPurchaseApplication extends foundry.applications.api.Applica
   async #onClick(event) {
     const button = event.target?.closest?.("[data-action]");
     if (!button) return;
+    if (button.dataset.action === "open-document") {
+      await this.#run(() => openPurchaseDocument(button.dataset.uuid));
+      return;
+    }
     if (button.dataset.action === "remove-row") {
       await this.#run(() => this.workflow.removeRow(button.closest("[data-row-id]")?.dataset.rowId));
+      return;
     }
     if (button.dataset.action === "purchase") {
       await this.#run(() => this.workflow.purchase(), { busy: true, success: "Закупка завершена." });
@@ -415,6 +443,6 @@ export function openPurchaseApp({ actor = null } = {}) {
   return activePurchaseApp;
 }
 
-export function refreshOpenPurchaseApp(actor) {
-  return activePurchaseApp?.refreshActor(actor) ?? false;
+export function refreshOpenPurchaseApp(actor, options) {
+  return activePurchaseApp?.refreshActor(actor, options) ?? false;
 }
