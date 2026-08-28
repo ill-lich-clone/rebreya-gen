@@ -73,7 +73,7 @@ test("purchase button registers once through the canonical Rebreya Main panel AP
   assert.deepEqual(opened, ["open"]);
 });
 
-test("player without an owned character does not see the purchase button while GM does", () => {
+test("every player sees the purchase button even without an owned world character", () => {
   resetPurchasePanelRegistrationForTests();
   let definition;
   registerPurchasePanelTool({
@@ -82,7 +82,7 @@ test("player without an owned character does not see the purchase button while G
     userProvider: () => ({ isGM: false }),
     actorsProvider: () => [{ type: "character", isOwner: false }]
   });
-  assert.equal(definition.visible(), false);
+  assert.equal(definition.visible(), true);
 
   resetPurchasePanelRegistrationForTests();
   registerPurchasePanelTool({
@@ -113,7 +113,7 @@ test("composition root registers during init with a ready fallback and refreshes
 test("manifest publishes the purchase release without making Main a hard dependency", async () => {
   const manifest = JSON.parse(await readFile(new URL("../module.json", import.meta.url), "utf8"));
 
-  assert.equal(manifest.version, "1.5.7");
+  assert.equal(manifest.version, "1.5.8");
   assert.equal(manifest.relationships?.requires, undefined);
 });
 

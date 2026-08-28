@@ -23,8 +23,7 @@ export function registerPurchasePanelTool({
     title: "Закупка",
     icon: "fa-solid fa-cart-shopping",
     order: 45,
-    visible: () => userProvider()?.isGM === true
-      || [...(actorsProvider() ?? [])].some(actor => actor?.type === "character" && actor.isOwner === true),
+    visible: () => true,
     onChange: () => open()
   };
   mainApi.registerPanelTool(MODULE_ID, definition);
