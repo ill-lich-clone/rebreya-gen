@@ -32,6 +32,22 @@ export function registerPurchasePanelTool({
   return true;
 }
 
+export function schedulePurchasePanelRegistration({
+  defer = callback => globalThis.queueMicrotask(callback),
+  mainApiProvider = () => globalThis.game?.rebreyaMain ?? globalThis.game?.modules?.get?.("rebreya-main")?.api,
+  open,
+  userProvider,
+  actorsProvider
+} = {}) {
+  if (typeof defer !== "function") throw new TypeError("Purchase panel defer function is required.");
+  defer(() => registerPurchasePanelTool({
+    mainApi: mainApiProvider(),
+    open,
+    ...(userProvider ? { userProvider } : {}),
+    ...(actorsProvider ? { actorsProvider } : {})
+  }));
+}
+
 export function resetPurchasePanelRegistrationForTests() {
   registered = false;
   unavailableWarned = false;

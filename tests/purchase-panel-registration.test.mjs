@@ -5,8 +5,30 @@ import test from "node:test";
 import {
   isPurchaseDraftActorChange,
   registerPurchasePanelTool,
-  resetPurchasePanelRegistrationForTests
+  resetPurchasePanelRegistrationForTests,
+  schedulePurchasePanelRegistration
 } from "../scripts/purchase/purchase-panel-integration.mjs";
+
+test("ready registration waits until sibling ready callbacks publish the Main API", () => {
+  resetPurchasePanelRegistrationForTests();
+  const deferred = [];
+  const calls = [];
+  let mainApi = null;
+
+  schedulePurchasePanelRegistration({
+    defer: callback => deferred.push(callback),
+    mainApiProvider: () => mainApi,
+    open: () => undefined
+  });
+
+  assert.equal(calls.length, 0);
+  mainApi = { registerPanelTool: (owner, definition) => calls.push({ owner, definition }) };
+  deferred[0]();
+
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].owner, "rebreya-gen");
+  assert.equal(calls[0].definition.name, "rebreya-gen-purchase");
+});
 
 test("Actor refresh filter accepts only purchase draft updates and deletion", () => {
   assert.equal(isPurchaseDraftActorChange({ flags: { "rebreya-gen": { purchaseDraft: { revision: 2 } } } }), true);
@@ -65,7 +87,7 @@ test("composition root exposes the purchase app, ready registration, and Actor r
   const source = await readFile(new URL("../scripts/rebreya-gen.mjs", import.meta.url), "utf8");
 
   assert.match(source, /openPurchaseApp/u);
-  assert.match(source, /registerPurchasePanelTool/u);
+  assert.match(source, /schedulePurchasePanelRegistration/u);
   assert.match(source, /Hooks\.once\("ready"/u);
   assert.match(source, /Hooks\.on\("updateActor"/u);
 });
@@ -73,7 +95,7 @@ test("composition root exposes the purchase app, ready registration, and Actor r
 test("manifest publishes the purchase release without making Main a hard dependency", async () => {
   const manifest = JSON.parse(await readFile(new URL("../module.json", import.meta.url), "utf8"));
 
-  assert.equal(manifest.version, "1.5.0");
+  assert.equal(manifest.version, "1.5.1");
   assert.equal(manifest.relationships?.requires, undefined);
 });
 

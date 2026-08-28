@@ -22,7 +22,7 @@ import {
 } from "./purchase/purchase-app.mjs";
 import {
   isPurchaseDraftActorChange,
-  registerPurchasePanelTool
+  schedulePurchasePanelRegistration
 } from "./purchase/purchase-panel-integration.mjs";
 
 const MODULE_ID = "rebreya-gen";
@@ -440,7 +440,7 @@ Hooks.on("getSceneControlButtons", controls => {
 });
 
 Hooks.once("ready", () => {
-  registerPurchasePanelTool({ open: openPurchaseApp });
+  schedulePurchasePanelRegistration({ open: openPurchaseApp });
 });
 
 Hooks.on("updateActor", (actor, changes) => {
