@@ -92,6 +92,7 @@ The versioned payload is:
   revision: 7,
   updatedAt: 1787932800000,
   updatedBy: "user-id",
+  pendingPurchase: null,
   rows: [{
     rowId: "stable-random-id",
     sourceUuid: "Compendium.world.items.Item.item-id",
@@ -107,7 +108,7 @@ The versioned payload is:
 }
 ```
 
-The snapshot is presentation fallback only and is never accepted as purchase ItemData. Draft normalization drops unknown properties, invalid rows, duplicate row IDs, and duplicate source UUIDs. The basket is limited to 100 unique rows.
+`pendingPurchase` is either `null` or `{ transactionId, fingerprint, startedAt }`. It persists the one in-flight semantic basket across window close and reconnect. The snapshot is presentation fallback only and is never accepted as purchase ItemData. Draft normalization drops unknown properties, invalid rows, duplicate row IDs, and duplicate source UUIDs. The basket is limited to 100 unique rows.
 
 Edits save with a short debounce. Window close and Actor switch await the pending write. Saving compares the last loaded revision with the current Actor flag immediately before update. A stale writer is refused, reloads the current draft, and shows a conflict notification instead of overwriting it. Foundry Actor updates do not provide atomic compare-and-set, so this protects normal concurrent editing but does not claim lock-free multi-user collaboration. Purchase requires a successfully flushed current draft.
 
@@ -165,7 +166,7 @@ Actor mutations are serialized by Actor ID. The transaction journal retains nont
 
 ## UI completion and errors
 
-Before dispatch, Rebreya Gen flushes the draft and creates one transaction ID that remains attached to the pending semantic basket. A timeout does not create a new ID automatically. Reopening the window resumes the same pending request until Rebreya Main reports a terminal result or a changed basket creates a new semantic identity.
+Before dispatch, Rebreya Gen flushes the draft, creates one transaction ID, saves `pendingPurchase`, and then sends the request. While that operation has no terminal result, basket editing and Actor switching are frozen. A timeout does not create a new ID automatically. Reopening the window or retrying resends the same immutable basket with the same ID until Rebreya Main reports committed, compensated, or reconciliation-required state. Only a terminal non-commit result clears `pendingPurchase` and unlocks the existing draft; commit clears the matching draft entirely. This prevents a late first request and a changed second basket from both committing.
 
 On commit, the window clears the matching draft, refreshes the Actor wallet, and reports the number of created Item documents and total paid. On validation, ownership, insufficient-funds, missing-source, conflict, compensation, or reconciliation errors, it shows a Russian user-facing message and retains the draft. Technical details go to a namespaced console warning without dumping ItemData or socket payloads.
 
