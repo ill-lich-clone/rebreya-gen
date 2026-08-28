@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import * as purchaseCore from "../scripts/purchase/purchase-core.mjs";
+
 import {
   actorCurrencyToCopper,
   addPurchaseItem,
@@ -20,6 +22,13 @@ const rope = {
   img: "rope.webp",
   system: { price: { value: 2, denomination: "gp" } }
 };
+
+test("gold display adapter converts exact copper totals into readable Russian gold", () => {
+  assert.equal(typeof purchaseCore.formatCopperAsGold, "function");
+  assert.equal(purchaseCore.formatCopperAsGold(163000).replaceAll("\u00a0", " "), "1 630 зм");
+  assert.equal(purchaseCore.formatCopperAsGold(37080).replaceAll("\u00a0", " "), "370,8 зм");
+  assert.equal(purchaseCore.formatCopperAsGold(0), "0 зм");
+});
 
 test("draft actor listing reads raw flags when Foundry rejects the module flag scope", () => {
   const draft = { version: 1, revision: 1, rows: [{ rowId: "row", sourceUuid: "Item.rope", name: "Верёвка", img: "", quantity: 1, unitPrice: { value: 2, denomination: "gp" } }], pendingPurchase: null };

@@ -8,6 +8,7 @@ globalThis.foundry = {
 
 const {
   PurchaseWorkflow,
+  RebreyaPurchaseApplication,
   resolvePurchaseItemDrop,
   resolvePurchaseTokenDrop
 } = await import(`../scripts/purchase/purchase-app.mjs?test=${Date.now()}`);
@@ -54,7 +55,45 @@ class ImmediateStore {
   }
 
   async flush() { return null; }
+
+  listAvailableActors() { return []; }
 }
+
+test("purchase window renders aligned Rebreya Main fields and controls", async () => {
+  const actor = actorFixture();
+  actor.system.currency = { pp: 0, gp: 2000, ep: 0, sp: 8, cp: 0 };
+  const store = new ImmediateStore();
+  const app = new RebreyaPurchaseApplication({
+    store,
+    mainApi: { purchaseItemBasket: async () => ({ status: "committed" }) }
+  });
+  app.workflow.selectActor(actor);
+  await app.workflow.addItem(itemFixture());
+
+  const root = { className: "", innerHTML: "", addEventListener() {} };
+  const originalDocument = globalThis.document;
+  const originalGame = globalThis.game;
+  globalThis.document = { createElement: () => root };
+  globalThis.game = { actors: { contents: [actor] }, user: { isGM: false } };
+  try {
+    await app._renderHTML();
+  }
+  finally {
+    globalThis.document = originalDocument;
+    globalThis.game = originalGame;
+  }
+
+  assert.equal(RebreyaPurchaseApplication.DEFAULT_OPTIONS.classes.includes("rebreya-main"), true);
+  assert.match(root.className, /\brm-app-shell\b/u);
+  assert.equal((root.innerHTML.match(/class="rm-field rg-purchase-row__field/g) ?? []).length, 4);
+  assert.match(root.innerHTML, /<label>Валюта<\/label>/u);
+  assert.match(root.innerHTML, /<label>Сумма<\/label>/u);
+  assert.match(root.innerHTML, /class="rm-button rm-button--primary rg-purchase__buy"/u);
+  assert.match(root.innerHTML, /class="rm-icon-button rm-button--danger"/u);
+  const normalizedHtml = root.innerHTML.replaceAll("&nbsp;", " ").replaceAll("\u00a0", " ");
+  assert.match(normalizedHtml, /Стоимость<\/dt><dd>2 зм<\/dd>/u);
+  assert.match(normalizedHtml, /Остаток<\/dt><dd>1 998,8 зм<\/dd>/u);
+});
 
 test("character field accepts both an owned scene Token and an Actor directory entry", async () => {
   const actor = actorFixture();

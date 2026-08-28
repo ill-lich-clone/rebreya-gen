@@ -1909,8 +1909,8 @@
   display: grid;
   grid-template-rows: minmax(0, 1fr) auto;
   height: 100%;
-  color: #e9e1d2;
-  background: radial-gradient(circle at 20% 0%, #34271f 0, #181411 52%, #100e0c 100%);
+  color: var(--rm-text);
+  background: var(--rm-bg);
 }
 
 .rebreya-gen .rg-purchase__layout {
@@ -1922,18 +1922,16 @@
 .rebreya-gen .rg-purchase__character,
 .rebreya-gen .rg-purchase__basket {
   min-height: 0;
-  padding: 20px;
 }
 
 .rebreya-gen .rg-purchase__character {
   overflow: auto;
-  border-right: 1px solid #65503b;
-  background: rgb(18 15 13 / 76%);
+  border-right: 1px solid var(--rm-border-strong);
 }
 
 .rebreya-gen .rg-purchase__character h2 {
   margin: 0 0 14px;
-  color: #f2cf8b;
+  color: var(--rm-accent-strong);
   font-family: var(--dnd5e-font-roboto-slab, serif);
 }
 
@@ -1943,10 +1941,10 @@
   align-items: center;
   justify-content: center;
   gap: 10px;
-  border: 1px dashed #a98558;
-  border-radius: 8px;
-  color: #d7c4a8;
-  background: rgb(75 55 39 / 32%);
+  border: 1px dashed var(--rm-border-strong);
+  border-radius: var(--rm-radius-section);
+  color: var(--rm-muted);
+  background: var(--rm-surface-subtle);
   transition: border-color 120ms ease, background 120ms ease, transform 120ms ease;
 }
 
@@ -1960,31 +1958,16 @@
 .rebreya-gen .rg-purchase__token-drop img {
   width: 72px;
   height: 72px;
-  border: 2px solid #c49a61;
+  border: 2px solid var(--rm-accent);
   border-radius: 50%;
   object-fit: cover;
 }
 
 .rebreya-gen .rg-purchase__token-drop.is-dragover,
 .rebreya-gen .rg-purchase__item-drop.is-dragover {
-  border-color: #f1c978;
-  background: rgb(158 111 54 / 35%);
+  border-color: var(--rm-accent-strong);
+  background: var(--rm-accent-soft);
   transform: translateY(-1px);
-}
-
-.rebreya-gen .rg-purchase__character label {
-  display: grid;
-  gap: 5px;
-  color: #cdbb9f;
-  font-size: 12px;
-}
-
-.rebreya-gen .rg-purchase select,
-.rebreya-gen .rg-purchase input {
-  min-height: 32px;
-  color: #f4eadb;
-  border: 1px solid #715a41;
-  background: #211b17;
 }
 
 .rebreya-gen .rg-purchase__summary {
@@ -1997,7 +1980,7 @@
   display: flex;
   justify-content: space-between;
   padding-bottom: 5px;
-  border-bottom: 1px solid rgb(176 137 89 / 22%);
+  border-bottom: 1px solid var(--rm-border-subtle);
 }
 
 .rebreya-gen .rg-purchase__summary dt,
@@ -2007,7 +1990,7 @@
 
 .rebreya-gen .rg-purchase__total {
   margin-top: 8px;
-  color: #f2cf8b;
+  color: var(--rm-accent-strong);
   font-weight: 700;
 }
 
@@ -2015,12 +1998,12 @@
 .rebreya-gen .rg-purchase__error {
   margin: 14px 0 0;
   padding: 10px;
-  border-radius: 6px;
+  border-radius: var(--rm-radius-row);
   font-size: 12px;
 }
 
-.rebreya-gen .rg-purchase__pending { background: rgb(126 91 42 / 38%); }
-.rebreya-gen .rg-purchase__error { color: #ffd2ca; background: rgb(133 44 34 / 42%); }
+.rebreya-gen .rg-purchase__pending { color: var(--rm-warning); background: var(--rm-accent-soft); }
+.rebreya-gen .rg-purchase__error { color: #ffd2ca; background: rgb(240 116 106 / 18%); }
 
 .rebreya-gen .rg-purchase__basket {
   display: grid;
@@ -2039,64 +2022,56 @@
 
 .rebreya-gen .rg-purchase__empty {
   margin: 48px 0;
-  color: #a99882;
+  color: var(--rm-muted);
   text-align: center;
 }
 
 .rebreya-gen .rg-purchase-row {
   display: grid;
-  grid-template-columns: 48px minmax(140px, 1fr) 92px 62px 82px 82px 34px;
+  grid-template-columns: 48px minmax(140px, 1fr) minmax(92px, .7fr) 84px 88px 104px 44px;
   gap: 9px;
-  align-items: center;
+  align-items: end;
   margin-bottom: 9px;
   padding: 10px;
-  border: 1px solid rgb(151 117 77 / 42%);
-  border-radius: 7px;
-  background: rgb(37 30 25 / 86%);
+  border: 1px solid var(--rm-border-default);
+  border-radius: var(--rm-radius-row);
+  background: var(--rm-surface-row);
 }
 
 .rebreya-gen .rg-purchase-row > img {
   width: 46px;
   height: 46px;
-  border-radius: 5px;
+  align-self: center;
+  border-radius: var(--rm-radius-row);
   object-fit: cover;
 }
 
 .rebreya-gen .rg-purchase-row__name {
   display: grid;
   min-width: 0;
+  align-self: center;
 }
 
 .rebreya-gen .rg-purchase-row__name small {
   overflow: hidden;
-  color: #9d8e7c;
+  color: var(--rm-muted);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.rebreya-gen .rg-purchase-row label {
-  display: grid;
-  gap: 3px;
-  color: #b8a58d;
-  font-size: 11px;
-}
-
-.rebreya-gen .rg-purchase-row__subtotal {
-  color: #e7c680;
+.rebreya-gen .rg-purchase-row__subtotal output {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  min-height: 44px;
+  color: var(--rm-accent-strong);
   text-align: right;
   white-space: nowrap;
 }
 
-.rebreya-gen .rg-purchase-row button,
-.rebreya-gen .rg-purchase__buy {
-  border: 1px solid #876639;
-  color: #f7e7c6;
-  background: linear-gradient(#825d2f, #5a3b1f);
-}
-
 .rebreya-gen .rg-purchase-row button {
-  width: 32px;
-  height: 32px;
+  width: 44px;
+  height: 44px;
   padding: 0;
 }
 
@@ -2104,8 +2079,8 @@
   display: flex;
   justify-content: flex-end;
   padding: 12px 20px;
-  border-top: 1px solid #65503b;
-  background: #17120f;
+  border-top: 1px solid var(--rm-border-strong);
+  background: var(--rm-surface-panel);
 }
 
 .rebreya-gen .rg-purchase__buy {
@@ -2123,7 +2098,7 @@
 
 @media (max-width: 820px) {
   .rebreya-gen .rg-purchase__layout { grid-template-columns: 240px minmax(0, 1fr); }
-  .rebreya-gen .rg-purchase-row { grid-template-columns: 42px minmax(120px, 1fr) 76px 56px 70px 34px; }
+  .rebreya-gen .rg-purchase-row { grid-template-columns: 42px minmax(120px, 1fr) 76px 56px 70px 44px; }
   .rebreya-gen .rg-purchase-row__subtotal { display: none; }
 }
 
@@ -2142,6 +2117,6 @@
   }
 
   .rebreya-gen .rg-purchase-row {
-    grid-template-columns: 42px minmax(110px, 1fr) 74px 54px 68px 34px;
+    grid-template-columns: 42px minmax(110px, 1fr) 74px 54px 68px 44px;
   }
 }

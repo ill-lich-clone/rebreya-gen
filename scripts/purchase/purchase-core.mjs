@@ -71,6 +71,17 @@ export function actorCurrencyToCopper(currency = {}) {
   }, 0);
 }
 
+export function formatCopperAsGold(totalCopper, { locale = "ru-RU" } = {}) {
+  const copper = Number(totalCopper);
+  if (!Number.isSafeInteger(copper)) throw new TypeError("Copper total must be a safe integer.");
+  const gold = copper / PURCHASE_DENOMINATIONS.gp;
+  return `${new Intl.NumberFormat(locale, {
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 2,
+    useGrouping: true
+  }).format(gold)} зм`;
+}
+
 export function normalizePurchaseDraft(value = {}) {
   const revision = Number.isSafeInteger(value?.revision) && value.revision >= 0 ? value.revision : 0;
   const rows = [];

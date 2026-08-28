@@ -3,6 +3,7 @@ import {
   addPurchaseItem,
   buildPurchasePayload,
   calculateDraftTotalCopper,
+  formatCopperAsGold,
   purchasePayloadFingerprint,
   removePurchaseRow,
   updatePurchaseRow
@@ -205,7 +206,7 @@ let activePurchaseApp = null;
 export class RebreyaPurchaseApplication extends foundry.applications.api.ApplicationV2 {
   static DEFAULT_OPTIONS = {
     id: APP_ID,
-    classes: [MODULE_ID, "rebreya-purchase"],
+    classes: [MODULE_ID, "rebreya-main", "rebreya-purchase"],
     tag: "section",
     window: { title: "Закупка персонажа", icon: "fa-solid fa-basket-shopping", resizable: true },
     position: { width: 980, height: 680 }
@@ -221,7 +222,7 @@ export class RebreyaPurchaseApplication extends foundry.applications.api.Applica
 
   async _renderHTML() {
     const root = document.createElement("div");
-    root.className = "rg-purchase";
+    root.className = "rg-purchase rm-app-shell";
     root.innerHTML = this.#render();
     root.addEventListener("click", event => { void this.#onClick(event); });
     root.addEventListener("change", event => { void this.#onChange(event); });
@@ -260,26 +261,27 @@ export class RebreyaPurchaseApplication extends foundry.applications.api.Applica
     const pending = Boolean(draft.pendingPurchase);
     return `
       <div class="rg-purchase__layout ${frozen ? "is-frozen" : ""}">
-        <aside class="rg-purchase__character">
+        <aside class="rg-purchase__character rm-app-sidebar">
           <h2>Персонаж</h2>
           <div class="rg-purchase__token-drop" data-drop-zone="token">
             ${actor ? `<img src="${escapeHtml(actor.img)}" alt=""><strong>${escapeHtml(actor.name)}</strong>` : `<i class="fa-solid fa-user-plus"></i><span>Перетащите токен со сцены или персонажа из каталога</span>`}
           </div>
-          <label>Черновик персонажа
+          <div class="rm-field rg-purchase__actor-field">
+            <label>Черновик персонажа</label>
             <select data-action="select-actor" ${this.busy ? "disabled" : ""}>
               <option value="">— выберите —</option>
               ${actorOptions.map(option => `<option value="${escapeHtml(option.id)}" ${option.id === actor?.id ? "selected" : ""}>${escapeHtml(option.name)}</option>`).join("")}
             </select>
-          </label>
+          </div>
           <dl class="rg-purchase__summary">
             ${Object.entries(actorCurrency(actor)).map(([key, value]) => `<div><dt>${key.toUpperCase()}</dt><dd>${escapeHtml(value)}</dd></div>`).join("")}
-            <div class="rg-purchase__total"><dt>Стоимость</dt><dd>${totalCopper} cp</dd></div>
-            <div><dt>Остаток</dt><dd>${actor ? availableCopper - totalCopper : 0} cp</dd></div>
+            <div class="rg-purchase__total"><dt>Стоимость</dt><dd>${escapeHtml(formatCopperAsGold(totalCopper))}</dd></div>
+            <div><dt>Остаток</dt><dd>${escapeHtml(formatCopperAsGold(actor ? availableCopper - totalCopper : 0))}</dd></div>
           </dl>
           ${pending ? `<p class="rg-purchase__pending"><i class="fa-solid fa-clock-rotate-left"></i> Ожидается подтверждение. Повтор использует ту же транзакцию.</p>` : ""}
           ${this.error ? `<p class="rg-purchase__error">${escapeHtml(this.error)}</p>` : ""}
         </aside>
-        <main class="rg-purchase__basket">
+        <main class="rg-purchase__basket rm-app-main">
           <div class="rg-purchase__item-drop" data-drop-zone="item"><i class="fa-solid fa-box-open"></i><span>Перетащите сюда Item из мира или компендиума</span></div>
           <div class="rg-purchase__rows">
             ${draft.rows.length ? draft.rows.map(row => this.#renderRow(row, frozen)).join("") : `<p class="rg-purchase__empty">Предметы ещё не добавлены.</p>`}
@@ -287,7 +289,7 @@ export class RebreyaPurchaseApplication extends foundry.applications.api.Applica
         </main>
       </div>
       <footer class="rg-purchase__footer">
-        <button type="button" class="ttg-button rg-purchase__buy" data-action="purchase" ${!actor || !draft.rows.length || this.busy || availableCopper < totalCopper ? "disabled" : ""}>
+        <button type="button" class="rm-button rm-button--primary rg-purchase__buy" data-action="purchase" ${!actor || !draft.rows.length || this.busy || availableCopper < totalCopper ? "disabled" : ""}>
           <i class="fa-solid fa-coins"></i> ${pending ? "Повторить покупку" : "Купить"}
         </button>
       </footer>`;
@@ -297,11 +299,11 @@ export class RebreyaPurchaseApplication extends foundry.applications.api.Applica
     return `<article class="rg-purchase-row" data-row-id="${escapeHtml(row.rowId)}">
       <img src="${escapeHtml(row.img)}" alt="">
       <div class="rg-purchase-row__name"><strong>${escapeHtml(row.name)}</strong><small>${escapeHtml(row.sourceUuid)}</small></div>
-      <label>Цена <input type="number" min="0" step="0.01" data-field="price" value="${escapeHtml(row.unitPrice.value)}" ${frozen ? "disabled" : ""}></label>
-      <select data-field="denomination" ${frozen ? "disabled" : ""}>${Object.keys(PURCHASE_DENOMINATIONS).map(key => `<option value="${key}" ${key === row.unitPrice.denomination ? "selected" : ""}>${key}</option>`).join("")}</select>
-      <label>Кол-во <input type="number" min="1" step="1" data-field="quantity" value="${row.quantity}" ${frozen ? "disabled" : ""}></label>
-      <span class="rg-purchase-row__subtotal">${formatPrice({ value: row.unitPrice.value * row.quantity, denomination: row.unitPrice.denomination })}</span>
-      <button type="button" data-action="remove-row" title="Удалить" ${frozen ? "disabled" : ""}><i class="fa-solid fa-trash"></i></button>
+      <div class="rm-field rg-purchase-row__field"><label>Цена</label><input type="number" min="0" step="0.01" data-field="price" value="${escapeHtml(row.unitPrice.value)}" ${frozen ? "disabled" : ""}></div>
+      <div class="rm-field rg-purchase-row__field"><label>Валюта</label><select data-field="denomination" ${frozen ? "disabled" : ""}>${Object.keys(PURCHASE_DENOMINATIONS).map(key => `<option value="${key}" ${key === row.unitPrice.denomination ? "selected" : ""}>${key}</option>`).join("")}</select></div>
+      <div class="rm-field rg-purchase-row__field"><label>Кол-во</label><input type="number" min="1" step="1" data-field="quantity" value="${row.quantity}" ${frozen ? "disabled" : ""}></div>
+      <div class="rm-field rg-purchase-row__field rg-purchase-row__subtotal"><label>Сумма</label><output>${formatPrice({ value: row.unitPrice.value * row.quantity, denomination: row.unitPrice.denomination })}</output></div>
+      <button type="button" class="rm-icon-button rm-button--danger" data-action="remove-row" title="Удалить" aria-label="Удалить" ${frozen ? "disabled" : ""}><i class="fa-solid fa-trash"></i></button>
     </article>`;
   }
 
