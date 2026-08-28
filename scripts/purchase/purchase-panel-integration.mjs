@@ -55,5 +55,6 @@ export function resetPurchasePanelRegistrationForTests() {
 
 export function isPurchaseDraftActorChange(changes) {
   return Object.hasOwn(changes ?? {}, `flags.${MODULE_ID}.purchaseDraft`)
+    || Object.hasOwn(changes ?? {}, `flags.${MODULE_ID}.-=purchaseDraft`)
     || Object.hasOwn(changes?.flags?.[MODULE_ID] ?? {}, "purchaseDraft");
 }

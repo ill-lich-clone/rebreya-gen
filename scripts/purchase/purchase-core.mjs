@@ -197,8 +197,12 @@ export function canSelectActor(actor, user) {
   return actor?.type === "character" && (user?.isGM === true || actor.isOwner === true);
 }
 
+export function readPurchaseDraftFlag(actor, moduleId = "rebreya-gen", flagKey = "purchaseDraft") {
+  return actor?.flags?.[moduleId]?.[flagKey] ?? actor?._source?.flags?.[moduleId]?.[flagKey];
+}
+
 export function listNonEmptyDraftActors(actors, user) {
   return [...(actors ?? [])]
-    .filter(actor => canSelectActor(actor, user) && isPurchaseDraftNonEmpty(actor?.getFlag?.("rebreya-gen", "purchaseDraft") ?? actor?.flags?.["rebreya-gen"]?.purchaseDraft))
+    .filter(actor => canSelectActor(actor, user) && isPurchaseDraftNonEmpty(readPurchaseDraftFlag(actor)))
     .sort((left, right) => String(left.name ?? "").localeCompare(String(right.name ?? ""), "ru"));
 }

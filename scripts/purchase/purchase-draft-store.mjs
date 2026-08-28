@@ -1,4 +1,9 @@
-import { basketFingerprint, isPurchaseDraftNonEmpty, normalizePurchaseDraft } from "./purchase-core.mjs";
+import {
+  basketFingerprint,
+  isPurchaseDraftNonEmpty,
+  normalizePurchaseDraft,
+  readPurchaseDraftFlag
+} from "./purchase-core.mjs";
 
 const MODULE_ID = "rebreya-gen";
 const FLAG_KEY = "purchaseDraft";
@@ -41,16 +46,13 @@ export class PurchaseDraftStore {
   }
 
   load(actor) {
-    const raw = typeof actor?.getFlag === "function"
-      ? actor.getFlag(this.#moduleId, this.#flagKey)
-      : actor?.flags?.[this.#moduleId]?.[this.#flagKey];
-    return normalizePurchaseDraft(raw);
+    return normalizePurchaseDraft(readPurchaseDraftFlag(actor, this.#moduleId, this.#flagKey));
   }
 
   read(actor) { return this.load(actor); }
 
   async save(actor, value, { expectedRevision } = {}) {
-    if (!actor || typeof actor.setFlag !== "function") throw new TypeError("Персонаж недоступен для сохранения черновика.");
+    if (!actor || typeof actor.update !== "function") throw new TypeError("Персонаж недоступен для сохранения черновика.");
     const user = this.#userProvider();
     if (user?.isGM !== true && actor.isOwner !== true) throw new Error("У вас нет прав на черновик этого персонажа.");
     const current = this.load(actor);
@@ -65,7 +67,7 @@ export class PurchaseDraftStore {
       updatedAt: this.#now(),
       updatedBy: String(user?.id ?? "").trim()
     };
-    await actor.setFlag(this.#moduleId, this.#flagKey, saved);
+    await actor.update({ flags: { [this.#moduleId]: { [this.#flagKey]: saved } } });
     return normalizePurchaseDraft(saved);
   }
 
@@ -122,14 +124,14 @@ export class PurchaseDraftStore {
   }
 
   async clear(actor, { expectedRevision, fingerprint } = {}) {
+    if (!actor || typeof actor.update !== "function") throw new TypeError("Персонаж недоступен для очистки черновика.");
     const current = this.load(actor);
     if (current.revision !== expectedRevision) throw new PurchaseDraftConflictError();
     const currentFingerprint = basketFingerprint({ actorId: actor?.id, rows: current.rows });
     if (currentFingerprint !== fingerprint) throw new PurchaseDraftConflictError("Черновик закупки уже содержит другие строки.");
     const user = this.#userProvider();
     if (user?.isGM !== true && actor?.isOwner !== true) throw new Error("У вас нет прав на черновик этого персонажа.");
-    if (typeof actor?.unsetFlag === "function") await actor.unsetFlag(this.#moduleId, this.#flagKey);
-    else await actor.setFlag(this.#moduleId, this.#flagKey, normalizePurchaseDraft());
+    await actor.update({ [`flags.${this.#moduleId}.-=${this.#flagKey}`]: null });
     return normalizePurchaseDraft();
   }
 }

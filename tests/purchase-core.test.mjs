@@ -7,6 +7,7 @@ import {
   basketFingerprint,
   buildPurchasePayload,
   calculateDraftTotalCopper,
+  listNonEmptyDraftActors,
   normalizePurchaseDraft,
   priceToCopper,
   updatePurchaseRow
@@ -19,6 +20,20 @@ const rope = {
   img: "rope.webp",
   system: { price: { value: 2, denomination: "gp" } }
 };
+
+test("draft actor listing reads raw flags when Foundry rejects the module flag scope", () => {
+  const draft = { version: 1, revision: 1, rows: [{ rowId: "row", sourceUuid: "Item.rope", name: "Верёвка", img: "", quantity: 1, unitPrice: { value: 2, denomination: "gp" } }], pendingPurchase: null };
+  const actor = {
+    id: "actor-a",
+    name: "Герой",
+    type: "character",
+    isOwner: true,
+    flags: { "rebreya-gen": { purchaseDraft: draft } },
+    getFlag() { throw new Error('Flag scope "rebreya-gen" is not valid or not currently active'); }
+  };
+
+  assert.deepEqual(listNonEmptyDraftActors([actor], { isGM: false }), [actor]);
+});
 
 test("normalizes an empty actor draft and rejects malformed persisted rows", () => {
   const draft = normalizePurchaseDraft({

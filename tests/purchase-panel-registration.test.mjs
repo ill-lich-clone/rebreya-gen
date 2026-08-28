@@ -33,6 +33,7 @@ test("ready registration waits until sibling ready callbacks publish the Main AP
 test("Actor refresh filter accepts only purchase draft updates and deletion", () => {
   assert.equal(isPurchaseDraftActorChange({ flags: { "rebreya-gen": { purchaseDraft: { revision: 2 } } } }), true);
   assert.equal(isPurchaseDraftActorChange({ "flags.rebreya-gen.purchaseDraft": null }), true);
+  assert.equal(isPurchaseDraftActorChange({ "flags.rebreya-gen.-=purchaseDraft": null }), true);
   assert.equal(isPurchaseDraftActorChange({ system: { currency: { gp: 2 } } }), false);
   assert.equal(isPurchaseDraftActorChange({ flags: { "rebreya-gen": { other: true } } }), false);
 });
@@ -100,7 +101,7 @@ test("composition root registers during init with a ready fallback and refreshes
 test("manifest publishes the purchase release without making Main a hard dependency", async () => {
   const manifest = JSON.parse(await readFile(new URL("../module.json", import.meta.url), "utf8"));
 
-  assert.equal(manifest.version, "1.5.2");
+  assert.equal(manifest.version, "1.5.3");
   assert.equal(manifest.relationships?.requires, undefined);
 });
 

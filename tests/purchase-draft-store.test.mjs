@@ -4,8 +4,6 @@ import test from "node:test";
 import { PurchaseDraftConflictError, PurchaseDraftStore } from "../scripts/purchase/purchase-draft-store.mjs";
 
 function actorFixture({ id = "actor-a", owner = true, draft = null } = {}) {
-  const flags = new Map();
-  if (draft) flags.set("purchaseDraft", structuredClone(draft));
   const writes = [];
   return {
     id,
@@ -14,20 +12,41 @@ function actorFixture({ id = "actor-a", owner = true, draft = null } = {}) {
     img: `${id}.webp`,
     flags: { "rebreya-gen": draft ? { purchaseDraft: structuredClone(draft) } : {} },
     isOwner: owner,
-    getFlag: (_scope, key) => structuredClone(flags.get(key)),
-    async setFlag(_scope, key, value) {
-      flags.set(key, structuredClone(value));
-      this.flags["rebreya-gen"][key] = structuredClone(value);
-      writes.push(structuredClone(value));
+    getFlag() {
+      throw new Error('Flag scope "rebreya-gen" is not valid or not currently active');
     },
-    async unsetFlag(_scope, key) {
-      flags.delete(key);
-      delete this.flags["rebreya-gen"][key];
-      writes.push(null);
+    setFlag() {
+      throw new Error('Flag scope "rebreya-gen" is not valid or not currently active');
+    },
+    unsetFlag() {
+      throw new Error('Flag scope "rebreya-gen" is not valid or not currently active');
+    },
+    async update(changes) {
+      const value = changes?.flags?.["rebreya-gen"]?.purchaseDraft;
+      if (value !== undefined) {
+        this.flags["rebreya-gen"].purchaseDraft = structuredClone(value);
+        writes.push(structuredClone(value));
+      }
+      if (Object.hasOwn(changes ?? {}, "flags.rebreya-gen.-=purchaseDraft")) {
+        delete this.flags["rebreya-gen"].purchaseDraft;
+        writes.push(null);
+      }
     },
     writes
   };
 }
+
+test("store bypasses Foundry flag-scope helpers for a runtime-loaded module", async () => {
+  const draft = { version: 1, revision: 2, rows: [], pendingPurchase: null };
+  const actor = actorFixture({ draft });
+  const store = new PurchaseDraftStore({ userProvider: () => ({ id: "gm", isGM: true }) });
+
+  assert.equal(store.load(actor).revision, 2);
+  const saved = await store.save(actor, draft, { expectedRevision: 2 });
+
+  assert.equal(saved.revision, 3);
+  assert.deepEqual(store.load(actor), saved);
+});
 
 test("store saves one revisioned shared draft on the Actor", async () => {
   const actor = actorFixture();
