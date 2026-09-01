@@ -166,8 +166,8 @@ test("composition root preserves prior API and adds quick encounter entries", as
   assert.equal(moduleRecord.api.QuickEncounterApplication, RebreyaQuickEncounterApplication);
 });
 
-test("manifest is 1.6.0 without a hard dnd5e relationship", async () => {
+test("manifest is 1.6.1 without a hard dnd5e relationship", async () => {
   const manifest = JSON.parse(await readFile(new URL("../module.json", import.meta.url), "utf8"));
-  assert.equal(manifest.version, "1.6.0");
+  assert.equal(manifest.version, "1.6.1");
   assert.equal(manifest.relationships?.requires, undefined);
 });

@@ -113,7 +113,7 @@ test("composition root registers during init with a ready fallback and refreshes
 test("manifest publishes the purchase release without making Main a hard dependency", async () => {
   const manifest = JSON.parse(await readFile(new URL("../module.json", import.meta.url), "utf8"));
 
-  assert.equal(manifest.version, "1.6.0");
+  assert.equal(manifest.version, "1.6.1");
   assert.equal(manifest.relationships?.requires, undefined);
 });
 

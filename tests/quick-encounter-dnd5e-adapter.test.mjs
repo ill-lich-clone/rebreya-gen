@@ -212,6 +212,23 @@ test("enemy snapshots classify adapter actions and contain only neutral data", a
   assert.doesNotThrow(() => structuredClone(snapshot));
 });
 
+test("enemy snapshots recover the sole dnd5e Activity for item-based adapter actions", async () => {
+  const activity = activityFixture({
+    id: "attack",
+    uuid: "Actor.dragon.Item.claw.Activity.attack"
+  });
+  const item = itemFixture({ id: "claw", uuid: "Actor.dragon.Item.claw", activities: [activity] });
+  const enemy = { ...actorFixture({ id: "dragon", type: "npc" }), items: [item] };
+  const snapshot = await snapshotEnemyActor(enemy, [], {
+    actorAdapter: { fromActor: () => ({ actions: [{
+      id: item.uuid, sourceId: item.id, sourceUuid: item.uuid, name: "Ability",
+      damageFormula: "1d6", executable: true
+    }] }) }
+  });
+  assert.equal(snapshot.actions[0].activityId, activity.id);
+  assert.equal(snapshot.actions[0].activityUuid, activity.uuid);
+});
+
 test("recovery keeps missing UUID snapshots visible and marks them unavailable", async () => {
   const session = {
     party: [{ actorUuid: "Actor.deleted", name: "Deleted hero" }],
@@ -245,6 +262,57 @@ test("enemy Activity execution commits non-void results cancels void and reports
   const failed = await executeEnemyAction(action, { fromUuid: async () => ({ use: async () => { throw new Error("boom"); } }) });
   assert.equal(failed.status, "failed");
   assert.match(failed.error.message, /boom/);
+});
+
+test("legacy item-only snapshots execute the sole dnd5e Activity", async () => {
+  let uses = 0;
+  const activity = { id: "attack", uuid: "Actor.dragon.Item.claw.Activity.attack",
+    async use() { uses += 1; return { message: { uuid: "ChatMessage.claw" } }; } };
+  const item = itemFixture({ id: "claw", uuid: "Actor.dragon.Item.claw", activities: [activity] });
+  const result = await executeEnemyAction({ itemUuid: item.uuid, name: "Claw" }, {
+    fromUuid: async uuid => uuid === item.uuid ? item : null
+  });
+  assert.equal(uses, 1);
+  assert.deepEqual(result, { status: "committed", resultMessageUuid: "ChatMessage.claw" });
+});
+
+test("compendium embedded Activities fall back to chat without invoking midi-qol use", async () => {
+  let uses = 0;
+  let content = "";
+  const action = {
+    name: "Bite",
+    description: "The beast bites its target.",
+    itemUuid: "Compendium.dnd5e.monsters.Actor.K4vsSlHqbBAHUDHY.Item.fYE4f0Oa2I0MetId",
+    activityUuid: "Compendium.dnd5e.monsters.Actor.K4vsSlHqbBAHUDHY.Item.fYE4f0Oa2I0MetId.Activity.dnd5eactivity000"
+  };
+  const result = await executeEnemyAction(action, {
+    fromUuid: async () => ({ async use() { uses += 1; throw new Error("fromUuidSync embedded document"); } }),
+    chatMessage: { async create(data) { content = data.content; return { uuid: "ChatMessage.fallback" }; } }
+  });
+  assert.equal(uses, 0);
+  assert.deepEqual(result, { status: "committed", resultMessageUuid: "ChatMessage.fallback" });
+  assert.match(content, /Bite/);
+  assert.match(content, /The beast bites its target/);
+});
+
+test("legacy compendium item snapshots also avoid embedded Activity use", async () => {
+  let uses = 0;
+  const activity = {
+    id: "attack",
+    uuid: "Compendium.dnd5e.monsters.Actor.monster.Item.claw.Activity.attack",
+    async use() { uses += 1; return {}; }
+  };
+  const item = itemFixture({
+    id: "claw",
+    uuid: "Compendium.dnd5e.monsters.Actor.monster.Item.claw",
+    activities: [activity]
+  });
+  const result = await executeEnemyAction({ itemUuid: item.uuid, name: "Claw", description: "A claw attack." }, {
+    fromUuid: async () => item,
+    chatMessage: { async create() { return { uuid: "ChatMessage.manual" }; } }
+  });
+  assert.equal(uses, 0);
+  assert.deepEqual(result, { status: "committed", resultMessageUuid: "ChatMessage.manual" });
 });
 
 test("descriptive actions publish escaped plain text and commit only when a message exists", async () => {

@@ -38,10 +38,13 @@ function renderSubmission(submission, { owner, playerPhase }) {
     : submission.status === "accepted" ? iconButton({
       action: "revert-submission", label: "Вернуть учтённую заявку", icon: "fa-rotate-left", data: `data-submission-id="${id}"`
     }) : "";
+  const priceControl = owner && pending
+    ? `<input name="submissionPrice" type="number" min="0" step="0.5" value="${escapeHtml(submission.difficultyReduction ?? 0)}" aria-label="Стоимость заявки ${escapeHtml(submission.name)}">`
+    : `<output>${escapeHtml(price)} СЛ</output>`;
   return `<li class="ttg-quick-submission is-${escapeHtml(submission.status)}${unavailable}" data-submission-id="${id}">
     <img src="${escapeHtml(submission.img || "icons/svg/item-bag.svg")}" alt="">
     <span class="ttg-quick-tree__body"><strong>${escapeHtml(submission.name)}</strong><small>${escapeHtml(submission.reason)}</small></span>
-    <output>${escapeHtml(price)} СЛ</output><span class="ttg-quick-row__actions">${actions}</span>
+    ${priceControl}<span class="ttg-quick-row__actions">${actions}</span>
   </li>`;
 }
 
@@ -138,7 +141,11 @@ export function renderQuickEncounterContent(session, viewContext = {}) {
       </section>
       <section class="ttg-quick-panel" data-drop-zone="enemy"><header><h3>Противники и действия</h3><span>Перетащите противников сюда</span></header>
         <ul class="ttg-quick-tree">${(current.enemies ?? []).map(enemy => renderEnemy(enemy, current, { owner, responsePhase })).join("") || "<li class=\"ttg-quick-empty\">Противники не выбраны</li>"}</ul>
-        ${owner && current.phase === "draft" ? `<button type="button" data-action="add-manual-action"><i class="fa-solid fa-mountain"></i> Действие окружения</button>` : ""}
+        ${owner && current.phase === "draft" ? `<div class="ttg-quick-manual-action">
+          <input name="manualActionName" type="text" value="Действие окружения" aria-label="Название действия окружения">
+          <select name="manualActionCost" aria-label="Стоимость действия окружения">${ACTION_COSTS.map(cost => `<option value="${cost}"${cost === 10 ? " selected" : ""}>${cost} СЛ</option>`).join("")}</select>
+          <button type="button" data-action="add-manual-action"><i class="fa-solid fa-mountain"></i> Добавить</button>
+        </div>` : ""}
       </section>
     </div>
     ${renderPendingPurchases(current, owner)}
@@ -216,11 +223,11 @@ export class RebreyaQuickEncounterApplication extends foundry.applications.api.A
     const root = document.createElement("div");
     root.className = "ttg-quick-encounter";
     root.innerHTML = this.renderContent();
-    root.addEventListener("click", event => { void this.onAction(event); });
-    root.addEventListener("change", event => { void this.onChange(event); });
+    root.addEventListener("click", event => { void this.runUiHandler(this.onAction, event); });
+    root.addEventListener("change", event => { void this.runUiHandler(this.onChange, event); });
     root.addEventListener("dragover", event => this.onDragOver(event));
     root.addEventListener("dragleave", event => this.onDragLeave(event));
-    root.addEventListener("drop", event => { void this.onDrop(event); });
+    root.addEventListener("drop", event => { void this.runUiHandler(this.onDrop, event); });
     return root;
   }
 
@@ -232,6 +239,16 @@ export class RebreyaQuickEncounterApplication extends foundry.applications.api.A
     super._onClose(options);
   }
 
+  async runUiHandler(handler, event) {
+    try { return await handler.call(this, event); }
+    catch (error) {
+      if (!error?.quickEncounterNotified) {
+        globalThis.ui?.notifications?.error?.(error?.message || "Не удалось выполнить действие быстрого энкаунтера.");
+      }
+      return undefined;
+    }
+  }
+
   async #dispatch(event) {
     try {
       const session = await this.store.dispatch(event);
@@ -240,6 +257,7 @@ export class RebreyaQuickEncounterApplication extends foundry.applications.api.A
     }
     catch (error) {
       globalThis.ui?.notifications?.error?.(error?.message || "Не удалось сохранить быстрый энкаунтер.");
+      try { error.quickEncounterNotified = true; } catch (_ignored) { /* immutable external error */ }
       throw error;
     }
   }
@@ -263,8 +281,8 @@ export class RebreyaQuickEncounterApplication extends foundry.applications.api.A
     if (action === "remove-submission") return this.#dispatch(eventFor("SUBMISSION_REMOVED", { submissionId }));
     if (action === "revert-submission") return this.#dispatch(eventFor("SUBMISSION_REVERTED", { submissionId }));
     if (action === "edit-submission") {
-      const current = this.session?.submissions?.[submissionId]?.difficultyReduction ?? 0;
-      const value = Number(globalThis.prompt?.("Стоимость заявки (шаг 0.5)", String(current)));
+      const row = control.closest?.(".ttg-quick-submission");
+      const value = Number(row?.querySelector?.('[name="submissionPrice"]')?.value);
       if (!(value >= 0) || value * 2 % 1 !== 0) return globalThis.ui?.notifications?.warn?.("Стоимость должна быть неотрицательной и кратной 0.5.");
       return this.#dispatch(eventFor("SUBMISSION_PRICED", { submissionId, difficultyReduction: value }));
     }
@@ -277,8 +295,9 @@ export class RebreyaQuickEncounterApplication extends foundry.applications.api.A
     if (action === "commit-pending") return this.#dispatch(eventFor("ENEMY_ACTION_COMMITTED", { purchaseId }));
     if (action === "cancel-pending") return this.#dispatch(eventFor("ENEMY_ACTION_CANCELLED", { purchaseId }));
     if (action === "add-manual-action") {
-      const name = String(globalThis.prompt?.("Название действия окружения", "Действие окружения") ?? "").trim();
-      const cost = Number(globalThis.prompt?.("Цена: 4, 10, 15 или 20", "10"));
+      const form = control.closest?.(".ttg-quick-manual-action");
+      const name = String(form?.querySelector?.('[name="manualActionName"]')?.value ?? "").trim();
+      const cost = Number(form?.querySelector?.('[name="manualActionCost"]')?.value);
       if (!name || !ACTION_COSTS.includes(cost)) return globalThis.ui?.notifications?.warn?.("Укажите название и цену 4, 10, 15 или 20.");
       return this.#dispatch(eventFor("MANUAL_ACTION_ADDED", {
         enemyUuid: "environment",

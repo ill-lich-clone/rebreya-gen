@@ -59,6 +59,17 @@ test("submission icons are accessible without visible approve reject words", () 
   assert.doesNotMatch(html, />\s*Отклонить\s*</);
 });
 
+test("submission pricing and manual actions use inline Foundry-safe controls", () => {
+  const session = sessionFixture();
+  session.status = "draft";
+  session.phase = "draft";
+  const html = renderQuickEncounterContent(session, { owner: true, systemSupported: true });
+  assert.match(html, /name="submissionPrice"[^>]+value="6"/);
+  assert.match(html, /class="ttg-quick-manual-action"/);
+  assert.match(html, /name="manualActionName"/);
+  assert.match(html, /name="manualActionCost"/);
+});
+
 test("enemy actions above budget are visible and disabled", () => {
   const session = sessionFixture();
   session.phase = "round-1-response";
@@ -133,6 +144,67 @@ test("event delegation dispatches exactly one semantic submission event", async 
   assert.equal(events.length, 1);
   assert.equal(events[0].type, "SUBMISSION_ACCEPTED");
   assert.equal(events[0].submissionId, "submission-1");
+});
+
+test("submission pricing reads the inline row input without calling prompt", async () => {
+  const events = [];
+  const app = new RebreyaQuickEncounterApplication({
+    store: { dispatch: async event => { events.push(event); return sessionFixture(); } }
+  });
+  app.session = sessionFixture();
+  const originalPrompt = globalThis.prompt;
+  globalThis.prompt = () => { throw new Error("prompt() is not supported"); };
+  const row = { querySelector: selector => selector === '[name="submissionPrice"]' ? { value: "2.5" } : null };
+  const control = {
+    dataset: { action: "edit-submission", submissionId: "ChatMessage.m1:Actor.hero.Item.surge" },
+    disabled: false,
+    closest: selector => selector === ".ttg-quick-submission" ? row : null
+  };
+  try {
+    await app.onAction({ preventDefault() {}, target: { closest: () => control } });
+  }
+  finally { globalThis.prompt = originalPrompt; }
+  assert.equal(events.length, 1);
+  assert.equal(events[0].type, "SUBMISSION_PRICED");
+  assert.equal(events[0].difficultyReduction, 2.5);
+});
+
+test("manual actions read inline form values without calling prompt", async () => {
+  const events = [];
+  const app = new RebreyaQuickEncounterApplication({
+    store: { dispatch: async event => { events.push(event); return sessionFixture(); } }
+  });
+  app.session = { ...sessionFixture(), status: "draft", phase: "draft" };
+  const originalPrompt = globalThis.prompt;
+  globalThis.prompt = () => { throw new Error("prompt() is not supported"); };
+  const fields = {
+    '[name="manualActionName"]': { value: "Камнепад" },
+    '[name="manualActionCost"]': { value: "15" }
+  };
+  const form = { querySelector: selector => fields[selector] ?? null };
+  const control = {
+    dataset: { action: "add-manual-action" }, disabled: false,
+    closest: selector => selector === ".ttg-quick-manual-action" ? form : null
+  };
+  try {
+    await app.onAction({ preventDefault() {}, target: { closest: () => control } });
+  }
+  finally { globalThis.prompt = originalPrompt; }
+  assert.equal(events.length, 1);
+  assert.equal(events[0].type, "MANUAL_ACTION_ADDED");
+  assert.equal(events[0].action.name, "Камнепад");
+  assert.equal(events[0].action.cost, 15);
+});
+
+test("UI action boundary absorbs rejected handlers after the notification path", async () => {
+  const app = new RebreyaQuickEncounterApplication({
+    store: { dispatch: async () => { throw new Error("save failed"); } }
+  });
+  app.session = sessionFixture();
+  const control = { dataset: { action: "remove-submission", submissionId: "submission-1" }, disabled: false };
+  await assert.doesNotReject(() => app.runUiHandler(app.onAction, {
+    preventDefault() {}, target: { closest: () => control }
+  }));
 });
 
 test("draft enemy price selection dispatches the approved absolute category", async () => {

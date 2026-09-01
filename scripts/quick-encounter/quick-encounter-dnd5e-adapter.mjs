@@ -54,6 +54,32 @@ function getActivity(item, activityId) {
     ?? null;
 }
 
+function selectActivity(item, action = {}) {
+  const byId = getActivity(item, action.activityId);
+  if (byId) return byId;
+  const activities = values(item?.system?.activities);
+  const actionId = String(action?.id ?? "");
+  const normalizedActionName = String(action?.name ?? "").trim().toLocaleLowerCase();
+  const matching = activities.filter(activity => {
+    const activityName = String(activity?.name ?? "").trim().toLocaleLowerCase();
+    const qualifiedName = `${String(item?.name ?? "").trim()}: ${String(activity?.name ?? "").trim()}`.toLocaleLowerCase();
+    return activity?.uuid === actionId || activityName === normalizedActionName || qualifiedName === normalizedActionName;
+  });
+  return matching.length === 1 ? matching[0] : activities.length === 1 ? activities[0] : null;
+}
+
+function actionActivityReference(actor, action) {
+  const actionId = String(action?.id ?? "");
+  if (actionId.includes(".Activity.")) {
+    return { activityUuid: actionId, activityId: actionId.split(".Activity.")[1] ?? "" };
+  }
+
+  const item = values(actor?.items).find(candidate => candidate?.uuid === action?.sourceUuid
+    || candidate?.id === action?.sourceId || candidate?._id === action?.sourceId);
+  const activity = selectActivity(item, action);
+  return { activityUuid: activity?.uuid ?? "", activityId: activity?.id ?? activity?._id ?? "" };
+}
+
 function readConsumedEntries(message, itemId) {
   const source = message?.flags?.dnd5e?.use?.consumed?.item?.[itemId];
   if (Array.isArray(source)) return source;
@@ -119,6 +145,18 @@ function htmlEscape(value) {
     .replaceAll(">", "&gt;")
     .replaceAll('"', "&quot;")
     .replaceAll("'", "&#39;");
+}
+
+function isCompendiumEmbeddedActivityUuid(uuid) {
+  return String(uuid ?? "").startsWith("Compendium.") && String(uuid).includes(".Activity.");
+}
+
+async function publishDescriptiveAction(action, chatMessage, fallbackDescription = "") {
+  const description = action?.description || action?.reason || fallbackDescription;
+  const message = await chatMessage?.create?.({
+    content: `<p><strong>${htmlEscape(action?.name)}</strong></p><p>${htmlEscape(description)}</p>`
+  });
+  return message ? { status: "committed", resultMessageUuid: message.uuid ?? "" } : { status: "cancelled" };
 }
 
 export function supportsQuickEncounterSystem(system = globalThis.game?.system) {
@@ -243,11 +281,12 @@ export async function snapshotEnemyActor(actor, party = [], dependencies = {}) {
   const actions = (combatant?.actions ?? []).map(action => {
     const templateType = String(action.templateType ?? action.aoeShape ?? "").toLowerCase();
     const tags = new Set((action.tags ?? []).map(tag => String(tag).toLowerCase()));
+    const activity = actionActivityReference(actor, action);
     const neutral = {
       id: action.id,
       itemUuid: action.sourceUuid ?? "",
-      activityUuid: String(action.id ?? "").includes(".Activity.") ? String(action.id) : "",
-      activityId: String(action.id ?? "").split(".Activity.")[1] ?? "",
+      activityUuid: activity.activityUuid,
+      activityId: activity.activityId,
       name: action.name,
       img: action.img || action.sourceImg || "icons/svg/sword.svg",
       damageFormula: action.damageFormula ?? "",
@@ -313,19 +352,22 @@ export async function executeEnemyAction(action, dependencies = {}) {
   const fromUuid = dependencies.fromUuid ?? globalThis.fromUuid ?? globalThis.foundry?.utils?.fromUuid;
   const chatMessage = dependencies.chatMessage ?? globalThis.ChatMessage;
   try {
-    if (action?.descriptive === true || (!action?.activityUuid && !action?.itemUuid && action?.description)) {
-      const message = await chatMessage?.create?.({
-        content: `<p><strong>${htmlEscape(action.name)}</strong></p><p>${htmlEscape(action.description)}</p>`
-      });
-      return message ? { status: "committed", resultMessageUuid: message.uuid ?? "" } : { status: "cancelled" };
+    const compendiumEmbeddedActivity = isCompendiumEmbeddedActivityUuid(action?.activityUuid);
+    if (action?.descriptive === true || compendiumEmbeddedActivity
+      || (!action?.activityUuid && !action?.itemUuid && action?.description)) {
+      return publishDescriptiveAction(action, chatMessage,
+        compendiumEmbeddedActivity ? "Выполните это действие вручную из compendium." : "");
     }
 
     let activity = action?.activityUuid && fromUuid ? await fromUuid(action.activityUuid) : null;
     if (!activity?.use && action?.itemUuid && fromUuid) {
       const item = await fromUuid(action.itemUuid);
-      activity = getActivity(item, action.activityId);
+      activity = selectActivity(item, action);
     }
     if (!activity?.use) return { status: "failed", error: new Error("Действие dnd5e недоступно.") };
+    if (isCompendiumEmbeddedActivityUuid(activity.uuid)) {
+      return publishDescriptiveAction(action, chatMessage, "Выполните это действие вручную из compendium.");
+    }
     const result = await activity.use();
     if (result === undefined || result === null) return { status: "cancelled" };
     return {

@@ -2275,6 +2275,13 @@
 }
 
 .rebreya-gen .ttg-quick-row__actions { display: flex; gap: 3px; }
+.rebreya-gen .ttg-quick-submission > input { width: 62px; flex: 0 0 62px; }
+.rebreya-gen .ttg-quick-manual-action {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: 6px;
+  margin-top: 10px;
+}
 .rebreya-gen .ttg-quick-icon-button { width: 32px; height: 32px; padding: 0; }
 .rebreya-gen .ttg-quick-icon-button:focus-visible {
   outline: 2px solid var(--color-shadow-highlight);
