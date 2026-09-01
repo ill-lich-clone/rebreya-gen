@@ -25,6 +25,14 @@ import {
   isPurchaseDraftActorChange,
   schedulePurchasePanelRegistration
 } from "./purchase/purchase-panel-integration.mjs";
+import {
+  RebreyaQuickEncounterApplication,
+  canUseQuickEncounter,
+  createQuickEncounterSceneTool,
+  initializeQuickEncounterFeature,
+  openQuickEncounter,
+  registerQuickEncounterKeybinding
+} from "./quick-encounter/quick-encounter-integration.mjs";
 
 const MODULE_ID = "rebreya-gen";
 const APP_ID = "rebreya-gen-tavern-generator-app";
@@ -294,6 +302,7 @@ function createModuleSceneToolsRecord() {
       visible: game.user?.isGM,
       onChange: createSafeControlAction(openEncounterCalculator, "Encounter calculator control click failed.")
     },
+    [`${MODULE_ID}-quick-encounter`]: createQuickEncounterSceneTool({ open: openQuickEncounter }),
     [`${MODULE_ID}-simulator`]: {
       name: `${MODULE_ID}-simulator`,
       title: "Симулятор боя",
@@ -373,10 +382,12 @@ const api = {
   openNpcGenerator,
   openEncounterCalculator,
   openEncounterSimulator,
+  openQuickEncounter,
   openPurchaseApp,
   canUseGenerator,
   canUseNpcGenerator,
   canUseEncounterCalculator,
+  canUseQuickEncounter,
   calculateEncounterDifficulty,
   rollDroppedTable,
   rollTableByUuid,
@@ -387,6 +398,7 @@ const api = {
   NpcApplication: RebreyaNpcGeneratorApplication,
   EncounterApplication: RebreyaEncounterCalculatorApplication,
   SimulatorApplication: EncounterSimulatorApp,
+  QuickEncounterApplication: RebreyaQuickEncounterApplication,
   PurchaseApplication: RebreyaPurchaseApplication
 };
 
@@ -397,6 +409,8 @@ Hooks.once("init", () => {
   globalThis.TentaculusTavernGenerator = api;
   registerCombatBehaviorSettings();
   schedulePurchasePanelRegistration({ open: openPurchaseApp });
+  initializeQuickEncounterFeature();
+  registerQuickEncounterKeybinding();
 
   game.keybindings.register(MODULE_ID, "open", {
     name: "Открыть генератор таверн",
@@ -455,11 +469,14 @@ export {
   RebreyaEncounterCalculatorApplication,
   RebreyaNpcGeneratorApplication,
   RebreyaTavernGeneratorApplication,
+  RebreyaQuickEncounterApplication,
   calculateEncounterDifficulty,
   canUseNpcGenerator,
+  canUseQuickEncounter,
   exportNpcToJournal,
   openEncounterCalculator,
   openEncounterSimulator,
+  openQuickEncounter,
   openNpcGenerator,
   openTavernGenerator,
   rollDroppedTable,
