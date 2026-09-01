@@ -6,6 +6,7 @@ globalThis.foundry = {
     constructor(options = {}) { this.options = options; this.rendered = false; }
     render() { this.rendered = true; return this; }
     bringToFront() { this.broughtToFront = true; }
+    _onClose() { this.rendered = false; }
   } } },
   utils: { randomID: () => "generated-id" }
 };
@@ -99,6 +100,16 @@ test("pending purchase remains visible after recovery without spending twice", (
   assert.match(html, />14 СЛ</);
 });
 
+test("a recovered pending purchase blocks another execution until the GM resolves it", () => {
+  const session = sessionFixture();
+  session.phase = "round-1-response";
+  session.responseBudget = 30;
+  session.purchases = { p1: { id: "p1", actionId: "Activity.breath", cost: 20, status: "pending" } };
+  const html = renderQuickEncounterContent(session, { owner: true, systemSupported: true });
+  assert.match(html, /data-action="execute-enemy-action"[^>]+disabled/);
+  assert.match(html, /data-action="advance-phase"[^>]+disabled/);
+});
+
 test("action locking turns two simultaneous requests into one dispatch", async () => {
   const events = [];
   const app = new RebreyaQuickEncounterApplication({
@@ -143,4 +154,13 @@ test("draft enemy price selection dispatches the approved absolute category", as
     actionId: "Actor.dragon.Item.breath.Activity.use",
     cost: 15
   });
+});
+
+test("closing the window removes its store subscription", () => {
+  let unsubscribed = 0;
+  const app = new RebreyaQuickEncounterApplication({
+    store: { subscribe: () => () => { unsubscribed += 1; } }
+  });
+  app._onClose({});
+  assert.equal(unsubscribed, 1);
 });

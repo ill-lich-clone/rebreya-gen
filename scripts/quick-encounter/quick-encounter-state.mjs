@@ -115,6 +115,7 @@ export function reduceQuickEncounter(state, event = {}, context = {}) {
       next.phase = "round-1-players";
       next.currentDifficulty = next.initialDifficulty;
       next.responseBudget = null;
+      next.actionSnapshots = clone(next.enemies.flatMap(enemy => enemy.actions ?? []));
       break;
     }
     case QUICK_ENCOUNTER_EVENTS.PARTY_SET:
@@ -161,13 +162,14 @@ export function reduceQuickEncounter(state, event = {}, context = {}) {
     }
     case QUICK_ENCOUNTER_EVENTS.SUBMISSION_ACCEPTED: {
       const submission = next.submissions[event.submissionId];
+      const reduction = Number(submission?.difficultyReduction);
       if (!PLAYER_PHASES.has(next.phase) || !submission || submission.status !== "pending"
         || submission.availableRound > next.round || submission.difficultyReduction === null
-        || !Number.isFinite(Number(submission.difficultyReduction))) changed = false;
+        || !Number.isFinite(reduction) || reduction < 0) changed = false;
       else {
         submission.status = "accepted";
         submission.acceptedAt = now;
-        next.currentDifficulty = Math.max(0, next.currentDifficulty - Number(submission.difficultyReduction));
+        next.currentDifficulty = Math.max(0, next.currentDifficulty - reduction);
         if (submission.endsEncounter === true || next.currentDifficulty === 0) complete(next, now);
       }
       break;
@@ -230,8 +232,11 @@ export function reduceQuickEncounter(state, event = {}, context = {}) {
       break;
     case QUICK_ENCOUNTER_EVENTS.ENEMY_ACTION_PENDING: {
       const cost = Number(event.cost);
+      const reserved = Object.values(next.purchases)
+        .filter(purchase => purchase.status === "pending")
+        .reduce((total, purchase) => total + Number(purchase.cost || 0), 0);
       if (!RESPONSE_PHASES.has(next.phase) || !event.purchaseId || next.purchases[event.purchaseId]
-        || !(cost > 0) || cost > next.responseBudget) changed = false;
+        || !(cost > 0) || cost > next.responseBudget - reserved) changed = false;
       else {
         next.purchases[event.purchaseId] = {
           id: event.purchaseId,
@@ -266,7 +271,8 @@ export function reduceQuickEncounter(state, event = {}, context = {}) {
       break;
     }
     case QUICK_ENCOUNTER_EVENTS.RESPONSE_PHASE_ENDED:
-      if (!RESPONSE_PHASES.has(next.phase)) changed = false;
+      if (!RESPONSE_PHASES.has(next.phase)
+        || Object.values(next.purchases).some(purchase => purchase.status === "pending")) changed = false;
       else if (next.round === 1) {
         next.round = 2;
         next.phase = "round-2-players";

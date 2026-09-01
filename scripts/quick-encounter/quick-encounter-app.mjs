@@ -1,6 +1,7 @@
 import {
   executeEnemyAction,
   resolveDroppedActor,
+  restoreQuickEncounterSession,
   snapshotEnemyActor,
   snapshotPartyGroup
 } from "./quick-encounter-dnd5e-adapter.mjs";
@@ -57,7 +58,8 @@ function renderPartyMember(member, submissions, context) {
 function renderEnemyAction(action, session, { owner, responsePhase, draft, enemyUuid }) {
   const actionId = escapeHtml(action.id);
   const affordable = responsePhase && Number(action.cost) <= Number(session.responseBudget);
-  const disabled = !owner || !affordable || action.executable === false || action.available === false;
+  const pendingPurchase = Object.values(session.purchases ?? {}).some(purchase => purchase.status === "pending");
+  const disabled = !owner || !affordable || pendingPurchase || action.executable === false || action.available === false;
   const priceControl = owner && draft
     ? `<select name="enemyActionCost" data-enemy-uuid="${escapeHtml(enemyUuid)}" data-enemy-action="${actionId}" aria-label="Стоимость действия">${ACTION_COSTS.map(cost => `<option value="${cost}"${Number(action.cost) === cost ? " selected" : ""}>${cost} СЛ</option>`).join("")}</select>`
     : `<button type="button" data-action="execute-enemy-action" data-enemy-action="${actionId}" aria-label="Выполнить действие ${escapeHtml(action.name)}" title="Выполнить действие"${disabled ? " disabled" : ""}>${escapeHtml(action.cost)} СЛ</button>`;
@@ -112,6 +114,7 @@ export function renderQuickEncounterContent(session, viewContext = {}) {
   const systemSupported = viewContext.systemSupported !== false;
   const playerPhase = ["round-1-players", "round-2-players"].includes(current.phase);
   const responsePhase = ["round-1-response", "round-2-response"].includes(current.phase);
+  const hasPendingPurchase = Object.values(current.purchases ?? {}).some(purchase => purchase.status === "pending");
   const submissions = Object.values(current.submissions ?? {});
   const unknown = submissions.filter(submission => !submission.actorUuid);
   const canStart = owner && systemSupported && current.phase === "draft"
@@ -142,7 +145,7 @@ export function renderQuickEncounterContent(session, viewContext = {}) {
     <footer class="ttg-quick-encounter__footer">
       <label>Сложность <input name="initialDifficulty" type="number" min="0.5" step="0.5" value="${escapeHtml(current.initialDifficulty ?? 0)}"${owner && current.phase === "draft" ? "" : " disabled"}></label>
       <button type="button" data-action="start-encounter"${canStart ? "" : " disabled"}><i class="fa-solid fa-play"></i> Начать</button>
-      ${nextPhase && owner ? `<button type="button" data-action="advance-phase"><i class="fa-solid fa-forward-step"></i> ${nextPhase}</button>` : ""}
+      ${nextPhase && owner ? `<button type="button" data-action="advance-phase"${hasPendingPurchase ? " disabled" : ""}><i class="fa-solid fa-forward-step"></i> ${nextPhase}</button>` : ""}
       ${current.status === "active" && owner ? `<button type="button" data-action="complete-encounter"><i class="fa-solid fa-flag-checkered"></i> Завершить</button>` : ""}
     </footer>
   </div>`;
@@ -164,7 +167,8 @@ export class RebreyaQuickEncounterApplication extends foundry.applications.api.A
       resolveDroppedActor: adapter.resolveDroppedActor ?? resolveDroppedActor,
       snapshotPartyGroup: adapter.snapshotPartyGroup ?? snapshotPartyGroup,
       snapshotEnemyActor: adapter.snapshotEnemyActor ?? snapshotEnemyActor,
-      executeEnemyAction: adapter.executeEnemyAction ?? executeEnemyAction
+      executeEnemyAction: adapter.executeEnemyAction ?? executeEnemyAction,
+      restoreQuickEncounterSession: adapter.restoreQuickEncounterSession ?? restoreQuickEncounterSession
     };
     this.capability = capability;
     this.actionLocks = new Set();
@@ -174,7 +178,9 @@ export class RebreyaQuickEncounterApplication extends foundry.applications.api.A
 
   async initialize() {
     const snapshot = await this.store?.load?.();
-    this.session = snapshot?.active ?? null;
+    this.session = snapshot?.active
+      ? await this.adapter.restoreQuickEncounterSession(snapshot.active)
+      : null;
     if (!this.session && this.store?.createDraft) {
       this.session = await this.store.createDraft({ initialDifficulty: 0, party: [], enemies: [] });
     }
@@ -219,6 +225,12 @@ export class RebreyaQuickEncounterApplication extends foundry.applications.api.A
   }
 
   _replaceHTML(result, content) { content.replaceChildren(result); }
+
+  _onClose(options) {
+    this.unsubscribe?.();
+    this.unsubscribe = null;
+    super._onClose(options);
+  }
 
   async #dispatch(event) {
     try {

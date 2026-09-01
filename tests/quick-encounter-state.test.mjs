@@ -113,6 +113,18 @@ test("an action above the response budget is rejected without mutation", () => {
   assert.deepEqual(rejected, state);
 });
 
+test("pending purchases reserve budget and must be resolved before the response ends", () => {
+  let state = reduceQuickEncounter(start(), { eventId: "start", type: "SESSION_STARTED" }, context);
+  state = reduceQuickEncounter(state, { eventId: "players-done", type: "PLAYER_PHASE_ENDED" }, context);
+  state = reduceQuickEncounter(state, { eventId: "pending-20", type: "ENEMY_ACTION_PENDING",
+    purchaseId: "purchase-20", actionId: "Activity.breath", cost: 20 }, context);
+  const overReserved = reduceQuickEncounter(state, { eventId: "pending-15", type: "ENEMY_ACTION_PENDING",
+    purchaseId: "purchase-15", actionId: "Activity.rock", cost: 15 }, context);
+  assert.deepEqual(overReserved, state);
+  assert.equal(state.responseBudget, 30);
+  assert.deepEqual(reduceQuickEncounter(state, { eventId: "end-response", type: "RESPONSE_PHASE_ENDED" }, context), state);
+});
+
 test("a non-owner cannot mutate and an inactive owner permits explicit takeover", () => {
   const state = reduceQuickEncounter(start(), { eventId: "start", type: "SESSION_STARTED" }, context);
   assert.throws(() => reduceQuickEncounter(state, { eventId: "bad", type: "PLAYER_PHASE_ENDED" },
@@ -133,6 +145,14 @@ test("an unpriced submission cannot apply until the GM assigns a half-step price
   state = reduceQuickEncounter(state, { eventId: "accept", type: "SUBMISSION_ACCEPTED",
     submissionId: "unknown" }, context);
   assert.equal(state.currentDifficulty, 27.5);
+});
+
+test("a negative player reduction is never accepted", () => {
+  let state = reduceQuickEncounter(start(), { eventId: "start", type: "SESSION_STARTED" }, context);
+  state = reduceQuickEncounter(state, { eventId: "queue", type: "SUBMISSION_QUEUED",
+    submission: { id: "negative", difficultyReduction: -6 } }, context);
+  assert.deepEqual(reduceQuickEncounter(state, { eventId: "accept", type: "SUBMISSION_ACCEPTED",
+    submissionId: "negative" }, context), state);
 });
 
 test("duplicate submission ids and response-phase timing are deterministic", () => {
@@ -158,4 +178,13 @@ test("draft enemy actions can be repriced and manual environment actions added",
     enemyUuid: "environment", action: { id: "manual-collapse", name: "Обвал", cost: 20 } }, context);
   assert.equal(state.enemies.find(enemy => enemy.actorUuid === "Actor.ogre").actions[0].cost, 15);
   assert.equal(state.enemies.find(enemy => enemy.actorUuid === "environment").actions[0].cost, 20);
+});
+
+test("starting freezes the final draft enemy actions as neutral snapshots", () => {
+  let state = start();
+  state = reduceQuickEncounter(state, { eventId: "reprice", type: "ENEMY_ACTION_REPRICED",
+    enemyUuid: "Actor.ogre", actionId: "Activity.club", cost: 15 }, context);
+  state = reduceQuickEncounter(state, { eventId: "start", type: "SESSION_STARTED" }, context);
+  assert.equal(state.actionSnapshots[0].cost, 15);
+  assert.notEqual(state.actionSnapshots[0], state.enemies[0].actions[0]);
 });

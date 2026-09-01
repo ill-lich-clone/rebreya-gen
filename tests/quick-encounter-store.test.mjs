@@ -67,7 +67,9 @@ test("registration creates the hidden schema-one world setting", () => {
 });
 
 test("missing and malformed persisted values recover to the exact default", async () => {
-  for (const value of [undefined, null, {}, { schemaVersion: 2, revision: 9, active: {}, archive: [] }]) {
+  for (const value of [undefined, null, {},
+    { schemaVersion: 2, revision: 9, active: {}, archive: [] },
+    { schemaVersion: 1, revision: 1, active: {}, archive: [] }]) {
     const settings = { get: () => value };
     assert.deepEqual(await storeFixture(settings).load(), structuredClone(DEFAULT_QUICK_ENCOUNTER_STORE));
   }
@@ -93,8 +95,14 @@ test("load preserves unavailable document snapshots for recovery UI", async () =
     active: {
       id: "qe-missing",
       ownerUserId: "gm-1",
+      status: "active",
+      phase: "round-1-players",
       party: [{ actorUuid: "Actor.deleted", name: "Удалённый герой", available: false }],
-      enemies: [{ actorUuid: "Actor.missing", name: "Удалённый враг", available: false, actions: [] }]
+      enemies: [{ actorUuid: "Actor.missing", name: "Удалённый враг", available: false, actions: [] }],
+      submissions: {},
+      purchases: {},
+      events: [],
+      processedEventIds: []
     },
     archive: []
   };

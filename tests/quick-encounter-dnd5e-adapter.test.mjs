@@ -5,6 +5,7 @@ import {
   executeEnemyAction,
   extractUuidLinks,
   resolveDroppedActor,
+  restoreQuickEncounterSession,
   snapshotEnemyActor,
   snapshotPartyGroup,
   submissionFromChatMessage,
@@ -209,6 +210,25 @@ test("enemy snapshots classify adapter actions and contain only neutral data", a
   assert.equal(snapshot.actions[0].cost, 20);
   assert.equal(Object.getPrototypeOf(snapshot.actions[0]), Object.prototype);
   assert.doesNotThrow(() => structuredClone(snapshot));
+});
+
+test("recovery keeps missing UUID snapshots visible and marks them unavailable", async () => {
+  const session = {
+    party: [{ actorUuid: "Actor.deleted", name: "Deleted hero" }],
+    enemies: [{ actorUuid: "Actor.missing", name: "Deleted enemy", actions: [{
+      id: "Activity.missing", itemUuid: "Actor.missing.Item.attack", name: "Attack"
+    }] }],
+    submissions: { old: { id: "old", itemUuid: "Actor.deleted.Item.feature", name: "Feature" } }
+  };
+  const restored = await restoreQuickEncounterSession(session, { fromUuid: async uuid => {
+    if (uuid === "Actor.missing") throw new Error("invalid UUID");
+    return null;
+  } });
+  assert.equal(restored.party[0].available, false);
+  assert.equal(restored.enemies[0].available, false);
+  assert.equal(restored.enemies[0].actions[0].available, false);
+  assert.equal(restored.submissions.old.available, false);
+  assert.equal(restored.party[0].name, "Deleted hero");
 });
 
 test("enemy Activity execution commits non-void results cancels void and reports errors", async () => {

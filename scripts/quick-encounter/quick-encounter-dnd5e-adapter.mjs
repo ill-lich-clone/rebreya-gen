@@ -279,6 +279,36 @@ export async function snapshotEnemyActor(actor, party = [], dependencies = {}) {
   };
 }
 
+export async function restoreQuickEncounterSession(session, dependencies = {}) {
+  const restored = structuredClone(session);
+  const fromUuid = dependencies.fromUuid ?? globalThis.fromUuid ?? globalThis.foundry?.utils?.fromUuid;
+  if (!fromUuid) return restored;
+  const resolve = async uuid => {
+    try { return uuid ? await fromUuid(uuid) : null; }
+    catch (_error) { return null; }
+  };
+
+  await Promise.all((restored.party ?? []).map(async member => {
+    member.available = Boolean(actorFromDocument(await resolve(member.actorUuid)));
+  }));
+  await Promise.all((restored.enemies ?? []).map(async enemy => {
+    enemy.available = enemy.actorUuid === "environment"
+      || Boolean(actorFromDocument(await resolve(enemy.actorUuid)));
+    await Promise.all((enemy.actions ?? []).map(async action => {
+      if (action.descriptive === true || (!action.activityUuid && !action.itemUuid)) {
+        action.available = true;
+        return;
+      }
+      const sourceUuid = action.activityUuid || action.itemUuid;
+      action.available = Boolean(await resolve(sourceUuid));
+    }));
+  }));
+  await Promise.all(Object.values(restored.submissions ?? {}).map(async submission => {
+    submission.available = Boolean(await resolve(submission.itemUuid));
+  }));
+  return restored;
+}
+
 export async function executeEnemyAction(action, dependencies = {}) {
   const fromUuid = dependencies.fromUuid ?? globalThis.fromUuid ?? globalThis.foundry?.utils?.fromUuid;
   const chatMessage = dependencies.chatMessage ?? globalThis.ChatMessage;

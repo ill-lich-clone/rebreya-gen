@@ -19,12 +19,22 @@ function clone(value) {
   return structuredClone(value);
 }
 
+function validSession(value) {
+  return Boolean(value && typeof value === "object"
+    && typeof value.id === "string" && value.id
+    && typeof value.ownerUserId === "string" && value.ownerUserId
+    && typeof value.phase === "string"
+    && Array.isArray(value.party) && Array.isArray(value.enemies)
+    && value.submissions && typeof value.submissions === "object"
+    && Array.isArray(value.events) && Array.isArray(value.processedEventIds));
+}
+
 function normalizeStore(value) {
   if (!value || typeof value !== "object"
     || value.schemaVersion !== QUICK_ENCOUNTER_SCHEMA_VERSION
     || !Number.isInteger(value.revision) || value.revision < 0
     || !Array.isArray(value.archive)
-    || !(value.active === null || (value.active && typeof value.active === "object"))) {
+    || !(value.active === null || validSession(value.active))) {
     return clone(DEFAULT_QUICK_ENCOUNTER_STORE);
   }
   return {
