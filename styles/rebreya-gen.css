@@ -2034,7 +2034,7 @@
 
 .rebreya-gen .rg-purchase-row {
   display: grid;
-  grid-template-columns: 44px minmax(88px, 1fr) 86px 90px 76px minmax(74px, max-content) 36px;
+  grid-template-columns: 44px minmax(88px, 1fr) 118px 82px 76px minmax(74px, max-content) 36px;
   gap: 6px;
   align-items: end;
   margin-bottom: 9px;
@@ -2042,6 +2042,29 @@
   border: 1px solid var(--rm-border-default);
   border-radius: var(--rm-radius-row);
   background: var(--rm-surface-row);
+}
+
+.rebreya-gen .rg-purchase-row__price-roll {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 36px;
+  gap: 4px;
+}
+
+.rebreya-gen .rg-purchase-row__price-roll input {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--rm-accent-strong);
+  text-overflow: ellipsis;
+}
+
+.rebreya-gen .rg-purchase-row input[readonly] {
+  cursor: default;
+}
+
+.rebreya-gen .rg-purchase-row__price-roll .rm-icon-button {
+  width: 36px;
+  height: 44px;
+  padding: 0;
 }
 
 .rebreya-gen .rg-purchase-row > img {
@@ -2115,7 +2138,7 @@
 
 @media (max-width: 820px) {
   .rebreya-gen .rg-purchase__layout { grid-template-columns: 240px minmax(0, 1fr); }
-  .rebreya-gen .rg-purchase-row { grid-template-columns: 40px minmax(74px, 1fr) 72px 78px 68px 36px; }
+  .rebreya-gen .rg-purchase-row { grid-template-columns: 40px minmax(64px, 1fr) 104px 68px 62px 36px; }
   .rebreya-gen .rg-purchase-row__subtotal { display: none; }
 }
 

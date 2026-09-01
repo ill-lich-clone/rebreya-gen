@@ -5,11 +5,14 @@ import {
   buildPurchasePayload,
   calculateDraftTotalCopper,
   formatCopperAsGold,
+  hasUnresolvedPurchasePrice,
   purchasePayloadFingerprint,
   removePurchaseRow,
+  resolvePurchaseFormulaPrice,
   updatePurchaseRow
 } from "./purchase-core.mjs";
 import { PurchaseDraftConflictError, PurchaseDraftStore } from "./purchase-draft-store.mjs";
+import { formatRebreyaPrice } from "./rebreya-price-adapter.mjs";
 
 const MODULE_ID = "rebreya-gen";
 const APP_ID = `${MODULE_ID}-purchase`;
@@ -111,6 +114,24 @@ export async function openPurchaseDocument(uuid, {
   return document;
 }
 
+async function evaluatePurchasePriceFormula(formula) {
+  const RollClass = globalThis.Roll;
+  if (typeof RollClass !== "function") throw new Error("Механизм бросков Foundry недоступен.");
+  const roll = new RollClass(formula);
+  const evaluated = await roll.evaluate({ async: true });
+  return evaluated ?? roll;
+}
+
+async function postPurchasePriceRoll({ actor, row, roll }) {
+  if (typeof roll?.toMessage !== "function") throw new Error("Не удалось отправить бросок цены в чат.");
+  const ChatMessageClass = globalThis.ChatMessage;
+  const total = Number(roll.total);
+  await roll.toMessage({
+    speaker: ChatMessageClass?.getSpeaker?.({ actor }) ?? {},
+    flavor: `Цена предмета «${escapeHtml(row.name)}»: ${escapeHtml(row.priceFormula.formula)} = ${escapeHtml(formatRebreyaPrice(total, row.priceFormula.denomination))}`
+  });
+}
+
 async function confirmPurchaseItemClear() {
   const DialogV2 = globalThis.foundry?.applications?.api?.DialogV2;
   if (typeof DialogV2?.confirm !== "function") throw new Error("Окно подтверждения Foundry недоступно.");
@@ -133,14 +154,27 @@ export class PurchaseWorkflow {
   #actor = null;
   #draft = null;
   #mainApi;
+  #postPriceRoll;
   #randomId;
+  #rollPriceFormula;
   #store;
+  #userProvider;
 
-  constructor({ store = new PurchaseDraftStore(), mainApi, randomId } = {}) {
+  constructor({
+    store = new PurchaseDraftStore(),
+    mainApi,
+    randomId,
+    rollPriceFormula = evaluatePurchasePriceFormula,
+    postPriceRoll = postPurchasePriceRoll,
+    userProvider = () => globalThis.game?.user
+  } = {}) {
     if (typeof mainApi?.purchaseItemBasket !== "function") throw new TypeError("Rebreya Main purchase API недоступен.");
     this.#store = store;
     this.#mainApi = mainApi;
     this.#randomId = randomId ?? (() => globalThis.foundry?.utils?.randomID?.() ?? globalThis.crypto?.randomUUID?.());
+    this.#rollPriceFormula = rollPriceFormula;
+    this.#postPriceRoll = postPriceRoll;
+    this.#userProvider = userProvider;
   }
 
   get actor() { return this.#actor; }
@@ -166,7 +200,40 @@ export class PurchaseWorkflow {
 
   async updateRow(rowId, patch) {
     this.#assertEditable();
+    const row = this.#draft.rows.find(candidate => candidate.rowId === rowId);
+    if (!row) throw new Error("Строка закупки больше не найдена.");
+    if (patch.unitPrice !== undefined && row.priceFormula) {
+      if (!row.priceFormula.rolled) throw new Error("Сначала бросьте формульную цену.");
+      if (this.#userProvider()?.isGM !== true) throw new Error("Только мастер может исправить выпавшую цену.");
+      if (patch.unitPrice?.denomination !== row.priceFormula.denomination) {
+        throw new Error("Валюта формульной цены задаётся предметом Ребреи.");
+      }
+    }
     return this.#persist(updatePurchaseRow(this.#draft, rowId, patch));
+  }
+
+  async rollPrice(rowId) {
+    this.#assertEditable();
+    await this.flush();
+    const actor = this.#actor;
+    const row = this.#draft.rows.find(candidate => candidate.rowId === rowId);
+    if (!row) throw new Error("Строка закупки больше не найдена.");
+    if (!row.priceFormula) throw new Error("У предмета нет формулы цены.");
+    if (row.priceFormula.rolled) throw new Error("Цена этого предмета уже определена.");
+
+    const roll = await this.#rollPriceFormula(row.priceFormula.formula);
+    const total = Number(roll?.total);
+    const nextDraft = resolvePurchaseFormulaPrice(this.#draft, rowId, total);
+    try {
+      const saved = await this.#store.save(actor, nextDraft, { expectedRevision: this.#draft.revision });
+      if (this.#actor === actor) this.#draft = saved;
+    }
+    catch (error) {
+      if (this.#actor === actor && error instanceof PurchaseDraftConflictError) this.#draft = this.#store.load(actor);
+      throw error;
+    }
+    await this.#postPriceRoll({ actor, row, roll });
+    return this.draft;
   }
 
   async removeRow(rowId) {
@@ -321,6 +388,7 @@ export class RebreyaPurchaseApplication extends foundry.applications.api.Applica
     if (actor && !actorOptions.some(option => option.id === actor.id)) actorOptions.unshift(actor);
     const frozen = !this.workflow.editable || this.busy;
     const pending = Boolean(draft.pendingPurchase);
+    const unresolvedPrice = hasUnresolvedPurchasePrice(draft);
     return `
       <div class="rg-purchase__layout ${frozen ? "is-frozen" : ""}">
         <aside class="rg-purchase__character rm-app-sidebar">
@@ -353,20 +421,27 @@ export class RebreyaPurchaseApplication extends foundry.applications.api.Applica
         <button type="button" class="rm-button rm-button--danger rg-purchase__clear" data-action="clear-items" ${!draft.rows.length || frozen ? "disabled" : ""}>
           <i class="fa-solid fa-trash"></i> Очистить предметы
         </button>
-        <button type="button" class="rm-button rm-button--primary rg-purchase__buy" data-action="purchase" ${!actor || !draft.rows.length || this.busy || availableCopper < totalCopper ? "disabled" : ""}>
+        <button type="button" class="rm-button rm-button--primary rg-purchase__buy" data-action="purchase" ${!actor || !draft.rows.length || this.busy || unresolvedPrice || availableCopper < totalCopper ? "disabled" : ""}>
           <i class="fa-solid fa-coins"></i> ${pending ? "Повторить покупку" : "Купить"}
         </button>
       </footer>`;
   }
 
   #renderRow(row, frozen) {
+    const formulaPrice = row.priceFormula ?? null;
+    const unresolvedPrice = Boolean(formulaPrice && !formulaPrice.rolled);
+    const canEditPrice = !frozen && (!formulaPrice || (formulaPrice.rolled && globalThis.game?.user?.isGM === true));
+    const priceLock = frozen ? "disabled" : canEditPrice ? "" : "readonly";
+    const priceControl = unresolvedPrice
+      ? `<div class="rg-purchase-row__price-roll"><input type="text" value="${escapeHtml(formulaPrice.formula)}" title="${escapeHtml(`${formulaPrice.formula} ${formulaPrice.denomination}`)}" readonly><button type="button" class="rm-icon-button" data-action="roll-price" title="Бросить цену" aria-label="Бросить цену" ${frozen ? "disabled" : ""}><i class="fa-solid fa-dice"></i></button></div>`
+      : `<input type="number" min="0" step="0.01" data-field="price" value="${escapeHtml(row.unitPrice.value)}" ${priceLock}>`;
     return `<article class="rg-purchase-row" data-row-id="${escapeHtml(row.rowId)}">
       <img src="${escapeHtml(row.img)}" alt="">
       <div class="rg-purchase-row__name"><button type="button" class="rm-link-button rg-purchase-row__document" data-action="open-document" data-uuid="${escapeHtml(row.sourceUuid)}">${escapeHtml(row.name)}</button><small>${escapeHtml(row.sourceUuid)}</small></div>
-      <div class="rm-field rg-purchase-row__field"><label>Цена</label><input type="number" min="0" step="0.01" data-field="price" value="${escapeHtml(row.unitPrice.value)}" ${frozen ? "disabled" : ""}></div>
-      <div class="rm-field rg-purchase-row__field"><label>Валюта</label><select data-field="denomination" ${frozen ? "disabled" : ""}>${Object.keys(PURCHASE_DENOMINATIONS).map(key => `<option value="${key}" ${key === row.unitPrice.denomination ? "selected" : ""}>${key}</option>`).join("")}</select></div>
+      <div class="rm-field rg-purchase-row__field"><label>Цена</label>${priceControl}</div>
+      <div class="rm-field rg-purchase-row__field"><label>Валюта</label><select data-field="denomination" ${frozen || formulaPrice ? "disabled" : ""}>${Object.keys(PURCHASE_DENOMINATIONS).map(key => `<option value="${key}" ${key === row.unitPrice.denomination ? "selected" : ""}>${key}</option>`).join("")}</select></div>
       <div class="rm-field rg-purchase-row__field"><label>Кол-во</label><input type="number" min="1" step="1" data-field="quantity" value="${row.quantity}" ${frozen ? "disabled" : ""}></div>
-      <div class="rm-field rg-purchase-row__field rg-purchase-row__subtotal"><label>Сумма</label><output>${formatPrice({ value: row.unitPrice.value * row.quantity, denomination: row.unitPrice.denomination })}</output></div>
+      <div class="rm-field rg-purchase-row__field rg-purchase-row__subtotal"><label>Сумма</label><output>${unresolvedPrice ? "—" : formatPrice({ value: row.unitPrice.value * row.quantity, denomination: row.unitPrice.denomination })}</output></div>
       <button type="button" class="rm-icon-button rm-button--danger" data-action="remove-row" title="Удалить" aria-label="Удалить" ${frozen ? "disabled" : ""}><i class="fa-solid fa-trash"></i></button>
     </article>`;
   }
@@ -384,6 +459,10 @@ export class RebreyaPurchaseApplication extends foundry.applications.api.Applica
     }
     if (button.dataset.action === "clear-items") {
       await this.#run(() => clearPurchaseItemsWithConfirmation(this.workflow));
+      return;
+    }
+    if (button.dataset.action === "roll-price") {
+      await this.#run(() => this.workflow.rollPrice(button.closest("[data-row-id]")?.dataset.rowId), { busy: true });
       return;
     }
     if (button.dataset.action === "purchase") {

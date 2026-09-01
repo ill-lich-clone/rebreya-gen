@@ -1,3 +1,5 @@
+import { isSafePurchasePriceFormula, parseRebreyaMagicPrice } from "./rebreya-price-adapter.mjs";
+
 export const PURCHASE_DRAFT_VERSION = 1;
 export const PURCHASE_MAX_ROWS = 100;
 export const PURCHASE_DENOMINATIONS = Object.freeze({
@@ -32,6 +34,14 @@ function normalizePrice(price, fallback = { value: 0, denomination: "gp" }) {
   return validPrice(candidate) ? candidate : clone(fallback);
 }
 
+function normalizeFormulaPrice(value, unitPrice) {
+  const formula = cleanText(value?.formula).replace(/\s+/gu, "");
+  const denomination = cleanText(value?.denomination).toLowerCase();
+  if (!isSafePurchasePriceFormula(formula) || !PURCHASE_DENOMINATIONS[denomination]) return null;
+  if (unitPrice?.denomination !== denomination) return null;
+  return { formula, denomination, rolled: value?.rolled === true };
+}
+
 function normalizeRow(row) {
   const rowId = cleanText(row?.rowId);
   const sourceUuid = cleanText(row?.sourceUuid);
@@ -39,13 +49,16 @@ function normalizeRow(row) {
   if (!rowId || !sourceUuid || !Number.isSafeInteger(quantity) || quantity < 1 || !validPrice(row?.unitPrice)) {
     return null;
   }
+  const unitPrice = normalizePrice(row.unitPrice);
+  const priceFormula = normalizeFormulaPrice(row.priceFormula, unitPrice);
   return {
     rowId,
     sourceUuid,
     name: cleanText(row.name) || "Предмет",
     img: cleanText(row.img),
     quantity,
-    unitPrice: normalizePrice(row.unitPrice)
+    unitPrice,
+    ...(priceFormula ? { priceFormula } : {})
   };
 }
 
@@ -123,7 +136,12 @@ export function addPurchaseItem(value, item, { randomId = () => crypto.randomUUI
 
   const rowId = cleanText(randomId());
   if (!rowId) throw new Error("Не удалось создать идентификатор строки закупки.");
-  const basePrice = normalizePrice(item?.system?.price);
+  const rebreyaPrice = parseRebreyaMagicPrice(item);
+  const basePrice = rebreyaPrice?.kind === "fixed"
+    ? normalizePrice(rebreyaPrice)
+    : rebreyaPrice?.kind === "formula"
+      ? { value: 0, denomination: rebreyaPrice.denomination }
+      : normalizePrice(item?.system?.price);
   return {
     ...draft,
     rows: [...draft.rows, {
@@ -132,7 +150,14 @@ export function addPurchaseItem(value, item, { randomId = () => crypto.randomUUI
       name: cleanText(item?.name) || "Предмет",
       img: cleanText(item?.img),
       quantity: 1,
-      unitPrice: basePrice
+      unitPrice: basePrice,
+      ...(rebreyaPrice?.kind === "formula" ? {
+        priceFormula: {
+          formula: rebreyaPrice.formula,
+          denomination: rebreyaPrice.denomination,
+          rolled: false
+        }
+      } : {})
     }]
   };
 }
@@ -164,6 +189,32 @@ export function removePurchaseRow(value, rowId) {
   return { ...draft, rows: draft.rows.filter(row => row.rowId !== cleanText(rowId)) };
 }
 
+export function resolvePurchaseFormulaPrice(value, rowId, rolledValue) {
+  const draft = normalizePurchaseDraft(value);
+  const id = cleanText(rowId);
+  const index = draft.rows.findIndex(row => row.rowId === id);
+  if (index < 0) throw new Error("Строка закупки больше не найдена.");
+  const current = draft.rows[index];
+  if (!current.priceFormula) throw new Error("У предмета нет формулы цены.");
+  if (current.priceFormula.rolled) throw new Error("Цена этого предмета уже определена.");
+  const unitPrice = normalizePrice({
+    value: Number(rolledValue),
+    denomination: current.priceFormula.denomination
+  }, null);
+  if (!unitPrice) throw new TypeError("Результат броска цены некорректен.");
+  const rows = [...draft.rows];
+  rows[index] = {
+    ...current,
+    unitPrice,
+    priceFormula: { ...current.priceFormula, rolled: true }
+  };
+  return { ...draft, rows };
+}
+
+export function hasUnresolvedPurchasePrice(value) {
+  return normalizePurchaseDraft(value).rows.some(row => row.priceFormula && !row.priceFormula.rolled);
+}
+
 export function calculateDraftTotalCopper(value) {
   return normalizePurchaseDraft(value).rows.reduce((total, row) => {
     const next = total + (row.quantity * row.unitPrice.value * PURCHASE_DENOMINATIONS[row.unitPrice.denomination]);
@@ -179,6 +230,7 @@ export function buildPurchasePayload(value, { actorId, transactionId } = {}) {
   if (!normalizedActorId || !normalizedTransactionId || draft.rows.length === 0) {
     throw new TypeError("Для покупки нужны персонаж, transactionId и хотя бы один предмет.");
   }
+  if (hasUnresolvedPurchasePrice(draft)) throw new Error("Сначала бросьте все формульные цены.");
   const rows = draft.rows.map(row => Object.freeze({
     rowId: row.rowId,
     sourceUuid: row.sourceUuid,
