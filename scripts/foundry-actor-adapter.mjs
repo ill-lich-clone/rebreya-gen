@@ -1199,6 +1199,7 @@ function mapMonsterPower({activity,key,specific,rider,check:save,bite,attack},ac
 
 function mapItemActions(item, actor, context) {
     if (item?.type==="weapon" && !availableWeapon(item)) return []
+    if (item?.type==="spell" && spellMethod(item)==="ritual") return []
     if (!isPreparedOrAlwaysSpell(item, actor) && !context.book?.reserve.has(item.id||item._id)) return []
     if (isRadiantSoulItem(item) || isRelentlessRageItem(item) || isGreatWeaponMasterItem(item) || isRecklessAttackItem(item) || isRageBeyondDeathItem(item) || isWoundedRageItem(item)) return []
     const knownSpellEffect = mapKnownSpellEffectAction(item, actor, context)

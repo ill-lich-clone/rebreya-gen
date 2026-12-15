@@ -9,7 +9,7 @@ const ids=items=>items.map(i=>({id:i.system.identifier,label:i.name}))
 const selectedSpells=(catalog,s)=>{
     if(s.ids)return s.ids.map(id=>catalog.spells.get(id)??additionalSpell(id)).filter(Boolean)
     const lists=s.classes?.length?s.classes.flatMap(key=>catalog.lists.get(key)??[]):catalog.spells.values()
-    return [...new Set(lists)].filter(i=>i.system.level===s.level && (!s.schools?.length || s.schools.includes(i.system.school)))
+    return [...new Set(lists)].filter(i=>i.system.level===s.level && (!s.ritualOnly || i.system.properties?.includes('ritual')) && (!s.schools?.length || s.schools.includes(i.system.school)))
 }
 function upcast(item,level){
     const diff=level-item.system.level
@@ -43,7 +43,7 @@ function tune(item,grant,level){
         const base=grant.uses==="pb"?proficiency(level):grant.uses
         s.uses.max=String(base+(grant.boost?.filter(at=>level>=at).length??0))
     } else if(s.level>0 && !grant.slots) {
-        s.method="atwill"
+        s.method=grant.ritualOnly?"ritual":"atwill"
         for(const a of Object.values(s.activities))if(a.consumption)a.consumption.spellSlot=false
     }
 }
@@ -77,7 +77,7 @@ function selectGrant(ctx,grants,path,name,q,i){
         return
     }
     const id=ctx.pick(path+"-spell-"+i,name+" · "+(q.level?"заклинание "+q.level+" круга":"заговор"),ids(pool))
-    return {...q,id,ability:q.ability??"choose",uses:q.level?1:0,slots:q.slots??true}
+    return {...q,id,ability:q.ability??"choose",uses:q.level && !q.ritualOnly?1:0,slots:q.slots??true}
 }
 
 // A later feat can require the spell selected in an earlier slot. Ask once,

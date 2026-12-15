@@ -9,6 +9,12 @@ const styles=(name,key,first,second,extra={})=>({
 })
 const twoOf=(name,key,options)=>({choices:["technique","second"].map((id,i)=>({
     ...master(name+" · "+(i+1),key,options).choices[0],id,...i && {distinctFrom:"technique"}}))})
+const ritualBook=alternatives("tradition","Ритуальная книга",[
+    ["wizard","Волшебник","int"],["bard","Бард","cha"],["cleric","Жрец","wis"],
+    ["druid","Друид","wis"],["warlock","Колдун","cha"],["sorcerer","Чародей","cha"]
+].map(([id,name,ability])=>[id,name,{...e("rituals",{tradition:id}),
+    spellChoices:Array.from({length:2},()=>({level:1,classes:[id],ability,ritualOnly:true,slots:false})),
+    note:"Переписывание найденных ритуалов в книгу выполняется между боями"}]))
 const moon=(schools,bonus)=>({spellChoice:{schools,level:2},...e(bonus,bonus==="red-moon"?pb:{})})
 export const majorRules={
     1316:alternatives("school","Школа магии",Object.entries(schools).map(([id,label])=>[id,label,e("school-dc",{school:id,bonus:1})])),
@@ -68,7 +74,7 @@ export const majorRules={
         ["weak","Дать цели слабость",e("propaganda")],["absorb","Получить поглощение",e("propaganda",{protect:true})]]),
     1770:e("cornered",{bonus:1,uses:1,recovery:"10m"}),1773:twoOf("Размах","sweep",[["flexible","Гибкий размах"],["guard","Защитный вихрь"],
         ["repeat","Широчайший размах"],["whirl","Круговой вихрь"]]),1782:e("bonus-limit",{uses:1,recovery:"10m"}),
-    1787:e("reactive-shove",{uses:1,recovery:"sr"}),1796:e("rituals"),1802:{mana:[2,3,5,6,7,9,10,11,13],...e("expanded-source")},
+    1787:e("reactive-shove",{uses:1,recovery:"sr"}),1796:ritualBook,1802:{mana:[2,3,5,6,7,9,10,11,13],...e("expanded-source")},
     1817:e("demoralize",pb),1824:e("order-attack",{range:30,...pb}),1831:e("supporting-cry",{range:30,...pb}),
     1838:alternatives("duration","Сожжение тела · срок снижения характеристик",[
         ["long","До продолжительного отдыха"],["short","До короткого отдыха"],["minutes","10 минут"],

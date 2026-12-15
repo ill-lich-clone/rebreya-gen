@@ -1103,3 +1103,32 @@ run("Язык, интриги, два источника умений и мас�
     const b=readPreset(JSON.stringify({combatants:[a]}),true)
     assert.ok(b)
 })
+
+run("Ритуальная книга даёт ровно два разных ритуала 1-го круга из списка выбранного класса, без действий в бою",async()=>{
+    const f=featByHeading.get(1796).id,prefix="improvement-4-"+f
+    for(const [cls,ability] of Object.entries({wizard:"int",sorcerer:"cha",warlock:"cha",cleric:"wis",bard:"cha",druid:"wis"})){
+        const d=await raw(race.id,{"improvement-4":f,[prefix+"-tradition"]:cls,
+            [prefix+"-spell-0"]:"detect-magic",[prefix+"-spell-1"]:"detect-magic"},"wizard",6)
+        const spells=d.items.filter(i=>i.type==="spell" && i.system.method==="ritual")
+        assert.equal(new Set(spells.map(i=>i.system.identifier)).size,2,cls)
+        const a=importHero(d)
+        for(const i of spells){
+            assert.ok(catalog.lists.get(cls).some(p=>p.system.identifier===i.system.identifier))
+            assert.equal(i.system.level,1)
+            assert.equal(i.system.ability,ability)
+            assert.ok(i.system.properties.includes("ritual"))
+            assert.ok(!Number(i.system.uses?.max))
+            assert.ok(!a.actions.some(x=>x.sourceId===i.id))
+        }
+    }
+})
+test("Способ сотворения ritual не даёт использовать заклинание за действие даже при prepared=2",()=>{
+    const base={id:"ritual",name:"Magic Missile",type:"spell",system:{identifier:"magic-missile",method:"ritual",
+        level:1,prepared:2,school:"evo",properties:["ritual"],activation:{type:"action"},activities:{}}}
+    const doc={id:"mage",type:"character",name:"Mage",system:{attributes:{hp:{value:20,max:20}},spells:{spell1:{value:2,max:2}}},
+        items:[base,{...base,id:"ordinary",system:{...base.system,method:"spell"}}]}
+    const a=importHero(doc)
+    const ids=a.actions.map(x=>x.sourceId)
+    assert.ok(ids.includes("ordinary"))
+    assert.ok(!ids.includes("ritual"))
+})

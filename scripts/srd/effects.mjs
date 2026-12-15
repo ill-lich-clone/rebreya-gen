@@ -158,6 +158,7 @@ export function applySrdFeatures(combatant, actor, options = {}) {
     let traps
     const {links:deviceLinks,origins} = options.devices ?? deviceSources(items)
     for (const item of items) {
+        if(item.type==="spell" && spellMethod(item)==="ritual")continue
         const trap=item.flags?.["rebreya-gen"]?.trap??item.flags?.["rebreya-main"]?.trap
         if(trap==="constructed" || trap==="natural")(traps??=new Map()).set(item.id||item._id,trap)
         // Granted spells are represented by their owning Cast activity, even
