@@ -1,3 +1,4 @@
+import {attackConstruction} from "./origins/construction.mjs"
 import {spendBurn} from "./origins/burn.mjs"
 import {giveTreats} from "./origins/actions.mjs"
 import {payloadHit,wildRound} from "./origins/payload.mjs"
@@ -2340,6 +2341,8 @@ class EncounterSimulator {
     }
 
     fallbackAction(state,actor,roller,roundStats) {
+        if(state.constructions?.size && !state.turn?.direction && hasActionAvailable(actor) &&
+            attackConstruction({sim:this,state,actor,roller,roundStats}))return true
         if (state.srdHands?.size && hasActionAvailable(actor) && !state.turn?.direction &&
             srdEvent({sim:this,state,actor,roller,roundStats},"breakHand")) return true
         if (hasActionAvailable(actor) && state.srdZones?.some(e=>e.zone.sections) &&

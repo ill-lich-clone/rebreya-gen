@@ -230,6 +230,7 @@ export function damageProp(ctx,item,parts) {
     const {state,actor,sim}=ctx
     if (!(item.hp>0) || !state.srdObjects?.includes(item)) return
     const total=parts.reduce((n,p)=>n+(p.type==="psychic" || p.type==="poison" ? 0 : p.amount),0)
+    if(item.threshold>total)return
     item.hp=Math.max(0,item.hp-total)
     sim.emit(state,"objectDamage",actor,{id:item.id,hp:item.hp})
     if (!item.hp) {

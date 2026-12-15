@@ -34,7 +34,8 @@ export const minorRules={
     277:e("dungeon"),284:e("perform"),290:e("historic-help"),295:e("book-check",{bonus:2}),
     306:e("combat-hardening",{amount:"cond4",...one}),313:e("steal"),317:e("lunge",{reach:5}),
     321:{tools:["disg"]},330:{weaponChoice:4},334:e("round-up"),337:e("rest-medic"),
-    371:e("barricade"),388:e("command"),399:{craftIncome:1},416:{trainingMultiplier:1.5},
+    371:alternatives("materials","Баррикада · подручные материалы",[
+        ["absent","Наличие не подтверждено",{}],["available","Хватит на одну баррикаду",e("barricade",{uses:1,recovery:"manual"})]]),388:e("command"),399:{craftIncome:1},416:{trainingMultiplier:1.5},
     428:{...choose(),toolChoice:2,languageChoice:1},431:e("memory"),436:e("tandem-help",{range:10}),
     442:e("sweet-lie"),447:{hpBonus:-1},455:e("criminal-benefits"),469:e("defer-concentration"),
     473:e("recover-flight",{ac:-2}),478:e("religious-social"),485:e("air-jump"),

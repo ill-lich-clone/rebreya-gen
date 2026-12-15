@@ -110,7 +110,12 @@ export function createSceneRuntime(snapshot) {
     let revision = 0
     // Sight, sound and areas observe every transition. Only path searches
     // can reuse the geometry from before a single reversed door change.
-    let routeRevision=0, lastDoor, paceZones
+    let routeRevision=0, lastDoor, paceZones, constructions
+    function setConstructions(list){
+        constructions=list.size?list:null
+        routeRevision=++revision
+        lastDoor=undefined
+    }
     function addPaceZone(anchor,radius){
         ;(paceZones??=[]).push({center:footprint(anchor),team:anchor.team,radius})
         routeRevision=++revision
@@ -451,6 +456,9 @@ export function createSceneRuntime(snapshot) {
     }
 
     function screened(actor,target,a,b,largerThan=-1) {
+        if(constructions && !ethereal(actor))for(const t of constructions){
+            if(t.id!==actor.id && t.id!==target.id && !t.srdBanished && largerThan<2 && rayHitsBody(a,b,footprint(t)))return true
+        }
         for (const t of tokens) {
             if (keyOf(t)===keyOf(actor) || keyOf(t)===keyOf(target) || t.dead || t.srdIsolated || ethereal(actor)!==ethereal(t)) continue
             if (largerThan>=0 && (creatureRank(t)<=largerThan || t.currentHP===0)) continue
@@ -895,7 +903,7 @@ export function createSceneRuntime(snapshot) {
         const w = gates.get(id)
         if (!actor?.position || actor.srdIsolated || ethereal(actor) || doors.get(id) === open || !reachableDoor(w, footprint(actor), null, reach)) return false
         if (!open) {
-            for (const t of [actor, ...occupants]) {
+            for (const t of constructions ? [actor,...occupants,...constructions] : [actor,...occupants]) {
                 if (!t.position || t.excluded || t.srdIsolated || ethereal(t)) continue
                 const p = footprint(t)
                 if (onLevel(w, p) && hitsWall(p, p, w)) return false
@@ -917,6 +925,8 @@ export function createSceneRuntime(snapshot) {
 
     function obstacles(actor, occupants) {
         const others = [], phase=ethereal(actor)
+        if(constructions && !phase)for(const t of constructions)
+            if(!t.srdBanished && t.id!==actor.id)others.push(footprint(t))
         const nimble=actor.srd?.features?.["halfling-nimbleness"]
         const agile=actor.cuttingThrough || (actor.originDashed || actor.disengaged) && !!actor.srd?.origins?.rules["agile-movement"] ||
             actor.disengaged && actor.srd?.origins?.rules["element-blood"]?.[0]?.element==="fire"
@@ -1195,7 +1205,7 @@ export function createSceneRuntime(snapshot) {
         return steps.map(step => ({ ...step }))
     }
 
-    return { grid, doors, addPaceZone, extinguished, stormCloud, setTokens, setZones, lightsOverlap, insideTerrain, groundProbe, guardianSlow, lightlyObscured, door, nearbyDoors, searchDoors, inspectDoor, canPlace, validStart, placement, forcedMovement, path, lineOfEffect, cover, searchView,
+    return { grid, doors, setConstructions, addPaceZone, extinguished, stormCloud, setTokens, setZones, lightsOverlap, insideTerrain, groundProbe, guardianSlow, lightlyObscured, door, nearbyDoors, searchDoors, inspectDoor, canPlace, validStart, placement, forcedMovement, path, lineOfEffect, cover, searchView,
         screenedArea:(actor,area)=>!!searchView(actor,area), canSee, previewSight:sightCheck, canHear, canEmitSound, canSense,
         screenCrosses:(observer,target,zone)=>crossesZone({...zone,center:footprint(zone.position)},
             footprint(observer,senseOrigin(observer)),footprint(target)),
