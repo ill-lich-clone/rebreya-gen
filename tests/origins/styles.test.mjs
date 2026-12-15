@@ -75,3 +75,10 @@ test("подготовка мастера отсчитывает минуту о
     assert.equal(hit(c,"pistol",edge),0)
     assert.equal(hit(c,"musket",edge),7)
 })
+
+test("свойства предметов из Rebreya Main распознаются по системным ключам",()=>{
+    const gun=ranged("custom",["lchFirearmAmmunition","lchFirearmScatter","two"])
+    const c=equipped([gun,feat(2306)])
+    assert.ok(c.get("custom").tags.includes("scatter"))
+    assert.equal(hit(c,"custom",19),11)
+})

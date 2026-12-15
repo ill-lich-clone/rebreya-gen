@@ -1,3 +1,4 @@
+import {bladeOpportunity} from "./mastery.mjs"
 import {spendCharge} from "./rush.mjs"
 import {isWeapon,mod} from "../srd/core.mjs"
 import {counterStrike} from "./strikes.mjs"
@@ -23,7 +24,7 @@ export function weaponGifts(ctx,d,tags,add){
         const die=weaponDie(attackPart)
         if(die){add("1d"+die);actor.banditRound=state.round}
     }
-    if(attackPart.guardStrike || d.paired){
+    if(attackPart.guardStrike || d.paired || bladeOpportunity(actor,action,attackPart)){
         const die=weaponDie(attackPart)
         if(die)add("1d"+die)
     }

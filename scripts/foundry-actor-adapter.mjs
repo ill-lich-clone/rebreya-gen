@@ -2320,10 +2320,10 @@ function getWeaponPropertyTags(item,context={},actor) {
     const category=item.system?.type?.value
     if(context.originKeys?.size && /^(simple|martial)[MR]$/.test(category))
         tags.push(category.slice(0,-1))
-    const firearm=/firearm|pistol|musket/i.test(base) || rawProperties.includes("fir") ||
+    const firearm=/firearm|pistol|musket/i.test(base) || rawProperties.includes("fir") || rawProperties.includes("lchfirearmammunition") ||
         item.system?.ammunition?.type==="firearmBullet"
     if(firearm)tags.push("firearm")
-    if(firearm && rawProperties.includes("scatter"))tags.push("scatter")
+    if(firearm && (rawProperties.includes("scatter") || rawProperties.includes("lchfirearmscatter")))tags.push("scatter")
     if (rawProperties.includes("thr")) tags.push("thrown")
     const expert=context.originKeys?.has("crossbow-expert") && /crossbow/i.test(base) &&
         getItemProficiencyBonus(item,actor,context)>0

@@ -1,8 +1,21 @@
-import {makeAction} from "../srd/equipment.mjs"
+import {makeAction,changePart} from "../srd/equipment.mjs"
 import {originRule,originRules} from "./rules.mjs"
 import {groups} from "./grants.mjs"
 
-const polearms=new Set(groups.polearm.split(" "))
+const weapons=new Map()
+for(const [group,list] of Object.entries(groups)){
+    for(const id of list.split(" "))weapons.set(id.replace(/[-_]/g,""),group)
+}
+const techniques={sword:"blade-master",hammer:"hammer-master",chain:"chain-master",axe:"axe-master",polearm:"polearm-master",
+    rogue:"rogue-weapon",brute:"brute-weapon"}
+export const style=(hero,group,mode)=>originRules(hero,techniques[group]).some(r=>r.mode===mode)
+const fencingTags=(tags,dex)=>[...tags.map(t=>dex && t==="str"?"dex":t),"finesse"]
+function finesse(hero,a){
+    const delta=hero.abilityMods.dex-hero.abilityMods.str
+    const dex=a.tags.includes("str") && delta>0
+    const hit=dex?changePart(a,[],a.tags.includes("fixedAttack")?0:delta,a.tags.includes("fixedDamage")?0:delta):a
+    return {...hit,tags:fencingTags(hit.tags,dex)}
+}
 const dice=[4,6,8,10,12]
 const shift=(s,n)=>dice[Math.min(4,Math.max(0,dice.indexOf(s)+n))]??s
 export const baseOf=i=>(i.system?.type?.baseItem||i.system?.identifier||"").toLowerCase().replace(/[-_]/g,"")
@@ -27,24 +40,36 @@ function buttAction(Action,a,bonus){
 export function armaments(hero,items,Action){
     const pole=originRules(hero,"polearm-master")
     const versatile=originRule(hero,"versatile") || originRule(hero,"universal-shield")
-    if(!pole.length && !versatile)return
+    if(!versatile && !Object.values(techniques).some(k=>originRule(hero,k)))return
+    const override=originRule(hero,"versatile-group")?.group
+    if(style(hero,"sword","step"))hero.initiativeBonus+=Math.max(0,hero.abilityMods.dex)
     const inventory=new Map(items.filter(i=>i.type==="weapon" && i.system?.equipped!==false).map(i=>[i.id??i._id,i]))
     const extended=pole.some(r=>r.mode==="reach"),butt=pole.some(r=>r.mode==="butt")
     const extra=[]
     hero.actions=hero.actions.map(a=>{
-        if(a.type!=="attack" || !a.attacks.length || !a.tags.includes("mwak") || !a.tags.includes("weaponAttack"))return a
+        if(a.type!=="attack" || !a.attacks.length || !a.tags.includes("weaponAttack"))return a
         const item=inventory.get(a.sourceId)
         if(!item)return a
-        const shaft=pole.length && polearms.has(baseOf(item))
+        const melee=a.tags.includes("mwak") && !a.tags.includes("ranged")
+        const ver=property(item,"ver")
+        const group=ver && override || weapons.get(baseOf(item))
+        const mastery=group && originRule(hero,techniques[group]) && group
+        const shaft=melee && mastery==="polearm"
         const longer=shaft && extended && !property(item,"rch")
-        const both=versatile && property(item,"ver") && !a.tags.includes("twoHanded")
-        if(!shaft && !both)return a
+        const chain=melee && mastery==="chain" && style(hero,"chain","reach") && !property(item,"rch")
+        const one=melee && !a.tags.includes("twoHanded")
+        const both=one && versatile && ver
+        if(!mastery && !both)return a
+        const fencing=one && mastery==="sword" && !a.tags.includes("finesse") && style(hero,"sword","finesse")
         const steps=Number(!!both)+Number(!!longer)
         const parts=a.attacks.map(p=>{
-            const hit=steps?changeDie(p,steps):p
-            return longer?{...hit,reach:(hit.reach||5)+5}:hit
+            const initial=fencing?finesse(hero,p):p
+            const hit=steps?changeDie(initial,steps):initial
+            return longer || chain?{...hit,reach:(hit.reach||5)+5}:hit
         })
-        const updated=makeAction(Action,a,parts,{reach:parts[0].reach,...shaft && {srd:{...a.srd,polearm:true,poleReach:longer?5:0}}})
+        const updated=makeAction(Action,a,parts,{reach:parts[0].reach,
+            ...fencing && {tags:fencingTags(a.tags,parts[0].tags.includes("dex"))},
+            ...mastery && {srd:{...a.srd,mastery,...shaft && {polearm:true,poleReach:longer?5:0}}}})
         if(butt && shaft && a.actionSlot==="action")extra.push(buttAction(Action,updated,false),buttAction(Action,updated,true))
         return updated
     })

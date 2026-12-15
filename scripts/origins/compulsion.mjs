@@ -26,13 +26,15 @@ export function challengeSpell(ctx,targets){
 
 export function duelMove(ctx,position,split=false){
     const {actor,state,sim}=ctx
-    const duel=actor.originDuel
-    if(!duel || duel.freeTurn===state.srdTurn)return position
-    const allowed=p=>sim.distance(state,duel.actor,{position:p,size:actor.size,depth:actor.depth,id:actor.id})<=30
+    const duel=actor.originDuel,tether=actor.chainTether
+    const within=(t,p,reach)=>sim.distance(state,t,{position:p,size:actor.size,depth:actor.depth,id:actor.id})<=reach
+    const allowed=p=>(!tether || within(tether.actor,p,tether.reach)) &&
+        (!duel || duel.freeTurn===state.srdTurn || within(duel.actor,p,30))
     if(allowed(position))return position
-    if(save({...ctx,actor:duel.actor,action:duel.action},actor,"wis")){
+    if(duel && duel.freeTurn!==state.srdTurn && !within(duel.actor,position,30) &&
+        save({...ctx,actor:duel.actor,action:duel.action},actor,"wis")){
         duel.freeTurn=state.srdTurn
-        return position
+        if(allowed(position))return position
     }
     if(!split)return null
     // Open-field routes are taken in one operation. Keep the legal prefix.

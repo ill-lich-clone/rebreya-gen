@@ -3,6 +3,10 @@ import {effect as e,one,pb,alternatives} from "./helpers.mjs"
 const schools={abj:"Ограждение",con:"Вызов",div:"Прорицание",enc:"Очарование",evo:"Воплощение",ill:"Иллюзия",nec:"Некромантия",trs:"Преобразование"}
 const power=(mode)=>({key:"power-attack",mode,penalty:"pb",damage:"2pb"})
 const master=(name,key,labels)=>alternatives("technique",name,labels.map(([mode,label])=>[mode,label,e(key,{mode})]))
+const styles=(name,key,first,second,extra={})=>({
+    ...extra,choices:[master(name,key,first).choices[0],
+        {...master(name+" · вторая техника",key,second).choices[0],id:"second"}]
+})
 const moon=(schools,bonus)=>({spellChoice:{schools,level:2},...e(bonus,bonus==="red-moon"?pb:{})})
 export const majorRules={
     1316:alternatives("school","Школа магии",Object.entries(schools).map(([id,label])=>[id,label,e("school-dc",{school:id,bonus:1})])),
@@ -23,12 +27,17 @@ export const majorRules={
             ["guard","Стойка древка",e("polearm-master",{mode:"guard"})]
         ]).choices
     ]},
-    1490:e("blade-master"),1501:e("whirlwind"),1511:e("hunter-master"),1517:{attunementBonus:1},1520:e("hammer-master"),
+    1490:styles("Мечи","blade-master",[["finesse","Фехтовальное"],["riposte","Ответ после повышения КД"]],
+        [["opportunity","Провоцированные атаки"],["step","Инициатива и шаг"]],e("blade-master",{mode:"cut"})),
+    1501:e("whirlwind"),1511:e("hunter-master"),1517:{attunementBonus:1},
+    1520:styles("Молоты","hammer-master",[["graze","Урон при промахе"],["stagger","Замешательство"]],
+        [["push","Передвинуть на 5 футов"],["crush","Сокрушающий удар"]]),
     1532:e("force-strike"),1538:alternatives("necromancy","Маг смерти",[
         ["attack","Атаки заклинаниями",e("spell-attack",{bonus:1})],
         ["dc","Сложность некромантии",e("school-dc",{school:"nec",bonus:1})]]),
     1548:e("summon-master",{physical:4,flat:20}),1554:e("natural-mastery"),1560:e("rare-poison"),
-    1655:e("telekinesis"),1662:e("axe-master"),1672:e("chain"),1678:e("chain-master"),
+    1655:e("telekinesis"),1662:e("axe-master"),1672:e("chain"),1678:{...e("chain-master",{mode:"bind"}),...master("Цепное оружие","chain-master",[
+        ["reach","Досягаемость 5"],["armor","Бонус против доспехов"]])},
     1687:{...e("shield-master"),...master("Спасбросок Ловкости со щитом","shield-save",[
         ["base","Добавить базовые +2"],["replace","Использовать бонус щита вместо Ловкости"]])},1696:e("parry"),
     1701:{effects:[power("ranged"),{key:"long-range"},{key:"reduce-cover",steps:1}]},
@@ -39,6 +48,10 @@ export const majorRules={
     1817:e("demoralize",pb),1824:e("order-attack",{range:30,...pb}),1831:e("supporting-cry",{range:30,...pb}),
     1838:e("burn-body"),1869:e("sentinel"),1875:e("choke"),1882:e("fear-master"),1889:e("infection-control",one),
     1898:e("strong-magic",pb),1905:{effects:[power("fusilier")]},1911:e("extra-attack"),1917:e("crossbow-expert"),
-    1924:e("extended-hit"),1929:e("scatter"),1934:e("overheat"),1940:e("backswing"),1947:e("versatile"),
+    1924:e("extended-hit"),1929:e("scatter"),1934:e("overheat"),1940:e("backswing"),1947:{...e("versatile"),...alternatives("weaponGroup","Группа универсального оружия",[
+        ["original","Исходная группа",{}],...[["sword","Мечи"],["axe","Топоры"],["hammer","Молоты"],
+            ["rogue","Разбойничье"],["polearm","Древковое"],["chain","Цепное"],["brute","Грубое"]]
+            .map(([group,label])=>[group,label,e("versatile-group",{group})])
+    ])},
     1953:e("turret-master"),1960:e("elven-accuracy",{abilities:["dex","int","wis","cha"]}),1965:e("titan")
 }

@@ -987,9 +987,12 @@ export function createSceneRuntime(snapshot) {
         const smallFlyer=air && (actor.srd?.sizeRank!=null ? actor.srd.sizeRank<=1 : actor.size?.width<1)
         const swarm=!!actor.srd?.monster?.swarm
         const noDoors=!!actor.controlledObject
-        const key = [actor.id, disposition, !!actor.srdHold, swarm, noDoors, sphere, climber, webWalker, air, smallFlyer, gas, ether, alive, jump?.key, levitating, swim, floor, slippers, wallOnly, waterRing, aquaticOnly, ...ignored].join(":")
+        const tether=actor.chainTether
+        const anchor=tether && footprint(tether.actor)
+        let key = [actor.id, disposition, !!actor.srdHold, swarm, noDoors, sphere, climber, webWalker, air, smallFlyer, gas, ether, alive, jump?.key, levitating, swim, floor, slippers, wallOnly, waterRing, aquaticOnly, ...ignored].join(":")
+        if(anchor)key+=":chain:"+[anchor.x,anchor.y,anchor.elevation,anchor.levelId,anchor.w,anchor.h,tether.reach].join(":")
         const guards=actor.srdGuards && interpositions(grid,actor)
-        return { id: actor.id, ignored, guards, sphere, swarm, noDoors, smallFlyer, disposition, climber, webWalker, swim, spider, slippers, wallOnly, waterRing, floor, aquaticOnly, air, gas, ether, alive, jump, levitating, key }
+        return { id: actor.id, ignored, guards, anchor, tether, sphere, swarm, noDoors, smallFlyer, disposition, climber, webWalker, swim, spider, slippers, wallOnly, waterRing, floor, aquaticOnly, air, gas, ether, alive, jump, levitating, key }
     }
 
     // A swarm retains its full footprint against tokens. An individual
@@ -1000,6 +1003,7 @@ export function createSceneRuntime(snapshot) {
             spatialIndex(others, p => [p.x - p.w, p.y - p.h, p.x + p.w, p.y + p.h]) : () => others
         return (a, b, proposed, interact) => {
             if (!inBounds(snapshot.bounds, b)) return null
+            if(profile.anchor && (walking || interact) && distance(grid,profile.anchor,b)>profile.tether.reach+EPS)return null
             if (profile.guards && (walking || interact) && blocked(profile.guards,a,b)) return null
             if (interact && profile.spider && (a.elevation>profile.floor || b.elevation>profile.floor)) {
                 if (profile.slippers && (slippery(a,proposed) || slippery(b,proposed))) return null

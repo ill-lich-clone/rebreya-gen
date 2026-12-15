@@ -23,9 +23,12 @@ const simple={club:"Дубинка",dagger:"Кинжал",greatclub:"Палиц�
     lightcrossbow:"Лёгкий арбалет",dart:"Дротик",shortbow:"Короткий лук",sling:"Праща"}
 const weaponNames={...martial,...simple}
 export const groups={
-    rogue:"dagger rapier shortsword handcrossbow",brute:"club greatclub mace morningstar",
-    polearm:"glaive halberd pike quarterstaff spear lance trident",sword:"longsword shortsword greatsword scimitar rapier",
-    hammer:"warhammer maul lighthammer",axe:"battleaxe greataxe handaxe",chain:"flail whip"
+    rogue:"dagger sickle sling dart whip blowgun kastet",brute:"club greatclub mace morningstar warpick",
+    polearm:"glaive halberd pike quarterstaff spear lance trident",
+    sword:"longsword shortsword greatsword scimitar rapier palash sablya katana estok mech-palacha shamshir",
+    hammer:"warhammer maul lighthammer molot-vsadnika dvustoronniy-molot",
+    axe:"battleaxe greataxe handaxe dvustoronniy-topor kostyanoy-topor",
+    chain:"flail tsepnoy-serp kinzhal-na-tsepi dlinnaya-bulava"
 }
 export function proficiencyGroups(traits,tools) {
     const w=new Set(traits.weaponProf.value)

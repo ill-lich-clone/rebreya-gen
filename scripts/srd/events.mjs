@@ -1,3 +1,4 @@
+import {masteryMode,bladeOpportunity,releaseChain} from "../origins/mastery.mjs"
 import {chooseStance} from "../origins/paired.mjs"
 import {poleEntry,poleStart} from "../origins/pole.mjs"
 import {holyShield,oathStart,vengeance} from "../origins/oaths.mjs"
@@ -145,6 +146,8 @@ function mode(ctx, phase, { target, action, attackPart, mode, ability, caster, r
         return
     }
     if(actor.srdEffects?.length || target?.srdEffects?.length)controlAttackMode(ctx,target,mode)
+    if(actor.staggeredByHammer || target?.bladeCut)masteryMode(ctx,target,mode)
+    if(bladeOpportunity(actor,action,attackPart))mode.advantage=true
     if(state.originVortices?.size && effect(target,"origin-vortex") && active(ctx,target))mode.disadvantage=true
     if(actor.originDuel && actor.originDuel.actor!==target)mode.disadvantage=true
     if(action?.oathRetort || actor.oathEnemy && vengeance(actor,state,target))mode.advantage=true
@@ -527,7 +530,7 @@ function escape(ctx) {
     const {actor,sim,state}=ctx
     const entry=effect(actor,"maze") ?? actor.srdEffects?.find(e=>e.escape && (!e.condition || has(actor,e.condition)))
     if (!entry) {
-        const hold=effect(actor,"grapple")
+        const hold=effect(actor,"grapple") ?? actor.chainTether
         if (!hold || directiveFor(actor)) return
         const fight=actor.actions.some(a=>a.actionSlot==="action" && (a.type==="attack" || a.tags.includes("spell")) &&
             sim.isActionAvailable(a,state.options,actor) && sim.canTarget(state,actor,hold.actor,a))
@@ -801,6 +804,8 @@ export function srdEvent(ctx, phase, details = {}) {
     if (phase==="teleport") return canExitCage({...ctx,event:srdEvent},actor,details.position)
     if (phase==="absent") return expireAbsent({...ctx,event:srdEvent})
     if (phase==="drop") {
+        if(actor.chainTether && !actor.currentHP)detach(ctx,actor.chainTether)
+        if(actor.chainHold)detach(ctx,actor.chainHold)
         if (state.originSongs?.size && effect(actor,"origin-war-song"))detach(ctx,effect(actor,"origin-war-song"))
         if(actor.dead)witnessDeath(ctx)
         if (actor.srdSong) actor.srdSong.stop()
@@ -848,6 +853,8 @@ export function srdEvent(ctx, phase, details = {}) {
         return adjacentReaction(ctx,target,action,false,details.attackPart)
     }
     if (phase === "start" || phase === "end" || phase === "move") {
+        if(actor.chainHold)releaseChain(ctx,actor.chainHold)
+        if(actor.chainTether)releaseChain(ctx,actor.chainTether)
         if(phase!=="move" && strideTurn(actor,phase))checkFlight({...ctx,event:srdEvent},actor)
         if(actor.srd?.origins){
             movementBoundary(ctx,phase)

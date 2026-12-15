@@ -1,3 +1,4 @@
+import {masteryBonus,masteryMiss,masteryHit,riposte} from "./origins/mastery.mjs"
 import {anotherBonus,markBonus,repeatedBonus} from "./origins/bonus.mjs"
 import {pairRoll} from "./origins/paired.mjs"
 import {poleEntry,poleStrike} from "./origins/pole.mjs"
@@ -1942,7 +1943,7 @@ class EncounterSimulator {
         const oldPosition = clonePosition(actor.position)
         const away=moveAwayFromEnemies(actor, threats, movementCells)
         const proposed=actor.srdGuards ? guardedMove(actor,oldPosition,away,movementCells).position : away
-        actor.position=actor.originDuel ? duelMove({sim:this,state,actor,roller,roundStats,event:srdEvent},proposed,true) : proposed
+        actor.position=actor.originDuel || actor.chainTether ? duelMove({sim:this,state,actor,roller,roundStats,event:srdEvent},proposed,true) : proposed
         if (!positionsDiffer(oldPosition, actor.position)) return false
 
         spendMovement(actor, oldPosition)
@@ -1967,7 +1968,7 @@ class EncounterSimulator {
 
         const oldPosition = actor.position
         const proposed=this.chooseMovementPosition(state, actor, target, rangeFeet, movementCells, action)
-        actor.position=actor.originDuel ? duelMove({sim:this,state,actor,roller,roundStats,event:srdEvent},proposed,true) : proposed
+        actor.position=actor.originDuel || actor.chainTether ? duelMove({sim:this,state,actor,roller,roundStats,event:srdEvent},proposed,true) : proposed
         if (!positionsDiffer(oldPosition, actor.position)) return false
         if (tracksCharge(actor)) chargeStep(state,actor,oldPosition,actor.position,
             this.distance(state,{position:oldPosition},{position:actor.position}),target)
@@ -1999,7 +2000,7 @@ class EncounterSimulator {
 
         const oldPosition = actor.position
         const proposed=this.chooseMovementPosition(state, actor, target, rangeFeet, movementCells, action)
-        actor.position=actor.originDuel ? duelMove({sim:this,state,actor,roller,roundStats,event:srdEvent},proposed,true) : proposed
+        actor.position=actor.originDuel || actor.chainTether ? duelMove({sim:this,state,actor,roller,roundStats,event:srdEvent},proposed,true) : proposed
         if (!positionsDiffer(oldPosition, actor.position)) return false
         if (tracksCharge(actor)) chargeStep(state,actor,oldPosition,actor.position,
             this.distance(state,{position:oldPosition},{position:actor.position}),target)
@@ -3518,6 +3519,7 @@ class EncounterSimulator {
         const baseAttackBonus = toNumber(attackPart.attackBonus, action.attackBonus) + (wand?.bonus ?? 0)
         const powerAttackPenalty = toNumber(powerAttack?.attackPenalty, 0)
         const attackBonus = baseAttackBonus + powerAttackPenalty - penalty - fearPenalty(actor) +
+            (action.srd?.mastery?masteryBonus(ctx,target):0) +
             (!ranged && actor.srd?.origins?.rules["oath-feature"]?sacredWeapon(ctx,attackPart):0)
         if (powerAttack) {
             actor.actionUses[powerAttack.name] = (actor.actionUses[powerAttack.name] ?? 0) + 1
@@ -3595,6 +3597,9 @@ class EncounterSimulator {
 
         if (!hit) {
             srdEvent(ctx,"miss",{target,action,attackPart,attackTotal})
+            if(action.srd?.mastery)masteryMiss(ctx,target,attackPart)
+            if(target.srd?.origins?.rules["blade-master"] && !noRoll && d20!==1 && attackTotal>=armor &&
+                attackTotal<getArmorClass(target,cover))riposte(ctx,target)
             if(actor.originCharger)spendCharge(state,actor,target,action,attackPart)
             if(target.srd?.origins)contactStrike(ctx,target,attackPart,ranged,false)
             this.log(state, `${actor.name} промахивается по ${target.name} (${attackPart.name ?? action.name})`)
@@ -3691,6 +3696,7 @@ class EncounterSimulator {
         if(target.srd?.origins)contactStrike(ctx,target,attackPart,ranged,true)
         if (charge) finishCharge(ctx,target,charge)
         if(actor.srd?.origins?.rules.brawler && state.turn?.actor===actor)attemptedGrip(actor,target,action,attackPart,true)
+        if(action.srd?.mastery)masteryHit(ctx,target,attackPart,critical,result.total,lastInAction,attackTotal)
         if (!ranged && actor.srd?.origins) rushOnHit(ctx,target,attackPart,lastInAction)
         return true
     }

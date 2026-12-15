@@ -162,6 +162,9 @@ function drainTarget(actor,target,drain) {
 }
 
 export function srdCanTarget(actor, target, action) {
+    const chain=actor.chainHold
+    if(chain && chain.target!==target && (action?.type==="attack" || action?.tags?.includes("attack")) &&
+        (!chain.onlySource || action.sourceId===chain.action.sourceId))return false
     if(action?.srd?.selfOnly && actor!==target && actor.id!==target.id)return false
     if(action?.srd?.originTarget==="snake" && (kind(target)!=="beast" ||
         !/^(?:giant-)?(?:poisonous-|venomous-|constrictor-|flying-)?snake$/.test(target.srd?.species || target.srd?.identifier)))return false
@@ -683,6 +686,7 @@ export function push(ctx,target,feet,{vector,optional=false,followStep,onBlocked
     }
     let travel=state.world?.forcedMovement?.(target,state.combatants)
     for (const {position,cost} of forcedSteps(grid,target.position,vector,feet)) {
+        if (target.chainTether && sim.distance(state,target.chainTether.actor,{position,size:target.size})>target.chainTether.reach)break
         if (avoid && avoid(position)) break
         if (travel ? !travel(position) : state.world?.canPlace?.(target,position,state.combatants)===false){
             if(!onBlocked?.(position,grid,feet))break

@@ -172,7 +172,7 @@ export function obeyCommand(ctx, entry) {
 
 export function escapeHold(ctx) {
     const { actor, sim, state } = ctx
-    const hold = effect(actor,"grapple")
+    const hold = effect(actor,"grapple") ?? actor.chainTether
     if (!hold) return false
     const success = hold.escapeDC ? escapeDC(ctx,actor,hold.escapeDC,hold.actor) : grappleContest(ctx,actor,hold.actor,true)
     actor.actionUses.Escape = (actor.actionUses.Escape || 0) + 1
