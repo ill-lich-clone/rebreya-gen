@@ -183,3 +183,13 @@ run("Големы защищены от превращения. Ранг и от
         assert.equal(check(c,a,"int",12,{skill:"inv"}),16+(trained?0:1))
     }
 })
+
+run("Первые усиления гибрида Симиков проходят пресет до появления второго выбора",async()=>{
+    for(const [id,key] of [["glide","glide"],["swim","respiration"]]){
+        const low=await get(164,{"dndsu-164-enhance":id},"wizard",1)
+        const high=await get(164,{"dndsu-164-enhance":"climb","dndsu-164-next":id},"wizard",5)
+        const first=originRule(low.actor,key),later=originRule(high.actor,key)
+        assert.ok(first && later)
+        assert.notEqual(first.ref,later.ref)
+    }
+})

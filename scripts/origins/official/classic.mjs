@@ -6,7 +6,8 @@ const small={size:"sm",speed:{walk:25}}
 const sleep=r("no-sleep","Невосприимчивость к магическому сну")
 const controls=conditions=>r("mental-discipline","Устойчивость",{conditions})
 const animals=f("small-animals","Общение с маленькими зверями")
-const enhancements=[
+// Slots have separate level gates and must retain distinct reference paths.
+const enhancements=()=>[
     f("glide","Мантия ската",{effects:[{key:"glide"}]}),
     f("climb","Проворный скалолаз",{speed:{climb:30}}),
     f("swim","Подводная адаптация",{speed:{swim:30},...respiration("amphibious")})]
@@ -49,8 +50,8 @@ export const classic={
             r("save-advantage","Телепатическая проницательность",{abilities:["wis","cha"]})]},
     57:{...sight,asi:{con:2},flex:[1],choices:[
         choice("language","Язык",[f("elf","Эльфийский",{languages:["elvish"]}),f("ved","Ведалкенский",{languages:["vedalken"]})]),
-        choice("enhance","Животное усиление",enhancements),
-        {...choice("next","Животное усиление · ур. 5",[...enhancements,
+        choice("enhance","Животное усиление",enhancements()),
+        {...choice("next","Животное усиление · ур. 5",[...enhancements(),
             f("grasp","Хватательные придатки",{features:[natural("tentacle","Придатки",6,"bludgeoning",{grapple:true})]}),
             r("carapace","Панцирь",{bonus:1,except:["heavy"]}),
             r("acid-spit","Кислотный плевок",{uses:"con",recovery:"lr",ability:"con",save:"dex",range:30})],5),distinctFrom:"enhance"}]},

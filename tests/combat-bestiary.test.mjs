@@ -117,8 +117,11 @@ installed("Inventory of 337 installed NPCs stays reproducible, including reused 
     const {issues,stats:s}=bestiaryAudit(r)
     assert.deepEqual(issues,[])
     assert.equal(s.bestiaryActors,337)
-    assert.deepEqual(s.bestiarySpells,{count:248,total:248,percent:100})
-    assert.equal(s.bestiaryOutside,61)
+    // All 248 prior spell links plus the guardian naga's Mending.
+    assert.deepEqual(s.bestiarySpells,{count:249,total:249,percent:100})
+    const mending=rows.find(r=>r.key==="guardian-naga").cards.find(c=>c.key==="mending")
+    assert.deepEqual(mending,{id:"kjmjY0zlE6IEiQVL",key:"mending",type:"spell",mapped:true})
+    assert.equal(s.bestiaryOutside,60)
     assert.equal(s.bestiaryExcluded,4)
     assert.equal(s.bestiaryCards.total,960)
     assert.ok(s.bestiaryDirect>=902)

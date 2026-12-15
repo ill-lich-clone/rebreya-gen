@@ -362,7 +362,7 @@ export function automaticFailure(target,ability) {
 
 export function save(ctx, target, ability, dc = ctx.action?.saveDC, options = {}) {
     if(ctx.elementSave)delete ctx.elementSave
-    if(ctx.actor.nausea && ctx.action?.tags?.includes("spell"))dc-=ctx.actor.nausea
+    if(ctx.actor?.nausea && ctx.action?.tags?.includes("spell"))dc-=ctx.actor.nausea
     if (!ability) return false
     const { sim, state, actor, roller, action } = ctx
     const mode = sim.saveRollMode(target,ability,state,target.srd?.monster?.sureFooted && !options.action ?

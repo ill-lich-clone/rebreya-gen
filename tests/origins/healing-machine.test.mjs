@@ -63,3 +63,17 @@ test("При потере концентрации Починка не трат�
     assert.equal(c.who.currentHP,0)
     assert.equal(c.who.pools["hd:d8"],1)
 })
+
+import {testEncounter,trigger,snapshot,outcomes} from "../../tools/combat-spell-checks.mjs"
+
+test("Общий аудит Починки проверяет лечение автогнома и трату его кости после десяти действий",()=>{
+    const {actor,action}=mechanical(["mending"])
+    const c=testEncounter(actor,action,"mending")
+    const initial=snapshot(c),hp=c.ally.currentHP,row={}
+    assert.equal(c.ally.pools["hd:d8"],1)
+    assert.ok(trigger(c,[],row))
+    assert.equal(row.turns,10)
+    assert.ok(outcomes(c,initial,false).includes("healing"))
+    assert.ok(c.ally.currentHP>hp)
+    assert.equal(c.ally.pools["hd:d8"],0)
+})

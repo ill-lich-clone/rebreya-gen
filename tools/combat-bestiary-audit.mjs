@@ -13,8 +13,8 @@ export function indexBestiary(rows) {
     return {actors:rows.length,...types,hash:createHash("sha256").update(JSON.stringify(ids)).digest("hex")}
 }
 export const installedBestiary={
-    actors:337,action:960,spell:248,outside:61,excluded:4,
-    hash:"1bc4875ec7d7c3abee158d8eab8d12c908151ab278961d943cec6a0f9ec5ba03"
+    actors:337,action:960,spell:249,outside:60,excluded:4,
+    hash:"b5f1783aeaaa9d09920e9cb10f4ea12ff62f7b8f2457bbe547a12bb950b39936"
 }
 
 const ratio=(count,total)=>({count,total,percent:total?Math.round(1000*count/total)/10:null})

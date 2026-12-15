@@ -1,3 +1,5 @@
+import {originById} from "../scripts/origins/selection.mjs"
+import {originReference} from "../scripts/origins/registry.mjs"
 import { captureScene,createSceneRuntime } from "../scripts/scene/scene.mjs"
 import { attachWorld } from "../scripts/combat/scene-combat.mjs"
 import { attach } from "../scripts/srd/core.mjs"
@@ -57,6 +59,16 @@ export function scenario(ctx) {
     if (flame) ally.senses.darkvision=60
     actor.AC=12
     if (key==="arcane-hand") actor.currentHP=actor.maxHP // Healthy caster tests the damaging command.
+    if (key==="mending") {
+        // A humanoid cannot be repaired. Give the ally one real hit die and
+        // the specific construct exception, leaving the caster untouched.
+        const race=originById.get("dndsu-214")
+        const part=race.features.find(p=>p.id==="healing-machine")
+        const entry={...part.effects[0],owner:"machine",ref:originReference(part,0,race),taken:1}
+        ally.srd.kind=race.type
+        ally.srd.origins={id:race.id,source:"dndsu",rules:{[entry.key]:[entry]}}
+        ally.pools["hd:d8"]=1
+    }
     if (key==="contagion") target.saveBonuses.con=-10
     if (key==="sleep") target.currentHP=10 // 5d8 is 15 on the fixed roll.
     if (["tree-stride","transport-via-plants","mage-hand","thaumaturgy","unseen-servant"].includes(key)) target.position.x=15
