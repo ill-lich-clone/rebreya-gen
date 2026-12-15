@@ -63,5 +63,6 @@ export const multiclassRules={
         ...alternatives("gunTraining","Владение оружием",[
             ["pistol","Пистолет",{weapons:["pistol"]}],["musket","Мушкет",{weapons:["musket"]}]
         ]).choices
-    ]},2306:grant("critical-shot","initiative-advantage")
+    ]},2306:grant("critical-shot","initiative-advantage"),
+    2323:e("sculpt-time",{uses:1,recovery:"lr"})
 }

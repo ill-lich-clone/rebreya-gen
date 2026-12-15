@@ -232,3 +232,16 @@ test("Инфузии открывают варианты шестого уров
         assert.ok(!choices.includes("awareness"))
     }
 })
+
+import {resolveParts} from "../../scripts/origins/selection.mjs"
+test("Знаток легенд получает до трёх разных групп существ только за полную черту",()=>{
+    for(const [cost,limit] of [["minor",0],["asi",3],["human",2]]){
+        let i=0
+        const choices=["dragon","undead","fiend"]
+        const result=resolveParts(feats.get(248),"legend",(key,title,rows)=>{
+            assert.ok(!rows.some(r=>choices.slice(0,i).includes(r.id)))
+            return i<limit?choices[i++]:"none"
+        },9,{cost})
+        assert.deepEqual(result.flatMap(r=>r.effects??[]).map(e=>e.kind).filter(Boolean),choices.slice(0,limit))
+    }
+})

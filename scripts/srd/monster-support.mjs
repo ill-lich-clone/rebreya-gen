@@ -7,6 +7,7 @@ import {antimagicAt,ethereal} from "../scene/space-guards.mjs"
 export function understands(speaker,listener) {
     if (speaker===listener) return true
     const a=speaker.srd,b=listener.srd
+    if(a?.origins?.rules["sea-talk"] && b?.swim>0 || b?.origins?.rules["sea-talk"] && a?.swim>0)return true
     if (a?.languages && !a.languages.length && !a.otherLanguages ||
         b?.languages && !b.languages.length && !b.otherLanguages) return false
     return !a?.languages || !b?.languages || a.otherLanguages || b.otherLanguages ||

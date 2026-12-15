@@ -216,7 +216,7 @@ export function react(ctx,actor,key,prefer) {
 }
 
 export function canReact(actor) {
-    if (!actor?.reactionAvailable || actor.noAttackReaction || actor.srdLaw?.("reactions") || actor.originShell || actor.originWhip || actor.srdOrder?.key==="aboleth-enslave" || has(actor,"surprised") || actor.srdGhostHost) return false
+    if (!actor?.reactionAvailable || actor.srdFrozen || actor.noAttackReaction || actor.srdLaw?.("reactions") || actor.originShell || actor.originWhip || actor.srdOrder?.key==="aboleth-enslave" || has(actor,"surprised") || actor.srdGhostHost) return false
     let leader=actor.srdReactionLeader
     if (!leader) return true
     const seen=new Set([actor])

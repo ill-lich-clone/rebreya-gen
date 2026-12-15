@@ -1,8 +1,8 @@
 import { srdRule } from "./rules.mjs"
 
-export function stopTime({state,actor,roller,sim}) {
+export function stopTime({state,actor,roller,sim},sculpted=false) {
     const clock={
-        owner:actor,remaining:1+roller.die(4),extra:false,
+        owner:actor,sculpted,remaining:sculpted?3:1+roller.die(4),extra:false,
         origin:{position:{...actor.position},size:{...actor.size}}
     }
     state.srdTimeStop=actor.srdTimeStop=clock

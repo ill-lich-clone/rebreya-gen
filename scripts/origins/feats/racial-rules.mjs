@@ -1,16 +1,13 @@
 import {rebreyaIndex} from "../rebreya-index.mjs"
 import {choice,feature} from "../fields.mjs"
 import {spell} from "../fields.mjs"
-import {effect as e,skills,choose,one,pb,elementChoices} from "./helpers.mjs"
+import {effect as e,skills,choose,one,pb,elementChoices,kinds} from "./helpers.mjs"
 
 const ancestors=[["white","Белый","cold"],["bronze","Бронзовый","lightning"],["green","Зелёный","poison"],
     ["gold","Золотой","fire"],["red","Красный","fire"],["brass","Латунный","fire"],["copper","Медный","acid"],
     ["silver","Серебряный","cold"],["blue","Синий","lightning"],["black","Чёрный","acid"]]
 const humanoids=()=>rebreyaIndex.filter(row=>row[3]==="humanoid").map(([id,name,doc])=>
     feature("rebreya-"+doc,name,e("grudge",{race:"rebreya-"+doc})))
-const kinds={dragon:"Драконы",aberration:"Аберрации",beast:"Звери",celestial:"Небожители",construct:"Конструкты",
-    elemental:"Элементали",fey:"Феи",fiend:"Исчадия",giant:"Великаны",humanoid:"Гуманоиды",monstrosity:"Монстры",
-    ooze:"Слизи",plant:"Растения",undead:"Нежить"}
 const grudge=choice("foe","Заклятые враги",[
     ...Object.entries(kinds).map(([kind,name])=>feature(kind,name,e("grudge",{kind}))),
     feature("pair","Две расы гуманоидов",{choices:[choice("first","Первая раса",humanoids()),

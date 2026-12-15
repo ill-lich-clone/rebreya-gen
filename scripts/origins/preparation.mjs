@@ -1,3 +1,4 @@
+import {stopTime} from "../srd/time-stop.mjs"
 import {active,attach,canHear,canSpeakCommand,detach,effect,has} from "../srd/core.mjs"
 import {check} from "../srd/checks.mjs"
 import {expend,originRule} from "./rules.mjs"
@@ -42,7 +43,16 @@ export function adviceBonus(ctx,actor){
     detach(ctx,advice)
     return advice.amount
 }
-export const preparationPowers={"historic-help":{
+export const preparationPowers={
+    "sculpt-time":{
+        data:()=>({name:"Ваяние времени",spellLevel:9,consumesSpellSlot:false,requiresSpellSlot:false,tags:["spell"],srd:{magical:true,vocal:true}}),
+        targets:({actor,state})=>state.srdTimeStop?[]:[actor],
+        score:()=>36,
+        run(ctx){
+            if(!ctx.event(ctx,"counter",{action:ctx.action,slot:9}))stopTime(ctx,true)
+        }
+    },
+    "historic-help":{
     data:()=>({name:"Помощь · Историк",range:5}),
     allowed:({actor})=>canSpeakCommand(actor),
     targets(ctx,ignore){

@@ -174,6 +174,7 @@ export function surpriseDamage({actor,state},target,add){
 // Called just before the dice are rolled. The AI's many forecasts are pure.
 export function beforeRoll(state,actor,mode,target,action,part){
     if(state.options.useAdvantage===false || mode.autoFail)return mode
+    if(actor.srdTimeStop?.sculpted)mode.advantage=true
     const r=actor.srd?.origins?.rules
     if(target && (r?.grudge || r?.renounce || part?.opportunity))foeMode(state,actor,target,part,mode)
     if(action?.srd?.originKey==="natural-attack" && r?.["natural-attack"]?.[action.srd.originIndex]?.vampire &&

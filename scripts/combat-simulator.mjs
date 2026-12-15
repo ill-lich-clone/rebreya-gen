@@ -1189,7 +1189,7 @@ class EncounterSimulator {
             this.completeDelayedSpell(state,combatant,delayed,roller,roundStats)
             if (!this.canAct(combatant) || this.getWinner(state)) return true
         }
-        if (combatant.srdTimeStop?.extra && combatant.srdTimeStop.remaining>0) {
+        if (combatant.srdTimeStop?.extra && !combatant.srdTimeStop.sculpted && combatant.srdTimeStop.remaining>0) {
             prepareTimeTurn({sim:this,state,actor:combatant,roller,roundStats})
             this.grantEndOfTurnEffects(state,combatant,roller)
             this.expireActiveEffects(combatant,state,roller)
@@ -3178,7 +3178,7 @@ class EncounterSimulator {
             recipients=this.effectRecipients(state,actor,action)
             if (!recipients.length) return false
         } else if ((state.world || action.srd?.drain || action.srd?.specialThrow || action.components?.length) && !this.canActionAffectAnyTarget(state,actor,action)) return false
-        if (actor.srdTimeStop && !selfAction(action)) releaseTime(state)
+        if (actor.srdTimeStop && !actor.srdTimeStop.sculpted && !selfAction(action)) releaseTime(state)
         // SRD actions record the same event at payment, with their target and slot.
         if (action.type!=="srd" && !action.srd?.activeItem) {
             this.emit(state,"action",actor,{actionId:action.id,name:action.name})
@@ -3962,7 +3962,7 @@ class EncounterSimulator {
     }
 
     applyCondition(state, actor, target, action) {
-        if (actor.srdTimeStop && target!==actor) releaseTime(state)
+        if (actor.srdTimeStop && !actor.srdTimeStop.sculpted && target!==actor) releaseTime(state)
         const payload = action?.conditionPayload
         if (!payload?.supported) return false
         if (resistsCondition(actor,target,payload.id) || freedomApplies(target,payload.id,action) || protectedFromControl({sim:this,state,actor},target,payload.id)) {
@@ -4323,7 +4323,7 @@ class EncounterSimulator {
         const attackingTeam=state.options.showDebugRun && !environmental &&
             (actor.team==="party" && target.team==="enemy" || actor.team==="enemy" && target.team==="party") && actor.team
         if (actor.hidden && !environmental && target!==actor) this.reveal(state,actor)
-        if (!environmental && actor.srdTimeStop && target!==actor) releaseTime(state)
+        if (!environmental && actor.srdTimeStop && !actor.srdTimeStop.sculpted && target!==actor) releaseTime(state)
         if (!environmental && !target.engaged) this.involveTarget(state,actor,target,"попадание")
         const ctx = {sim:this,state,actor,roller,roundStats,environmental}
         if(!pure && state.waterWalls?.size && !environmental)adjustedDamage=waterDamage(ctx,target,action,adjustedDamage,parts)
@@ -5895,7 +5895,7 @@ function getSaveRollMode(actor, ability, options = {}) {
         ["paralyzed","petrified","stunned","unconscious"].includes(c.id) && !suppressed(actor,c.id))
     if (autoFail || options?.useAdvantage===false) return {advantage:false,disadvantage:false,autoFail}
     return {
-        advantage:!!actor.originShell?.trait.saveAdvantage?.includes(ability) ||
+        advantage:!!actor.srdTimeStop?.sculpted || !!actor.originShell?.trait.saveAdvantage?.includes(ability) ||
             (ability==="str" || ability==="con") && !!originRule(actor,"goliath-endurance") && canDodge(actor) && actor.activeEffects?.some(dodgeEffect) ||
             ability==="str" && !!actor.srdEffects?.some(e=>e.duergar && !e.removed) ||
             ability==="dex" && !!actor?.activeEffects?.some(e=>(e?.kind || e?.type) && e.dexSaveAdvantage===true && (!dodgeEffect(e) || canDodge(actor))),

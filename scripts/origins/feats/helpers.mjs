@@ -1,4 +1,7 @@
 import {choice, feature, skillChoice} from "../fields.mjs"
+export const kinds={dragon:"Драконы",aberration:"Аберрации",beast:"Звери",celestial:"Небожители",construct:"Конструкты",
+    elemental:"Элементали",fey:"Феи",fiend:"Исчадия",giant:"Великаны",humanoid:"Гуманоиды",monstrosity:"Монстры",
+    ooze:"Слизи",plant:"Растения",undead:"Нежить"}
 export const emblems=[["inspire","Вдохновение"],["speed","Скорость"],["dread","Устрашение"]]
 export const one={uses:1,recovery:"lr"}
 export const pb={uses:"pb",recovery:"lr"}

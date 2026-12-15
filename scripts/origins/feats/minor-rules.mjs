@@ -1,5 +1,5 @@
 import {spell,feature,choice} from "../fields.mjs"
-import {effect as e, emblems, skills, trained, choose, one, abilityCheck, alternatives} from "./helpers.mjs"
+import {effect as e, emblems, skills, trained, choose, one, abilityCheck, alternatives,kinds} from "./helpers.mjs"
 
 const incognito={skills:["dec","prf"],circumstance:"impersonation"}
 const titles=[
@@ -49,7 +49,11 @@ export const minorRules={
     200:trained("ani",e("command-beast")),206:e("steady-athlete"),212:{modificationPoints:"pb"},
     218:e("covering-fire"),223:{weaponChoice:1},230:e("stone-history"),235:{note:"Знание местного права определяет мастер"},
     241:{...alternatives("armor","Следующее владение",armor.map(([id,label])=>["znatok-dospehov-"+id,label,{armor:[id]}])),nextArmor:true},
-    248:e("legend"),255:{armor:["shl"]},259:alternatives("banner","Готовое знамя",[
+    248:{...e("legend"),note:"Сведения об особом противнике определяет мастер",choices:[1,2,3].map(n=>({
+        ...choice("legend"+n,"Знаток легенд · группа "+n,[feature("none","Без дополнительных групп"),
+            ...Object.entries(kinds).map(([kind,name])=>feature(kind,name,e("legend",{kind})))]),
+        shared:"legend",mainOnly:true,optional:true,distinct:true
+    }))},255:{armor:["shl"]},259:alternatives("banner","Готовое знамя",[
         ["none","Без знамени",{}],...emblems.flatMap(([mode,title])=>[false,true].map(hand=>
             [mode+(hand?"-hand":"-back"),title+(hand?" · в руке":" · за спиной"),e("banner",{mode,hand})]))]),271:e("initiative-swap",{distance:3}),
     277:e("dungeon"),284:e("perform"),290:e("historic-help"),295:e("book-check",{bonus:2}),

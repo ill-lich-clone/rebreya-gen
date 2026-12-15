@@ -58,3 +58,42 @@ test("Совет историка тратит действие, даёт пол
         assert.equal(check(c,friend,"str",15,{total:0}),11)
     }
 })
+
+import {understands} from "../../scripts/srd/monster-support.mjs"
+import {feat,weapon,equipped} from "./equipment.mjs"
+test("Друг морских обитателей позволяет объясняться с пловцом, временная скорость плавания не даёт общего языка",()=>{
+    const {actor:a,target:b}=battle(rule("sea-talk"))
+    a.srd.languages=["elvish"]
+    b.srd.languages=[]
+    b.movement.swim=30
+    assert.ok(!understands(a,b))
+    b.srd.swim=30
+    assert.ok(understands(a,b))
+    assert.ok(understands(b,a))
+    delete a.srd.origins
+    assert.ok(!understands(a,b))
+})
+test("Ваяние времени на листе Main даёт ровно три хода с преимуществом и разрешает бить в каждом",()=>{
+    const c=equipped([feat(2323),weapon()],18)
+    const {actor:a,target:t,sim,roller,state,roundStats}=c
+    const action=a.actions.find(a=>a.srd?.originKey==="sculpt-time")
+    assert.ok(action)
+    const original=sim.takeTurn.bind(sim)
+    let turns=0
+    sim.takeTurn=()=>{
+        if(!turns++)return sim.resolveTurnAction(state,a,action,roller,roundStats)
+        assert.ok(!sim.canAct(t))
+        assert.equal(check(c,a,"cha",1,{total:0}),11)
+        return original(state,a,roller,roundStats)
+    }
+    const flags=[]
+    const roll=roller.d20Result.bind(roller)
+    roller.d20Result=(mode)=>{flags.push(mode.advantage);return roll(mode)}
+    state.turn=null
+    assert.ok(sim.runTurn(state,a,roller,roundStats))
+    assert.equal(turns,4)
+    assert.equal(a.actionUses.spear,3)
+    assert.ok(flags.length>=6 && flags.every(Boolean))
+    assert.ok(sim.canAct(t) && !state.srdTimeStop)
+    assert.equal(a.pools[action.costs[0].key],0)
+})
