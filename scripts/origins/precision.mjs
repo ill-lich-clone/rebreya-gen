@@ -90,7 +90,7 @@ export function individualReroll({actor,state,action,roller}){
             if(result<low && !(retry && raw<=2)){low=result;size=sides}
             return result
         }})
-        if(!size || low>(size/2))return amount
+        if(!size || low>(size/2) || !scatter && actor.warReroll===turn)return amount
         if(!scatter)actor.warReroll=turn
         return Math.max(0,amount-low+Math.max(floor,roller.die(size)))
     }

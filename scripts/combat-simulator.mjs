@@ -1,3 +1,4 @@
+import {startThrust,rollThrust,thrustDamage} from "./origins/thrust.mjs"
 import {masteryBonus,masteryMiss,masteryHit,riposte} from "./origins/mastery.mjs"
 import {anotherBonus,markBonus,repeatedBonus} from "./origins/bonus.mjs"
 import {pairRoll} from "./origins/paired.mjs"
@@ -3520,6 +3521,7 @@ class EncounterSimulator {
         const powerAttackPenalty = toNumber(powerAttack?.attackPenalty, 0)
         const attackBonus = baseAttackBonus + powerAttackPenalty - penalty - fearPenalty(actor) +
             (action.srd?.mastery?masteryBonus(ctx,target):0) +
+            (!noRoll && actor.srd?.origins?.rules["quick-thrust"]?startThrust(ctx,target,attackPart):0) +
             (!ranged && actor.srd?.origins?.rules["oath-feature"]?sacredWeapon(ctx,attackPart):0)
         if (powerAttack) {
             actor.actionUses[powerAttack.name] = (actor.actionUses[powerAttack.name] ?? 0) + 1
@@ -3548,6 +3550,11 @@ class EncounterSimulator {
         }
         const threshold=state.options.useCriticalHits ? Math.max(2,
             (actor.srd?.criticalThreshold<20 && isWeaponAttackAction(action,attackPart)?actor.srd.criticalThreshold:20)-expansion):20
+        if(ctx.thrust){
+            const follow=rollThrust(ctx,rollMode,d20)
+            d20Label+=" · Быстрый выпад "+describeD20Result(follow)
+            if(ctx.thrust.better)d20=follow.value
+        }
         const paired=actor.dualStance==="attack" && !noRoll && !ranged &&
             pairRoll(ctx,target,attackPart,rollMode,threshold,armor,d20,baseBonus)
         if(paired){
@@ -3637,6 +3644,9 @@ class EncounterSimulator {
         const maximize=critical && actor.srd?.origins && maximumCritical(actor)
         if(!maximize && !firstPart && (actor.srd?.origins?.rules["holy-path"] || actor.srd?.origins?.rules.gunslinger))
             firstPart=individualReroll(ctx)
+        if(maximize)firstPart=null
+        if(ctx.thrust)firstPart=thrustDamage(ctx,d20,bonus,threshold,getArmorClass(target,cover),
+            critical,rollMode.criticalOnHit,firstPart,maximize)
         const rolledParts = this.rollDamageParts(roller, damageSource, action, { actor, critical, firstPart, maximize, enchanted:hitDetails.magical })
         if(actor.srd?.origins && !maximize)improveWeaponDice(ctx,rolledParts[0],critical,firstPart)
         if(actor.srd?.origins && state.options.useResistances!==false && attackPart.tags?.includes("unarmed"))
@@ -3940,7 +3950,7 @@ class EncounterSimulator {
             type: part.type,
             formula: part.formula,
             magical:part.magical ?? magical, ...(part.material || material ? {material:part.material || material} : {}),
-            amount: Math.floor(maximize?maximize(part.formula):!index && firstPart ? firstPart(part.formula, critical) : !index && !floor && fallback?.tags?.includes("rerollWeaponDice") ?
+            amount: Math.floor(!index && firstPart ? firstPart(part.formula, critical) : maximize?maximize(part.formula): !index && !floor && fallback?.tags?.includes("rerollWeaponDice") ?
                 equipmentDamageRoll(roller,part.formula,critical) : roller.roll(part.formula, { critical,
                     minimum:spell?elementFloor(actor,part.type):!index?floor:0 }))
         }))
