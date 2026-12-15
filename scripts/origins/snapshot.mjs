@@ -1,3 +1,4 @@
+import {projectCurses} from "./curses.mjs"
 import {countGrants} from "./capacity.mjs"
 import {originById,resolveParts} from "./selection.mjs"
 import {featById} from "./feats.mjs"
@@ -196,6 +197,7 @@ export function prepareOrigins(doc,fighter,items=imported(doc.items),Action,scan
         }
     }
     projectOrigins(doc,fighter,raceDoc,items,Action)
+    if(result.curse)projectCurses(doc,fighter,result.curse)
     if(read(raceDoc)){
         for(const message of read(doc).notes??[])if(typeof message==="string")note(fighter,message)
     }

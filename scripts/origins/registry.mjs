@@ -61,8 +61,19 @@ const plain=x=>x!==null && typeof x==="object" && !Array.isArray(x)
 const allowed=new Set(["ref","owner","resource","taken","attribute"])
 const attributes=new Set(["str","dex","con","int","wis","cha"])
 
+function curseProgress(c,rules){
+    if(!plain(c) || !rules?.["curse-eater"] || !Number.isInteger(c.tier) || c.tier<1 || c.tier>8 ||
+        !Number.isInteger(c.without) || c.without>c.tier || c.without<c.tier-1)return false
+    if(c.granted!==undefined && (!Array.isArray(c.granted) || c.granted.length>2 ||
+        c.granted.some(k=>k!=="psychic" && k!=="necrotic")))return false
+    if(c.without===c.tier || ![6,8].includes(c.tier))return !c.decrease && !c.loss && c.armor===undefined
+    const valid=rows=>Array.isArray(rows) && rows.length<=6 && rows.every(k=>attributes.has(k)) && new Set(rows).size===rows.length
+    return valid(c.decrease) && valid(c.loss) && c.loss.every(k=>c.decrease.includes(k)) &&
+        Number.isInteger(c.armor) && c.armor>=0 && c.armor<=2
+}
 export function validOrigins(fighter) {
     const origin=fighter.srd?.origins
+    if(fighter.srd?.curseEater!=null && !curseProgress(fighter.srd.curseEater,origin?.rules))return false
     for(const action of Array.isArray(fighter.actions)?fighter.actions:[]){
         const reach=action?.srd?.turnReach
         if(reach!==undefined && (reach!==origin?.rules?.["long-limbed"]?.[0]?.reach ||

@@ -1,3 +1,4 @@
+import {releaseCurse} from "../origins/curses.mjs"
 import {canHear,canSee,isWeapon,kind} from "./core.mjs"
 import {antimagicAt} from "../scene/space-guards.mjs"
 import {kill,magicSave} from "./instant-death.mjs"
@@ -61,13 +62,14 @@ export function unbindAxe(ctx,t) {
     delete t.srd.berserkerAxe
     delete t.srdBerserk
     t.baseMaxHP=Math.max(1,t.baseMaxHP-axe.hp)
+    if(t.srd.curseEater)releaseCurse(ctx,t)
     ctx.sim.refreshMaximumHP(t)
 }
 
 export function axeDamage(ctx,t) {
     const {state,actor:source}=ctx
     const axe=t.srd.berserkerAxe
-    if (!axe.dc || t.srdBerserk || ctx.environmental || source===t || source.team===t.team ||
+    if (t.srd.curseEater?.tier===8 || !axe.dc || t.srdBerserk || ctx.environmental || source===t || source.team===t.team ||
         source.team==="neutral" || t.srdDropped?.has(axe.id) || antimagicAt(state,t)) return
     const action={name:axe.name,type:"save",tags:["magicItem"],srd:{key:"berserker-axe",magical:true}}
     if (!magicSave({...ctx,actor:t,action},t,"wis",axe.dc)) t.srdBerserk=true
@@ -96,7 +98,7 @@ export function checkFrenzy(ctx) {
 export function axeMode(ctx,action,mode) {
     const {actor,state}=ctx
     const axe=actor.srd.berserkerAxe
-    if (!state.options.useAdvantage || action.sourceId===axe.id || !isWeapon(action) ||
+    if (actor.srd.curseEater?.tier===8 || !state.options.useAdvantage || action.sourceId===axe.id || !isWeapon(action) ||
         action.tags?.includes("unarmed") || antimagicAt(state,actor)) return
     const enemy=actor.team==="party"?"enemy":"party"
     if (!(ctx.axeEnemy ??= state.combatants.some(t=>t.team===enemy && sensed(ctx,t,60)))) return

@@ -280,6 +280,7 @@ export function grantOriginItems(ctx) {
     spellSource(origin.parts,race)
     for(const [index,entry] of ctx.state.feats.entries()){
         const item=featItem(ctx,entry.parts,race._id,index,entry)
+        if(entry.curseAbilities)actor.flags[moduleId].curseAbilities=entry.curseAbilities
         spellSource(entry.parts,item,entry)
     }
     originSpells(ctx,spells,key=>newId(key,ids))

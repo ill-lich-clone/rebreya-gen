@@ -74,6 +74,12 @@ function applyFeat(ctx,f,key,cost,level){
         f.nextArmor?!id.endsWith("-"+nextArmor(s.armor)):!!f.limit && used(s,f,k,id)})
     const entry={ix:f.ix,id:f.id,cost,level,decisions,parts,key:prefix}
     if(decisions.faction)s.faction=decisions.faction
+    if(f.ix===1749){
+        const options=abilityOptions(["str","dex","con","int","wis","cha"],s.abilities)
+        const first=pick(prefix+"-stat1","Пожиратель проклятий · характеристика 1",options)
+        const second=pick(prefix+"-stat2","Пожиратель проклятий · характеристика 2",options.filter(o=>o.id!==first))
+        entry.curseAbilities=[first,second]
+    }
     if(f.ix===1078)entry.ability=pick(prefix+"-casting","Базовая характеристика Высшего Чародейства",
         abilityOptions(["int","wis","cha"],s.abilities))
     if(f.requires?.faction)entry.ability=s.feats.find(t=>t.ix===1078)?.ability

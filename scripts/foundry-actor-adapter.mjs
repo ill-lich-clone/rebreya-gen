@@ -1,3 +1,4 @@
+import {curseGear} from "./origins/curses.mjs"
 import {validRide,tokenRide} from "./origins/mount.mjs"
 import {classBook,setAside} from "./origins/memory.mjs"
 import {mainMelee} from "./origins/momentum.mjs"
@@ -109,7 +110,9 @@ class FoundryActorAdapter {
         const items=collectionContents(actor?.items)
         const devices=deviceSources(items)
         const abilities = getAbilityMods(actor)
-        const gear=abilityItems(actor,devices.origins,abilities)
+        const origins=actor.type==="character" || actor.flags?.["rebreya-gen"]?.origin ? inspectOrigins(actor,items,level||1) : null
+        let gear=abilityItems(actor,devices.origins,abilities)
+        if(origins?.keys?.has("curse-eater"))gear=curseGear(actor,items,origins,gear,abilities)
         const dice=actor.type==="character" ? level : statValue(actor.system?.attributes?.hd?.max,0)
         const health=gear?.con?.delta ? gear.con.delta*dice : 0
         const originalHP=getActorMaxHP(actor,{team:inferredTeam,cr,level})
@@ -117,7 +120,6 @@ class FoundryActorAdapter {
         const proficiencyBonus = getProficiencyBonus(actor, level, cr)
         const saveBonuses = getSaveBonuses(actor, abilities, proficiencyBonus,gear)
         const warnings=[]
-        const origins=actor.type==="character" || actor.flags?.["rebreya-gen"]?.origin ? inspectOrigins(actor,items,level||1) : null
         const context = {
             paladin:paladinClass(actor,items),
             warnings,spellStats:new WeakMap(),items,gear,originKeys:origins?.keys,

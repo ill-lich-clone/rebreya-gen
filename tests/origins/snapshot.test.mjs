@@ -1148,3 +1148,12 @@ run("Мифический кентавр получает настоящую п�
     h.srd.ride.shareHP=1
     assert.throws(()=>readPreset(JSON.stringify({combatants:[h]}),true))
 })
+
+run("Пожиратель выбирает две разные характеристики заранее, не повышая их без проклятых предметов",async()=>{
+    const f=featByHeading.get(1749).id,k="improvement-4-"+f+"-"
+    const d=await raw(race.id,{gmFeats:"yes","improvement-4":f,[k+"stat1"]:"int",[k+"stat2"]:"int"})
+    const pair=d.flags["rebreya-gen"].curseAbilities
+    assert.equal(pair?.[0],"int")
+    assert.equal(new Set(pair).size,2)
+    assert.ok(!importHero(d).srd.curseEater)
+})
