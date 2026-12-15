@@ -1,3 +1,4 @@
+import {challengeRating} from "../srd/core.mjs"
 import {bondFor} from "../origins/summoner.mjs"
 import {summoningItem} from "../srd/summon-item-sources.mjs"
 import {srdRule} from "../srd/rules.mjs"
@@ -30,6 +31,10 @@ export function expectedParticipants({combatants,scene}) {
             aid:fighter.actions?.filter(a=>a.executable && !a.disabled && a.srd?.key==="aid"),
             ...(fighter.srd?.split && {splitRank:fighter.srd.sizeRank,splitMax:fighter.maxHP}),
             humanoid:(fighter.srd?.kind || fighter.creatureType)==="humanoid",
+            ...((fighter.srd?.kind||fighter.creatureType)==="beast" && fighter.cr!=="" && fighter.cr!=null &&
+                {beastRating:challengeRating(fighter.cr)}),
+            ...(fighter.srd?.origins?.rules.tame && fighter.actions?.some(x=>x.srd?.originKey==="tame" && !x.disabled) &&
+                {trainer:fighter.level}),
             initialHP:Math.min(fighter.currentHP,fighter.maxHP),ammoKinds:fighter.srd?.ammoKinds}
         for(let i=0;i<copyCount(fighter,scene);i++) {
             const id=copyId(fighter,i)
@@ -318,7 +323,13 @@ function participants(list,team,check,category="") {
             check.survivor=true
             if(!row.banished) check.presentParty=true
         }
-        if(row.engaged && !row.dead && row.currentHP>0) check[team]=true
+        if(row.tamedBy!==undefined){
+            const trainer=check.members.get(row.tamedBy)
+            if(!input || !row.engaged || row.dead || row.currentHP<=0 || !trainer || trainer.team===row.team ||
+                !(trainer.trainer>input.beastRating) || !row.conditions?.some(c=>c.id==="charmed" &&
+                    c.sourceCombatantId===row.tamedBy))return false
+            ;(check.tamers??=new Set()).add(row.tamedBy)
+        }else if(row.engaged && !row.dead && row.currentHP>0) check[team]=true
     }
     return true
 }
@@ -339,6 +350,7 @@ export function validResult(result,limit,expected) {
         (result.winner==="party" && (check.enemy || !check.presentParty)) ||
         (result.winner==="noContact" && (!expected.hasScene || check.enemy || result.rounds!==0)) ||
         !Array.isArray(result.warnings) || !result.warnings.every(w=>typeof w==="string")) return false
+    if(check.tamers)for(const id of check.tamers)if(!check.seen.get(id)?.actionUses["Вожак"])return false
     for (const row of result.roundStats) {
         if (!row || typeof row.firstPartyDrop!=="boolean" || !rounds.every(k=>quantity(row[k]))) return false
     }

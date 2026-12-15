@@ -1,3 +1,4 @@
+import {endTaming} from "../origins/animals.mjs"
 import {protectFriend} from "../origins/persuasion.mjs"
 import {bannerRoll} from "../origins/banner.mjs"
 import {rallyCommand} from "../origins/leadership.mjs"
@@ -461,6 +462,7 @@ function afterDamage(ctx, { target, damage: value, action, parts, critical, save
     if(value>0 && target.srd?.origins?.rules.cornered)cornered(ctx,target)
     if(value>0 && target.srd?.origins?.rules["fade-away"])fade(ctx,target)
     if (target.srdFeyCharm) feyHarm(ctx,target,true)
+    if(target.packLeader && value>0 && !environmental)endTaming(ctx,target)
     if (value>0 && target.srdLured && (environmental || actor!==target.srdLured.actor)) repeatMelody(ctx,target)
     if (value>0 && target.srd?.wards?.cloak) target.displacementLost=true
     if (value>0 && target.srdDisease?.key==="slimy-doom") diseaseHit(ctx,target)

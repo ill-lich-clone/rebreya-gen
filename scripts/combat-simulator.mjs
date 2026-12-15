@@ -1,3 +1,4 @@
+import {tamedBy,endTaming} from "./origins/animals.mjs"
 import {deceivedBy,falseWeakness} from "./origins/persuasion.mjs"
 import {attackConstruction} from "./origins/construction.mjs"
 import {spendBurn} from "./origins/burn.mjs"
@@ -3976,6 +3977,7 @@ class EncounterSimulator {
             removeActiveEffectsOnIncapacitated(target)
             this.leaveRage(state,target)
         }
+        if(target.packLeader && condition.id!=="invisible")endTaming({sim:this,state,actor,action},target)
         if (target.srdFeyCharm?.key==="fiend-charm" && condition.id!=="invisible")
             target.srdFeyCharm.onHarm({sim:this,state,actor,action,event:srdEvent,roundStats:state.turn?.roundStats},target.srdFeyCharm,true)
         this.log(state, `[condition] ${actor.name} applies ${condition.id} to ${target.name}`)
@@ -5027,6 +5029,7 @@ class EncounterSimulator {
         const inReach = ignoreRange ? legalEnemies : legalEnemies.filter(enemy => action.srd?.bloodiedDice ?
             overlaps(state,actor,enemy) : isWithinFeet(actor, enemy, getActionRangeFeet(action,actor)))
         if (actor.srdNemesis && inReach.includes(actor.srdNemesis)) return [actor.srdNemesis]
+        if(actor.beastOrder && !action.isAoE && inReach.includes(actor.beastOrder.foe))return [actor.beastOrder.foe]
         const candidates=action.isAoE ? inReach : preferThreats(state,inReach)
         if (!candidates.length) return []
 
@@ -5126,7 +5129,7 @@ class EncounterSimulator {
         for (const c of state.combatants) {
             if (c.dead || c.srdFamiliarOf) continue
             const team=originalTeam(c)
-            const active=c.engaged!==false && (fighting(c) || c.srdRegenerating)
+            const active=c.engaged!==false && (fighting(c) || c.srdRegenerating) && !(c.packLeader && tamedBy(c))
             if (team==="party" && (!c.summonedById || c.summonSource==="ooze-split") && !c.srdBoundUndeadOf) {
                 if (active) partyAlive=true
                 if (!c.srdBanished) {
@@ -7486,6 +7489,7 @@ function mapCombatantResult(combatant) {
         ...(combatant.srdSummonCosts && {summonCosts:{...combatant.srdSummonCosts}}),
         ...(combatant.srdSummonLedger && {summonLedger:combatant.srdSummonLedger}),
         ...(combatant.srdBoundUndeadOf && {srdBoundUndeadOf:combatant.srdBoundUndeadOf}),
+        ...(combatant.packLeader && tamedBy(combatant) && {tamedBy:tamedBy(combatant)}),
         ...(combatant.srdFamiliarOf && {srdFamiliarOf:combatant.srdFamiliarOf}),
         ...(combatant.summonSource && {summonSource:combatant.summonSource,summonProfile:combatant.summonProfile,
             summonAction:combatant.summonAction,summonGroup:combatant.summonGroup,summonSize:combatant.summonSize,
