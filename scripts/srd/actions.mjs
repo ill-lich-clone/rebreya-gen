@@ -1,3 +1,4 @@
+import {cureBurn} from "../origins/burn.mjs"
 import {mayDefer} from "../origins/casters.mjs"
 import {takeSaveMargin} from "./core.mjs"
 import {doesNotBreathe} from "../scene/water.mjs"
@@ -109,7 +110,10 @@ function healTargets(ctx, targets) {
             ctx.sim.refreshMaximumHP(target)
         }
         if (key === "regenerate") attach(ctx, target, { remaining: 600 })
-        if (key==="mass-heal" || key==="heal") treat(ctx,target,treatmentsFor(target,key))
+        if (key==="mass-heal" || key==="heal") {
+            cureBurn(ctx,target)
+            treat(ctx,target,treatmentsFor(target,key))
+        }
         const max = preserve ? Math.floor(target.maxHP / 2) : target.maxHP
         const maximize = effect(target, "beacon-of-hope") || (spellHeal && knows(actor, "supreme-healing"))
         const amount = Math.min(healableHP(target), max - target.currentHP, pool, pool === Infinity ? (maximize ? roller.roll(maxed(expression)) : value) : Infinity)

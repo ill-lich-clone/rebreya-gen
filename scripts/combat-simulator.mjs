@@ -1,3 +1,4 @@
+import {spendBurn} from "./origins/burn.mjs"
 import {giveTreats} from "./origins/actions.mjs"
 import {payloadHit,wildRound} from "./origins/payload.mjs"
 import {bannerBurden,intimidateBonus} from "./origins/banner.mjs"
@@ -6854,6 +6855,7 @@ function hasAvailableSpellSlotForAction(actor, action) {
 function spendSlotAt(actor,level) {
     const slot=actor.spellSlots[level]
     if (slot.pact?.value>0) slot.pact.value--
+    else if(actor.burnSlots)spendBurn(actor,level)
     slot.value=Math.max(0,slot.value-1)
     return level
 }
