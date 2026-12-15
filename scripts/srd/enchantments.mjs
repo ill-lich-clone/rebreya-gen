@@ -72,8 +72,8 @@ export function moveLinkedZones(ctx) {
         const p=entry.zone.position, q=actor.position
         const plane=ethereal(actor)
         if (!q || p.x===q.x && p.y===q.y && p.levelId===q.levelId && p.elevation===q.elevation && entry.zone.etherealPlane===plane &&
-            (!entry.zone.lantern || actor.size===entry.zone.size)) continue
-        if (entry.zone.lantern) entry.zone.size=actor.size
+            (!(entry.zone.lantern || entry.zone.auraBody) || actor.size===entry.zone.size)) continue
+        if (entry.zone.lantern || entry.zone.auraBody) entry.zone.size=actor.size
         entry.zone.etherealPlane=plane
         entry.zone.position={...p,...q}
         refreshOccupants(state,entry)

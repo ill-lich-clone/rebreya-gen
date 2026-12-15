@@ -82,7 +82,7 @@ export function checkMode(ctx,actor,ability,opts={}) {
             opts.activity==="climb" && opts.skill==="ath" && ability==="str" && !actor.srdMobilityBlocked && effect(actor,"climbing") ||
             sight && actor.srd?.wards?.eagleEyes || mode===1 || (size && !size.reduced) || effect(actor,"foresight") ||
             enhance && ability===(enhance.ability ?? "con") || ability==="str" && !(actor.srdRaging && actor.srd?.heavyArmor) && actor.activeEffects?.some(e=>e.kind==="rage")),
-        disadvantage:!!(opts.disadvantage || armorRollPenalty(actor.srd,ability) || ability==="str" && (actor.srdWeakened || actor.srdEffects?.some(e=>e.tendril)) || sunlight || sight && opts.subject?.srd?.wards?.elvenUp || (opts.skill==="ste" && actor.srd?.noisyArmor) || effect(actor,"hot-metal") || actor.srd?.monster?.fireAversion && effect(actor,"fire-aversion") || effect(actor,"eyebite")?.sickened || mode===-1 || size?.reduced || has(actor,"poisoned") || has(actor,"exhaustion") ||
+        disadvantage:!!(opts.disadvantage || actor.originWet || armorRollPenalty(actor.srd,ability) || ability==="str" && (actor.srdWeakened || actor.srdEffects?.some(e=>e.tendril)) || sunlight || sight && opts.subject?.srd?.wards?.elvenUp || (opts.skill==="ste" && actor.srd?.noisyArmor) || effect(actor,"hot-metal") || actor.srd?.monster?.fireAversion && effect(actor,"fire-aversion") || effect(actor,"eyebite")?.sickened || mode===-1 || size?.reduced || has(actor,"poisoned") || has(actor,"exhaustion") ||
             fear || (ability==="str" || ability==="con") && !!effect(actor,"staff-of-withering") ||
             ability && (actor.srdDisease?.ability===ability || effect(actor,"bestow-curse")?.ability===ability))
     }

@@ -20,6 +20,7 @@ export function jumpProfile(actor,enchanted) {
         limits.standing=limits.long
         limits.vertical=limits.high
     }
+    if(actor.leapBonus)for(const k of ["long","standing","high","vertical"])limits[k]=Math.min(max,limits[k]+actor.leapBonus)
     limits.key=[runUp,limits.long,limits.standing,limits.high,limits.vertical].join("/")
     return limits
 }

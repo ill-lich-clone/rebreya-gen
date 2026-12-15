@@ -1,3 +1,5 @@
+import {lavaTurn,desertWind} from "../origins/growth.mjs"
+import {defendAsh,senseBoundary} from "../origins/senses.mjs"
 import {songTurn,deathSong} from "../origins/songs.mjs"
 import {defensiveLayer,hinder,kindle} from "../origins/elements.mjs"
 import {formEnd} from "../origins/forms.mjs"
@@ -117,7 +119,7 @@ function mode(ctx, phase, { target, action, mode, ability, caster, repeatConditi
         return
     }
     if(actor.srdEffects?.length || target?.srdEffects?.length)controlAttackMode(ctx,target,mode)
-    if (actor.srd?.monster?.fireAversion && effect(actor,"fire-aversion")) mode.disadvantage=true
+    if (actor.originWet || actor.srd?.monster?.fireAversion && effect(actor,"fire-aversion")) mode.disadvantage=true
     if (actor.srd?.monster?.packTactics && packAdvantage(ctx,target)) {
         mode.advantage=true
         mode.reasons?.push("Тактика стаи")
@@ -742,8 +744,12 @@ export function srdEvent(ctx, phase, details = {}) {
         return adjacentReaction(ctx,target,action,false,details.attackPart)
     }
     if (phase === "start" || phase === "end" || phase === "move") {
-        if(actor.srd?.origins)movementBoundary(ctx,phase)
+        if(actor.srd?.origins){
+            movementBoundary(ctx,phase)
+            senseBoundary(ctx,phase)
+        }
         if(phase==="start" && (actor.srdHold || actor.srdEffects?.length))contactTurn({...ctx,event:srdEvent})
+        if(phase==="start" && state.originMagma?.size)lavaTurn({...ctx,event:srdEvent})
         if(phase==="end" && actor.srd?.origins?.rules["stone-guard"])defensiveLayer(ctx)
         if(phase==="end" && actor.srd?.origins?.rules.revelation)formEnd({...ctx,event:srdEvent})
         if(phase==="end" && actor.srdEffects?.length)repeatPoison({...ctx,event:srdEvent},actor)
@@ -759,6 +765,7 @@ export function srdEvent(ctx, phase, details = {}) {
     if (phase === "attackMode") {
         if (target && actor.team!==target.team && knows(actor,"rage")) actor.srdRageActivity=true
         recordAttack(actor,state,action,details.attackPart)
+        if(actor.originGrowth?.mode==="desert" && ctx.roller)desertWind({...ctx,event:srdEvent},target)
         if(actor.srd?.origins?.rules["flame-trail"])kindle({...ctx,action},details.attackPart)
         endConcealment(ctx,true)
         equipmentEvent(ctx, phase, details)
@@ -799,6 +806,7 @@ export function srdEvent(ctx, phase, details = {}) {
             return true
         }
         if (!details.automatic && target.srd?.monster?.parry && parry(ctx,details)) return true
+        if (target.srd?.origins?.rules["ash-shield"] && defendAsh(ctx,details))return true
         if (target.srdGuardians) return guardianShield(ctx,details)
     }
     return false

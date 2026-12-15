@@ -1,3 +1,5 @@
+import {growth} from "./growth.mjs"
+import {senses} from "./senses.mjs"
 import {shellActions} from "./shell.mjs"
 import {songs} from "./songs.mjs"
 import {forms} from "./forms.mjs"
@@ -9,7 +11,7 @@ import {physical} from "./physical.mjs"
 import {emitUse} from "./active-common.mjs"
 
 let handlers
-const powers=()=>handlers??={...physical,...shellActions,...songs,...forms,...influence,...movementPowers}
+const powers=()=>handlers??={...physical,...growth,...senses,...shellActions,...songs,...forms,...influence,...movementPowers}
 export const originPowerKeys=()=>Object.keys(powers())
 const variants=(p,r)=>p.variants?.(r)??[""]
 function entry(actor,key,index){

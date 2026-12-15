@@ -1,3 +1,4 @@
+import {demonicDamage,demonDrop} from "./origins/growth.mjs"
 import {emerge,openShell} from "./origins/shell.mjs"
 import {rememberDefenders,takeHit,solidarity} from "./origins/intervention.mjs"
 import {revealAtInitiative,revealedDamage,wildHunt} from "./origins/forms.mjs"
@@ -821,7 +822,7 @@ class EncounterSimulator {
         const bonus=!quick && !actor.bonusSpent && (knows(actor,"cunning-action") || actor.srd?.monster?.nimbleEscape ||
             knows(actor,"natures-veil") || actor.srd?.monster?.shadowStealth &&
                 ["dim","dark","magicalDarkness"].includes(state.world?.illumination(actor)))
-        const natural=(knows(actor,"naturally-stealthy") || originRule(actor,"mask-of-wild")) && state.world?.canHideFrom
+        const natural=(knows(actor,"naturally-stealthy") || originRule(actor,"mask-of-wild") || actor.originCamouflage) && state.world?.canHideFrom
         if (!quick && !bonus && !(allowAction && natural && hasActionAvailable(actor))) return false
         const opponents=this.aliveTeam(state,opposingTeam(actor.team))
         const canHide=()=>opponents.every(t=>natural ? state.world.canHideFrom(t,actor) : !visible(state,t,actor))
@@ -3843,7 +3844,8 @@ class EncounterSimulator {
         if(fury)this.log(state,actor.name+" — Ярость мелкого +"+fury)
         const reveal=adjustedDamage>0 && actor.srdEffects?.length && actor.srd?.origins?.rules.revelation ?
             revealedDamage(ctx,target,action):0
-        const hit = { target, action, damage: adjustedDamage+fury+reveal, critical, formDamage: 0, mitigated, parts }
+        const demon=adjustedDamage>0 && actor.originGrowth?demonicDamage(ctx,target):0
+        const hit = { target, action, damage: adjustedDamage+fury+reveal+demon, critical, formDamage: 0, mitigated, parts }
         const remainder = Math.max(0, srdEvent(ctx, "beforeDamage", hit) ?? adjustedDamage)
         parts=hit.parts
         // Only overflow hits the restored body. The concentration check uses the whole hit.
@@ -3999,7 +4001,11 @@ class EncounterSimulator {
             action?.srd?.centipedes && !drowning(target)) {
             centipedeBite({...ctx,action},target)
         }
-        if (target.currentHP<=0) srdEvent({...ctx,actor:target},"drop")
+        if (target.currentHP<=0){
+            if(!wasAtZero && actor.demonBlood!=null && actor!==target && !ctx.environmental)
+                demonDrop({...ctx,event:srdEvent,action},target)
+            srdEvent({...ctx,actor:target},"drop")
+        }
     }
 
     finishDeath(ctx,target,massive=false,instant=false) {

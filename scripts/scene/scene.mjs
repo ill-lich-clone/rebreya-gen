@@ -167,7 +167,7 @@ export function createSceneRuntime(snapshot) {
                 for (const position of zone.points) group.push({...zone,position,center:footprint(position)})
                 continue
             }
-            const z = { ...zone, center: footprint(zone.lantern ? zone : zone.position) }
+            const z = { ...zone, center: footprint(zone.lantern || zone.auraBody ? zone : zone.position) }
             if (z.etherealPlane && z.kind!=="barrier") {
                 borderZones.push(z)
                 continue
@@ -239,6 +239,7 @@ export function createSceneRuntime(snapshot) {
 
     function inZone(z, p) {
         if (z.center.levelId !== p.levelId) return false
+        if (z.auraBody) return distance(grid,z.center,p)<=z.radius+EPS
         if (z.band) return touchesBand(z.band,p)
         if (z.web) return webCell(z.web,p)!==-1
         if (z.shape==="cylinder") return p.elevation>=z.center.elevation-EPS && p.elevation<=z.center.elevation+z.height+EPS &&
@@ -295,7 +296,7 @@ export function createSceneRuntime(snapshot) {
     function lightlyObscured(actor,target) {
         if (!actor.position || !target.position) return false
         for (const z of ethereal(target) ? borderZones : zones) {
-            if (!z.lightlyObscured) continue
+            if (!z.lightlyObscured || z.exceptId && z.exceptId===target.id) continue
             const p=footprint(target)
             if (actor.senses?.blindsight>0 && distance(grid,footprint(actor),p)<=actor.senses.blindsight &&
                 (!actor.srd?.monster?.echolocation || canHear(actor,target,actor.senses.blindsight))) return false
@@ -1103,7 +1104,7 @@ export function createSceneRuntime(snapshot) {
                 cost={factor:Math.max(2,cost.factor ?? cost),kind:"magical",noJump:true}
             }
             for (const z of terrainZones) {
-                if (z.kind === "difficultTerrain" && terrainContains(z, p, profile.air, proposed)) {
+                if (z.kind === "difficultTerrain" && !(z.exceptId && z.exceptId===actor.id) && terrainContains(z, p, profile.air, proposed)) {
                     if (z.web && profile.webWalker || z.plantsOnly && !regions.vegetation(p)) continue
                     cost = {factor:Math.max(z.difficulty ?? 2,cost.factor ?? cost),kind:"magical",
                         noJump:!!(cost.noJump || z.band)}

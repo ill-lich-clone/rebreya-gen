@@ -28,6 +28,7 @@ export function checkAdvantage(actor,ability,opts) {
     return !!(ability==="str" && originRule(actor,"strength-advantage") ||
         opts.skill==="ath" && opts.activity==="grapple" && originRule(actor,"grapple-bonus") ||
         opts.activity==="escape" && originRule(actor,"amorphous") ||
+        opts.skill==="ste" && opts.activity==="hide" && actor.originCamouflage ||
         opts.activity==="smell" && ["sur","prc","inv"].includes(opts.skill) && originRule(actor,"keen-smell") ||
         opts.skill==="ste" && opts.terrain==="stone" && originRule(actor,"stone-camouflage") ||
         ["itm","per"].includes(opts.skill) && Number.isFinite(opts.targetRank) &&
