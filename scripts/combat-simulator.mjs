@@ -1,3 +1,4 @@
+import {anotherBonus,markBonus,repeatedBonus} from "./origins/bonus.mjs"
 import {pairRoll} from "./origins/paired.mjs"
 import {poleEntry,poleStrike} from "./origins/pole.mjs"
 import {bindLaw} from "./origins/law.mjs"
@@ -1216,6 +1217,8 @@ class EncounterSimulator {
             if (changed && hasActionAvailable(combatant)) action=this.chooseAction(state,combatant)
         }
         if (!action || !hasActionAvailable(combatant)) {
+            if(combatant.bonusSpent && combatant.srd?.origins?.rules["bonus-limit"])
+                anotherBonus({sim:this,state,actor:combatant,roller,roundStats})
             this.fallbackAction(state,combatant,roller,roundStats)
             return this.finishWithoutStrike(state,combatant,roller,roundStats,planning)
         }
@@ -1288,6 +1291,8 @@ class EncounterSimulator {
             const bonusAction = this.chooseAction(state, combatant, { slot: "bonus", phase: "postAction", afterAction: action })
             if (bonusAction) this.resolveTurnAction(state, combatant, bonusAction, roller, roundStats)
         }
+        if(combatant.bonusSpent && combatant.srd?.origins?.rules["bonus-limit"])
+            anotherBonus({sim:this,state,actor:combatant,roller,roundStats},null,action)
 
         if (state.world) {
             if (state.turn?.shot) takeCover(this,state,combatant,roller,roundStats,
@@ -2973,6 +2978,8 @@ class EncounterSimulator {
     }
 
     resolveTurnAction(state, actor, action, roller, roundStats,declared=null) {
+        if(actor.bonusSpent && action?.actionSlot==="bonus" && actor.srd?.origins?.rules["bonus-limit"])
+            return anotherBonus({sim:this,state,actor,roller,roundStats},action,null,declared)
         const aimed=state.turn?.actor===actor && state.turn.aimedShot
         if (aimed) state.turn.aimedShot=null
         if (!this.canAct(actor)) return false
@@ -4570,7 +4577,10 @@ class EncounterSimulator {
         }
         if (action.actionSlot==="legendary") actor.legendaryActionsRemaining=Math.max(0,
             (actor.legendaryActionsRemaining ?? getLegendaryActionBudget(actor))-action.legendaryCost)
-        if (action?.actionSlot === "bonus") actor.bonusSpent=true
+        if (action?.actionSlot === "bonus"){
+            actor.bonusSpent=true
+            if(actor.srd?.origins?.rules["bonus-limit"])markBonus(actor,action)
+        }
         if (limitedActions(actor) && action?.actionSlot==="bonus") spendTurnAction(actor)
         if (!withinAttack && (action?.actionSlot || "action") === "action") {
             if (action.tags?.includes("useObject") && hasHasteAction(actor) &&
@@ -6355,7 +6365,7 @@ function actionAvailable(action, options, actor = null, familiarOrder = false, c
     if (actor?.srdFamiliarOf && !familiarOrder && action.type==="attack") return false
     if (action?.srd?.ammunition && shotsLeft(actor,action)<1) return false
     if (!component && limitedActions(actor) && actor.turnSpellCast && (actor.bonusSpent || !hasActionAvailable(actor))) return false
-    if (actor?.bonusSpent && action?.actionSlot==="bonus") return false
+    if (action?.actionSlot==="bonus" && (actor?.bonusSpent || actor?.originBonuses && repeatedBonus(actor,action))) return false
     if(action.srd?.haftBonus && (actor?.poleAttack!==action.sourceId ||
         !actor?.srd?.origins?.rules["polearm-master"]?.some(r=>r.mode==="butt")))return false
     if(action.srd?.crossbowBonus && (!actor?.originOneHand || !originRule(actor,"crossbow-expert")))return false

@@ -662,6 +662,7 @@ function boundary(ctx, phase) {
         if(actor.originHunt)hunterTurn(ctx)
         if(actor.srd?.origins?.rules["swift-action"])swiftStart(ctx)
         if(actor.originOneHand)delete actor.originOneHand
+        if(actor.originBonuses)actor.originBonuses.clear()
         if(actor.srd?.origins?.rules["dual-wielder"]){
             chooseStance(actor)
             actor.dualStarted=false
