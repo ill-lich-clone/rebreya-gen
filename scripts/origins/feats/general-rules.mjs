@@ -49,7 +49,7 @@ export const generalRules={
     940:e("charger",{distance:15}),946:e("summon-boost",{hp:"2level",magical:true}),955:e("grapple-bonus"),
     963:e("quick-dose"),972:e("advanced-banner"),986:e("mounted-assist"),
     993:{choices:[choice("entity","Сущность",weaveSources)]},
-    1043:{tools:["pois"],...e("poisoner",{convertAt:10})},1049:e("push-voice"),
+    1043:{tools:["pois"],...e("poisoner",{convertAt:10})},1049:e("push-voice",{ability:"class"}),
     1057:e("mobile",{bonus:10,allAttacks:true}),1063:e("weak-spot",{range:60}),1069:e("commander"),
     1078:alternatives("faction","Луна",[
         initiation("white","Белая луна",["comprehend-languages","detect-evil-and-good","protection-from-evil-and-good","shield"]),
@@ -59,7 +59,7 @@ export const generalRules={
     1221:elementChoices("element","Стихийный адепт",elements,damage=>e("elemental-adept",{damage,min:3})),
     1228:e("swift-action",{cost:10}),1234:{spells:[spell("mage-hand","choose")],...e("telekinetic-push")},
     1242:e("dark-alchemy"),1251:e("hamstring"),1257:e("mage-slayer",one),1263:e("close-defense",{range:10,bonus:1}),
-    1268:{saveChosenAbility:true},1273:e("mass-threat"),1279:{tools:["cook"],...e("chef")},
+    1268:{saveChosenAbility:true},1273:e("mass-threat",{uses:"pb",ability:"class"}),1279:{tools:["cook"],...e("chef")},
     1286:e("anatomy"),1294:e("flank-expert"),1300:e("living-command",{distance:10,ability:"cha",cooldown:10}),
     1308:{implantBonus:1}
 }

@@ -1,3 +1,4 @@
+import {testAdjustment} from "../origins/acrobatics.mjs"
 import {demoralize,facesFear,encourage} from "../origins/fear.mjs"
 import {checkTaunt,tauntBonus} from "../origins/rally.mjs"
 import {cornered,commandLife} from "../origins/support.mjs"
@@ -471,6 +472,7 @@ function savingThrow(ctx, phase, details) {
     const { actor, roller } = ctx
     if (phase === "save") {
         let value = ctx.state.originSongs?.size ? -deathSong(ctx) : 0
+        if(actor.originSwipe)value+=testAdjustment(ctx,actor)
         if(actor.cornered)value+=actor.cornered.bonus
         if(ability==="dex" && actor.srd?.origins)value+=shieldBonus(ctx,actor)
         if (effect(actor, "bane")) value -= roller.die(4)
@@ -928,6 +930,7 @@ export function srdEvent(ctx, phase, details = {}) {
     if (phase === "attackBonus") {
         let bonus = effect(actor, "bane") ? -roller.die(4) : 0
         if(actor.provoked)bonus+=tauntBonus(actor,target)
+        if(actor.originSwipe)bonus+=testAdjustment(ctx,actor)
         if(actor.cornered)bonus+=actor.cornered.bonus
         if(actor.roseVoice)bonus+=roller.die(4)
         if(actor.gruumsh?.blessing===1)bonus+=2

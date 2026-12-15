@@ -618,7 +618,7 @@ export function applyEquipment(actor, document, known, Action, origins, proficie
     for (const tag of ["ada","sil"]) {
         if (bypass.some(([,list])=>list.includes(tag))) (srd.materialBypass ??= {})[tag]=bypassBy(tag)
     }
-    importChecks(actor,system)
+    importChecks(actor,system,!!originKeys?.size)
     const armor = items.filter(i => i.type === "equipment" && equipped(i))
     const shields=armor.filter(i=>i.system.type?.value==="shield")
     const shield=shields.length>0

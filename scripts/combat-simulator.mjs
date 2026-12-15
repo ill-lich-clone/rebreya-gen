@@ -1,3 +1,4 @@
+import {recoverBalance} from "./origins/acrobatics.mjs"
 import {markFear,resistsCondition,numericFear,facesFear} from "./origins/fear.mjs"
 import {tauntBonus} from "./origins/rally.mjs"
 import {fighting,canStayAwake,stayAwake,leaveDying,redirectHealing} from "./origins/dying.mjs"
@@ -2173,17 +2174,21 @@ class EncounterSimulator {
         }
     }
 
-    reactionRetreat({state,actor:source,roller,roundStats},actor) {
-        const feet=this.fullMovement(actor)
-        if(!feet)return
-        const spent=actor.movementSpent,bonus=actor.movementBonusFeet
+    reactionRetreat({state,actor:source,roller,roundStats},actor,limit=Infinity,silent=false) {
+        const feet=Math.min(limit,this.fullMovement(actor))
+        if(!feet || !actor.position || !source.position)return 0
+        const initial=this.distance(state,source,actor)
+        const spent=actor.movementSpent,bonus=actor.movementBonusFeet,prior=actor.originSilentStep
+        if(silent)actor.originSilentStep=true
         actor.movementSpent=actor.movementBonusFeet=0
         try {
             if(state.world){
                 const path=state.world.path(actor,source,0,state.combatants,feet,null,dangerousPath(state,actor))
                 if(path?.length)this.followRetreat(state,actor,roller,roundStats,path,{})
             }else this.retreatOnOpenGround(state,actor,roller,roundStats,source,feet/5,feet)
+            return Math.max(0,this.distance(state,source,actor)-initial)
         }finally{
+            if(silent)actor.originSilentStep=prior
             actor.movementSpent=spent
             actor.movementBonusFeet=bonus
         }
@@ -2381,6 +2386,7 @@ class EncounterSimulator {
     }
 
     resolveOpportunityAttacks(state, movingActor, oldPosition, newPosition, roller, roundStats, voluntary) {
+        if(movingActor.originSilentStep)return true
         const ownTurn=!state.turn?.actor || state.turn.actor===movingActor
         const avoids=movingActor.gruumsh?.curse!==3 && (ownTurn && movingActor.disengaged || movingActor.flying && movingActor.srd?.monster?.flyby)
         if (avoids && !state.sentries) return
@@ -3738,7 +3744,11 @@ class EncounterSimulator {
             return false
         }
         if(payload.id==="prone" && target.srd?.origins && !hasCondition(target,"prone") &&
-            bastion({sim:this,state,actor,action},target))return false
+            (bastion({sim:this,state,actor,action},target) ||
+            (target.srd.origins.rules.acrobat || target.srd.origins.rules["recover-flight"]) &&
+                recoverBalance({sim:this,state,actor,action,event:srdEvent,
+                    roller:state.turn?.roller ?? state.roller ?? new DiceRoller(state.rng),
+                    roundStats:state.turn?.roundStats ?? this.createRoundStats(state)},target)))return false
         if (payload.id!=="invisible" && CONDITION_IDS.has(payload.id)) this.involveTarget(state,actor,target,"контроль")
         const condition = {
             ...cloneConditionPayload(payload),
@@ -7573,7 +7583,7 @@ function getMovementCells(actor, full = false, position, standing=false,approach
     if (actor.srdHold && (sizeRank(actor)-sizeRank(actor.srdHold.target)<2 ||
         actor.srdSecondHold && sizeRank(actor)-sizeRank(actor.srdSecondHold.target)<2)) base=Math.floor(base/2)
     if (exhaustion >= 2) base = Math.floor(base / 2)
-    if (!standing && hasCondition(actor, "prone")) base = Math.floor(base / 2)
+    if (!standing && hasCondition(actor, "prone") && !actor.srd?.origins?.rules.crawl) base = Math.floor(base / 2)
     return full ? base : Math.max(0, base + ((actor.movementBonusFeet || 0)-(actor.movementSpent ?? 0)) / 5)
 }
 

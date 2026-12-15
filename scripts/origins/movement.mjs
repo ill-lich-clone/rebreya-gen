@@ -85,6 +85,7 @@ export function adrenaline(actor){
     return true
 }
 export function movementBoundary(ctx,phase){
+    if(phase!=="move" && ctx.actor.acrobatStride)delete ctx.actor.acrobatStride
     const {actor}=ctx
     if(phase==="start"){
         actor.originDashed=actor.originCharger=false

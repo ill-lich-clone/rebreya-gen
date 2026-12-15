@@ -37,10 +37,10 @@ function obscured(world,actor,t) {
     return light==="dark" && !(actor.senses?.darkvision>=d)
 }
 
-export function resolveDetect(ctx,lead) {
+export function resolveDetect(ctx,lead,paid=false) {
     const {sim,state,actor,action}=ctx, {world}=state
-    sim.consumeAction(actor,action)
-    sim.emit(state,"action",actor,{actionId:action.id,name:action.name})
+    if(!paid)sim.consumeAction(actor,action)
+    if(!paid)sim.emit(state,"action",actor,{actionId:action.id,name:action.name})
     const {target,total}=lead
     // Ignore only the cover granted by natural hiding. The normal sight
     // test still checks invisibility, walls, vision modes and lighting.

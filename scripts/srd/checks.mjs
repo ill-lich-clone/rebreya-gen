@@ -1,3 +1,4 @@
+import {testAdjustment} from "../origins/acrobatics.mjs"
 import {flash} from "../origins/intervention.mjs"
 import {guidanceRoll} from "../origins/sorcery.mjs"
 import {balance} from "../origins/moons.mjs"
@@ -18,10 +19,10 @@ function untrainedBonus(actor,ability) {
 
 // Read only skills used by the combat model. A prepared total can legitimately
 // be zero. With raw documents reconstruct proficiency, including expertise.
-export function importChecks(actor,system) {
+export function importChecks(actor,system,originSkills=false) {
     const srd=actor.srd
     srd.skills={}
-    for (const [key,defaultAbility] of Object.entries({ath:"str",acr:"dex",inv:"int",prc:"wis",ste:"dex",med:"wis"})) {
+    for (const [key,defaultAbility] of Object.entries({ath:"str",acr:"dex",inv:"int",prc:"wis",ste:"dex",med:"wis",...originSkills && {itm:"cha",ins:"wis",per:"cha",dec:"cha",arc:"int"}})) {
         const data=system.skills?.[key]
         const ability=data?.ability || defaultAbility
         const value=Number(data?.value) || 0
@@ -95,19 +96,30 @@ export function checkMode(ctx,actor,ability,opts={}) {
     }
 }
 
-function rollCheck(ctx,actor,ability,opts) {
+function rollCheck(ctx,actor,ability,opts,dc) {
     const skill=actor.srd?.skills?.[opts.skill]
     let bonus=opts.total ?? skill?.total ?? ((opts.mod ?? mod(actor,ability))+untrainedBonus(actor,ability))
+    if(opts.skill==="itm" && actor.srd?.origins?.rules["strength-intimidation"]){
+        const delta=mod(actor,"str")-mod(actor,skill?.ability??ability)
+        if(delta>0){ability="str";bonus+=delta}
+    }
     if (opts.skill==="ath" && ability==="str" && actor.srd?.wards?.climbingGloves &&
         (opts.activity==="swim" || opts.activity==="climb")) bonus+=5
     if(actor.gruumsh?.blessing===4 && (opts.activity==="grapple" || opts.activity==="shove"))
         bonus+=1+Math.floor(actor.proficiencyBonus/2)
     const mode=checkMode(ctx,actor,ability,opts)
+    if(opts.skill==="ath" && actor.srd?.origins?.rules["steady-athlete"]){
+        const fixed=10+actor.proficiencyBonus
+        const estimate=10.5+bonus+(Number(!!mode.advantage)-Number(!!mode.disadvantage))*3.325
+        if(fixed>=(dc??estimate))
+            return {actor,ability,skill:opts.skill,die:10,bonus:actor.proficiencyBonus,total:fixed,fixed:true}
+    }
     if(actor.srd?.origins){
         bonus+=checkExtra(ctx,actor,ability,opts,mode)
         beforeRoll(ctx.state,actor,mode)
     }
     if(actor.roseVoice)bonus+=ctx.roller.die(4)
+    if(actor.originSwipe || actor.originTwist)bonus+=testAdjustment(ctx,actor,true)
     bonus-=fearPenalty(actor)
     let die=ctx.roller.d20(luckOnOne(ctx,actor,mode))
     if (skill?.min) die=Math.max(die,skill.min)
@@ -119,7 +131,7 @@ function rollCheck(ctx,actor,ability,opts) {
 
 function improve(ctx,result,dc) {
     const {actor}=result
-    if (!(result.total<dc)) return
+    if (result.fixed || !(result.total<dc)) return
     if(actor.srd?.origins?.rules["red-moon"] && balance(actor,result.die,dc-result.bonus)){
         result.die=10
         result.total=10+result.bonus
@@ -202,12 +214,12 @@ export function reduceSpellRoll(ctx,targets,formula,type,amount) {
 }
 
 function hinder(ctx,result,opponent,dc) {
-    if (!opponent || result.actor.controlledObject || result.floor>=dc || result.total<dc) return
+    if (result.fixed || !opponent || result.actor.controlledObject || result.floor>=dc || result.total<dc) return
     result.total-=cuttingWords({...ctx,actor:result.actor},opponent,result.total-dc,"проверка")
 }
 function strokeOfLuck(result,dc) {
     const {actor,die,total}=result
-    if (total>=dc || total-die+20<dc || !knows(actor,"stroke-of-luck")) return
+    if (result.fixed || total>=dc || total-die+20<dc || !knows(actor,"stroke-of-luck")) return
     if (!usePool(actor,actor.srd.poolKeys?.["stroke-of-luck"])) return
     result.total+=20-die
     result.die=20
@@ -219,7 +231,7 @@ function record(ctx,result,dc) {
     return result.total
 }
 export function check(ctx,actor,ability,dc,opts={}) {
-    const roll=rollCheck(ctx,actor,ability,opts)
+    const roll=rollCheck(ctx,actor,ability,opts,dc)
     improve(ctx,roll,dc)
     hinder(ctx,roll,opts.opponent,dc)
     strokeOfLuck(roll,dc)
@@ -257,7 +269,7 @@ export function contest(ctx,left,right,result) {
     if (a.total<=b.total) strokeOfLuck(a,b.total+1)
     if (a.total>b.total) strokeOfLuck(b,a.total)
     // Pay only for a contest we can reverse, without stacking exhaustion.
-    if(a.total<=b.total && a.total+10>b.total && (left.activity==="shove" || left.activity==="grapple") &&
+    if(!a.fixed && a.total<=b.total && a.total+10>b.total && (left.activity==="shove" || left.activity==="grapple") &&
         a.actor.srd?.origins?.rules.choke && !has(a.actor,"exhaustion") &&
         ctx.sim.exhaust(ctx.state,a.actor,"choke","Удушающая хватка"))a.total+=10
     record(ctx,a,b.total+1)

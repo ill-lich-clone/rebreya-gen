@@ -949,7 +949,7 @@ export function createSceneRuntime(snapshot) {
                 else ignored.add("all")
             }
             if(origin.timberwalk)ignored.add("natural-plants")
-            if(origin.mobile && actor.originDashed || origin["greater-song"] && actor.srdEffects?.some(e=>e.key==="origin-war-song"))ignored.add("all")
+            if(actor.acrobatStride || origin.mobile && actor.originDashed || origin["greater-song"] && actor.srdEffects?.some(e=>e.key==="origin-war-song"))ignored.add("all")
             if(origin["agile-movement"] && (actor.disengaged || actor.originDashed))ignored.add("passage")
         }
         if (freeMovement(actor)) ignored.add("all")
