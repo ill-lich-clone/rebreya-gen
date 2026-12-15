@@ -1,3 +1,4 @@
+import {giftSave,hatredTurn} from "./origins/talents.mjs"
 import {rareHit} from "./origins/doses.mjs"
 import {areaEffect,glueField,recoverFromMixture,weakness} from "./origins/alchemical-area.mjs"
 import {maySwallow} from "./origins/alchemy.mjs"
@@ -1107,6 +1108,8 @@ class EncounterSimulator {
             }
         }
         if (directive && this.obeyDirective(state,combatant,roller,roundStats,directive) ||
+            combatant.originHatred?.rage && hasActionAvailable(combatant) &&
+            hatredTurn({sim:this,state,actor:combatant,roller,roundStats,event:srdEvent}) ||
             combatant.gruumsh?.curse===1 && hasActionAvailable(combatant) &&
             gruumshTurn({sim:this,state,actor:combatant,roller,roundStats,event:srdEvent}) ||
             combatant.srdBerserk && hasActionAvailable(combatant) && frenzyTurn({sim:this,state,actor:combatant,roller,roundStats})) {
@@ -2480,7 +2483,7 @@ class EncounterSimulator {
     }
 
     standUp(state,actor) {
-        if (!hasCondition(actor,"prone") || actor.originShell && !actor.originShell.trait.cover || !this.canAct(actor) || actor.srdIsolated ||
+        if (!hasCondition(actor,"prone") || actor.srdEffects?.some(e=>e.key==="mind-pressure") || actor.originShell && !actor.originShell.trait.cover || !this.canAct(actor) || actor.srdIsolated ||
             actor.srdEffects?.some(e=>e.key==="hideous-laughter")) return false
         const speed=getMovementCells(actor,true,undefined,true)*5
         const cost=Math.min(speed/2,originRule(actor,"rise-safe")?.cost??Infinity)
@@ -4013,6 +4016,7 @@ class EncounterSimulator {
         srdEvent(ctx,"saveMode",{ability,mode:saveMode,action,caster:actor})
         const d20 = saveMode.autoFail ? 0 : roller.d20(saveMode)
         const activeBonus = saveMode.autoFail ? {total:0,label:""} : this.rollActiveSaveBonus(state, target, ability, roller)
+        if(actor.bloodGift && !saveMode.autoFail)activeBonus.total-=giftSave({...ctx,actor},target,ability,d20+saveBonus+activeBonus.total-action.saveDC)
         const saveRoll = d20 + saveBonus + activeBonus.total
         const measured=actor.srd?.origins?.rules["element-master"]?{total:saveRoll}:undefined
         const failed = (saveMode.autoFail || saveRoll < action.saveDC) &&

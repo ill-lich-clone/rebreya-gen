@@ -882,3 +882,33 @@ run("Мастеру проклятий достаточно Сглаза, выб
     assert.ok(fighter.actions.some(a=>a.effect?.kind==="hex"))
     assert.ok(readPreset(JSON.stringify({combatants:[fighter]}),true))
 })
+
+run("Мастер телекинеза поднимает предел одной характеристики на 2, текущее значение сохраняется",async()=>{
+    const k=ix=>featByHeading.get(ix).id
+    const learn={"minor-3":k(564),"improvement-4":k(1234),["improvement-4-"+k(1234)+"-ability"]:"int"}
+    const first=await raw(race.id,learn,"wizard",7)
+    const advanced=await raw(race.id,{...learn,"improvement-8":k(1655),["improvement-8-"+k(1655)+"-ability"]:"int"},"wizard",8)
+    assert.equal(advanced.system.abilities.int.value,first.system.abilities.int.value)
+    assert.equal(advanced.system.abilities.int.max,22)
+    const hand=advanced.items.find(i=>i.type==="spell" && i.system.identifier==="mage-hand" && i.flags?.["rebreya-gen"]?.origin)
+    assert.ok(hand)
+    assert.equal(hand.system.duration.units,"minute")
+    assert.equal(Number(hand.system.duration.value),10)
+    assert.ok(![...hand.system.properties].some(p=>p==="somatic" || p==="vocal"))
+    const hero=importHero(advanced)
+    assert.ok(hero.actions.some(a=>a.srd?.originKey==="telekinesis" && a.costs[0]?.remaining===1))
+})
+
+run("Предел Мастера телекинеза доступен следующим повышениям и строится заново при изменении выбора",async()=>{
+    const k=ix=>featByHeading.get(ix).id
+    const choices={"minor-3":k(564),"improvement-4":k(1234),["improvement-4-"+k(1234)+"-ability"]:"int",
+        "improvement-8":k(1655),["improvement-8-"+k(1655)+"-ability"]:"int"}
+    for(const at of [8,12,16,19]){
+        const d=await raw(race.id,choices,"wizard",at)
+        assert.equal(d.system.abilities.int.value,at===8?18:at===12?20:22)
+        assert.equal(d.system.abilities.int.max,22)
+    }
+    const wis=await raw(race.id,{...choices,["improvement-8-"+k(1655)+"-ability"]:"wis"},"wizard",16)
+    assert.equal(wis.system.abilities.int.value,20)
+    assert.equal(wis.system.abilities.wis.max,22)
+})

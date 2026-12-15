@@ -33,7 +33,7 @@ export const major=[
     {ix:1554,id:"master-bezoruzhnogo-boya",packId:"YfHDUPCcbOYkyvwb",name:"Мастер безоружного боя",section:"major",status:"active",requires:{anyAbility:{str:13,dex:13},naturalWeapon:true}},
     {ix:1560,id:"master-redkih-yadov",packId:"Vnv7ljE6j2wm0Ygv",name:"Мастер редких ядов",section:"major",status:"active",abilityChoice:["dex","int","wis","cha"],requires:{anyOf:[{feats:[357]},{feats:[598]}]}},
     {ix:1643,id:"master-tatuirovok",packId:"GHllcZTvZMF5NnDC",name:"Мастер татуировок",section:"major",status:"active",requires:{anyOf:[{feats:[408]},{feats:[357]}]}},
-    {ix:1655,id:"master-telekineza",packId:"uYtLaGjUk78AMTzP",name:"Мастер телекинеза",section:"major",status:"active",abilityChoice:["int","wis"],requires:{feats:[1234]}},
+    {ix:1655,id:"master-telekineza",capIncrease:2,packId:"uYtLaGjUk78AMTzP",name:"Мастер телекинеза",section:"major",status:"active",abilityChoice:["int","wis"],requires:{feats:[1234]}},
     {ix:1662,id:"master-toporov",packId:"nwkSXxHpmTB3xdia",name:"Мастер топоров",section:"major",status:"active",requires:{weapon:"axe"}},
     {ix:1672,id:"master-tsepi",packId:"sWbN6dZmYkay6KR1",name:"Мастер цепи",section:"major",status:"active",abilityChoice:["str","dex"]},
     {ix:1678,id:"master-tsepnogo-oruzhiya",packId:"FAFce4i45w8j9CSy",name:"Мастер цепного оружия",section:"major",status:"active",requires:{weapon:"chain"}},

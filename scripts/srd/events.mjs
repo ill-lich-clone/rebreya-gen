@@ -1,3 +1,4 @@
+import {useShow,hatredDrop,giftAttack} from "../origins/talents.mjs"
 import {glueSave,fadingDamage} from "../origins/alchemical-area.mjs"
 import {moveHex} from "../origins/hex.mjs"
 import {consumeMark,elementalHit} from "../origins/element-master.mjs"
@@ -302,6 +303,10 @@ function hitParts(ctx, details) {
     const add = (formula, type = attackPart.damageType || action.damageType) => result.push({ formula: String(formula), type })
     const tags = [...(action.tags || []), ...(attackPart.tags || [])]
     const ranged = tags.some(tag => ["ranged", "rwak"].includes(tag))
+    if(actor.bloodGift && target.team!==actor.team){
+        detach(ctx,actor.bloodGift)
+        add(2*actor.level,"necrotic")
+    }
     if(target.fireBrand)add(consumeMark(ctx,target,"fireBrand"),"fire")
     if(!ranged && actor.conditions?.length && isWeapon(action)){
         const brave=facesFear(actor,target)
@@ -497,6 +502,7 @@ function savingThrow(ctx, phase, details) {
     const { actor, roller } = ctx
     if (phase === "save") {
         let value = ctx.state.originSongs?.size ? -deathSong(ctx) : 0
+        if(actor.showDie)value+=useShow(ctx,actor)
         if(actor.nausea)value-=actor.nausea
         if(actor.shockBrand && roller)value-=consumeMark(ctx,actor,"shockBrand")
         if(actor.originSwipe)value+=testAdjustment(ctx,actor)
@@ -859,6 +865,7 @@ export function srdEvent(ctx, phase, details = {}) {
     if (phase==="teleport") return canExitCage({...ctx,event:srdEvent},actor,details.position)
     if (phase==="absent") return expireAbsent({...ctx,event:srdEvent})
     if (phase==="drop") {
+        if(actor.hatedBy?.size && !actor.currentHP)hatredDrop({...ctx,event:srdEvent})
         if(actor.chainTether && !actor.currentHP)detach(ctx,actor.chainTether)
         if(actor.chainHold)detach(ctx,actor.chainHold)
         if (state.originSongs?.size && effect(actor,"origin-war-song"))detach(ctx,effect(actor,"origin-war-song"))
@@ -968,6 +975,8 @@ export function srdEvent(ctx, phase, details = {}) {
     if (phase === "attackBonus") {
         let bonus = effect(actor, "bane") ? -roller.die(4) : 0
         if(actor.provoked)bonus+=tauntBonus(actor,target)
+        if(actor.originHatred?.foe===target && !actor.originHatred.rage)bonus+=Math.floor(actor.proficiencyBonus/2)
+        if(actor.showDie)bonus+=useShow(ctx,actor)
         if(actor.nausea)bonus-=actor.nausea
         if(actor.psychicBrand)bonus-=consumeMark(ctx,actor,"psychicBrand")
         if(actor.originSwipe)bonus+=testAdjustment(ctx,actor)
@@ -992,6 +1001,7 @@ export function srdEvent(ctx, phase, details = {}) {
         if (inspiration && (details.margin == null || (margin<0 && -margin<=bardDie(inspiration.actor))))
             bonus += chance(ctx,actor,"bardic-inspiration")
         if((actor.srd?.origins || actor.originWrit) && details.margin+bonus<0)bonus+=improveRoll(ctx,actor,-details.margin-bonus,"attack")
+        if(actor.bloodGift && details.margin+bonus<0)bonus+=giftAttack(ctx,details.margin+bonus)
         const hitBy = details.margin + bonus
         return bonus - cuttingWords(ctx,target,hitBy)
     }

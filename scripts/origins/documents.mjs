@@ -50,6 +50,10 @@ function merge(ctx,parts,path,entry) {
     for(const [i,p] of parts.entries()){
         const {origin}=ctx
         applyGrants(ctx,p,path+"-"+i,entry)
+        if(p.capIncrease && entry?.ability){
+            const a=ctx.actor.system.abilities[entry.ability]
+            a.max=Math.min(30,Math.max(20,a.max||0)+p.capIncrease)
+        }
         if(p.note)origin.notes.add(p.name+" · "+p.note)
         origin.hpPerLevel+=p.hpPerLevel??0
         origin.hpBonus+=p.hpBonus??0

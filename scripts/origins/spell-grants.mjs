@@ -122,6 +122,12 @@ export function originSpells(ctx,sources,makeId){
             delete item.folder
             delete item.ownership
             item._id=makeId(path+"-"+i+"-"+g.id)
+            if(entry?.ix===1234 && g.id==="mage-hand"){
+                const s=item.system
+                s.properties=(s.properties??[]).filter(k=>k!=="vocal" && k!=="somatic")
+                if(actor.items.some(i=>i.type==="spell" && i.system.identifier===g.id))s.range={...s.range,value:60,units:"ft"}
+                if(origin.effects.some(e=>e.key==="telekinesis"))s.duration={...s.duration,value:10,units:"minute"}
+            }
             if(entry?.ix===825 && g.id==="hunters-mark" && origin.effects.some(e=>e.key==="hunter-master")){
                 tune(item,{...g,concentration:false},level)
             }else tune(item,g,level)

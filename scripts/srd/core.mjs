@@ -1,3 +1,4 @@
+import {giftSave} from "../origins/talents.mjs"
 import {settleFocus,hideOneComponent} from "../origins/casters.mjs"
 import {heart} from "../origins/fear.mjs"
 import {redirectHealing} from "../origins/dying.mjs"
@@ -377,9 +378,10 @@ export function save(ctx, target, ability, dc = ctx.action?.saveDC, options = {}
     const origin=ctx.saveOrigin ?? (ctx.areaCenter ? {position:ctx.areaCenter,etherealPlane:ethereal(actor)} : actor)
     const cover=ability==="dex" && !options.ignoreCover && !["sacred-flame","fireball","meteor-swarm"].includes(keyOf(action)) ?
         coverBetween(state,origin,target):0
-    const bonus = base + sim.rollActiveSaveBonus(state, target, ability, roller).total + closeDefense(sim,state,actor,target)
+    let bonus = base + sim.rollActiveSaveBonus(state, target, ability, roller).total + closeDefense(sim,state,actor,target)
         + (cover && state.oathArchers?exposeCover(ctx,target,cover):cover)
     const roll = roller.d20(mode)
+    if(actor.bloodGift)bonus-=giftSave(ctx,target,ability,roll+bonus-dc)
     const element=actor.srd?.origins?.rules["element-master"]
     const result=options.result??(element?{}:undefined)
     if (result) result.total=roll+bonus

@@ -75,7 +75,7 @@ function applyFeat(ctx,f,key,cost,level){
     if(f.requires?.faction)entry.ability=s.feats.find(t=>t.ix===1078)?.ability
     if(f.abilityChoice){
         const a=entry.ability=pick(prefix+"-ability",f.name+" · характеристика",abilityOptions(f.abilityChoice,s.abilities))
-        const noIncrease=cost==="minor" && f.section==="racial" && !f.keepRacialAbility ||
+        const noIncrease=f.capIncrease || cost==="minor" && f.section==="racial" && !f.keepRacialAbility ||
             cost==="background" && backgroundNoIncrease.has(f.ix) || f.ix===1802 && has(s,f.ix)
         entry.increase=Number(!noIncrease && s.abilities[a]<20)
         s.abilities[a]+=entry.increase

@@ -86,7 +86,7 @@ function improve({ actor, classId, cls, add, catalog, pick, sourceId, origin }, 
   const order = new Set([...PRIMARY[classId].split(" "), ...Object.keys(ABILITIES)]);
   const assignments = {};
   for (let slot = 1; slot <= a.configuration.points; slot++) {
-    const pool = [...order].filter(id => abilities[id].value < 20 && (assignments[id] ?? 0) < a.configuration.cap);
+    const pool = [...order].filter(id => abilities[id].value < (origin?.source==="rebreya" ? Math.max(20,abilities[id].max||0) : 20) && (assignments[id] ?? 0) < a.configuration.cap);
     const id = pick(`asi-${a.level}-${slot}`, `Повышение характеристики · ур. ${a.level} · ${slot}`,
       pool.map(id => ({ id, label: `${ABILITIES[id]} ${abilities[id].value} → ${abilities[id].value + 1}` })));
     abilities[id].value++;

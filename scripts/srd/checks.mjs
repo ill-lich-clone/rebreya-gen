@@ -1,3 +1,4 @@
+import {useShow} from "../origins/talents.mjs"
 import {hexFailure} from "../origins/hex.mjs"
 import {testAdjustment} from "../origins/acrobatics.mjs"
 import {flash} from "../origins/intervention.mjs"
@@ -119,6 +120,7 @@ function rollCheck(ctx,actor,ability,opts,dc) {
         bonus+=checkExtra(ctx,actor,ability,opts,mode)
         beforeRoll(ctx.state,actor,mode)
     }
+    if(actor.showDie)bonus+=useShow(ctx,actor)
     if(actor.roseVoice)bonus+=ctx.roller.die(4)
     if(actor.originSwipe || actor.originTwist)bonus+=testAdjustment(ctx,actor,true)
     bonus-=fearPenalty(actor)

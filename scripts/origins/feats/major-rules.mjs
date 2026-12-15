@@ -14,7 +14,7 @@ export const majorRules={
     1316:alternatives("school","Школа магии",Object.entries(schools).map(([id,label])=>[id,label,e("school-dc",{school:id,bonus:1})])),
     1322:moon(["abj","div"],"white-moon"),1328:moon(["ill","trs"],"red-moon"),1334:moon(["enc","nec"],"black-moon"),
     1340:e("quick-thrust"),1356:e("luck-points",{timing:"before",...pb}),1362:e("mounted-combat"),
-    1369:e("expert-alchemy"),1377:e("field-command"),1389:e("drone"),1401:e("life-offering"),1408:e("faith-defense"),1416:e("joint-spells"),
+    1369:e("expert-alchemy"),1377:e("field-command"),1389:e("drone"),1401:e("life-offering"),1408:e("faith-defense",one),1416:e("joint-spells"),
     1430:alternatives("tough","Крепкий",[
         ["fixed","Два хита за уровень",{hpPerLevel:2}],
         ["twice","Один хит и лучшая из двух костей",{hpPerLevel:1,hitDieRolls:2}],
@@ -47,7 +47,7 @@ export const majorRules={
         ["attack","Атаки заклинаниями",e("spell-attack",{bonus:1})],
         ["dc","Сложность некромантии",e("school-dc",{school:"nec",bonus:1})]]),
     1548:e("summon-master",{physical:4,flat:20}),1554:e("natural-mastery"),1560:e("rare-poison"),
-    1655:e("telekinesis"),1662:styles("Топоры","axe-master",[["return","Ловкое метание"],["cleave","Прорубание"]],
+    1655:e("telekinesis",{...one,ability:"class"}),1662:styles("Топоры","axe-master",[["return","Ловкое метание"],["cleave","Прорубание"]],
         [["wide","Широкий удар"],["press","Натиск"]]),1672:e("chain"),1678:{...e("chain-master",{mode:"bind"}),...master("Цепное оружие","chain-master",[
         ["reach","Досягаемость 5"],["armor","Бонус против доспехов"]])},
     1687:{...e("shield-master"),...master("Спасбросок Ловкости со щитом","shield-save",[
