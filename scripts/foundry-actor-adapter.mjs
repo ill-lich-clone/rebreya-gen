@@ -1,3 +1,4 @@
+import {takesPayload,payloadFor,isVolley} from "./origins/arsenal.mjs"
 import {chompSource} from "./combat/swallow-origin.mjs"
 import {glarePower,mummySequence} from "./combat/mummy-origin.mjs"
 import {duergarWeapon} from "./combat/duergar.mjs"
@@ -27,8 +28,8 @@ import { normalizeCr } from "./encounter-math.mjs"
 
 class FoundryActorAdapter {
     static async fromCalculatorRows({ party = [], monsters = [] } = {}) {
-        const combatants = []
         const warnings = []
+        const combatants = []
 
         for (const row of party) {
             if (row?.excluded === true) continue
@@ -111,10 +112,11 @@ class FoundryActorAdapter {
         const maxHP=Math.max(1,originalHP+health)
         const proficiencyBonus = getProficiencyBonus(actor, level, cr)
         const saveBonuses = getSaveBonuses(actor, abilities, proficiencyBonus,gear)
+        const warnings=[]
         const origins=actor.type==="character" || actor.flags?.["rebreya-gen"]?.origin ? inspectOrigins(actor,items,level||1) : null
         const context = {
             paladin:paladinClass(actor,items),
-            spellStats:new WeakMap(),items,gear,originKeys:origins?.keys,
+            warnings,spellStats:new WeakMap(),items,gear,originKeys:origins?.keys,
             team: inferredTeam,
             cr,
             level,
@@ -127,7 +129,6 @@ class FoundryActorAdapter {
         if (actor.type === "character") context.items = items.filter(i=>!isOriginFeature(i))
         const passiveEffects = getActorPassiveEffects(actor,context)
         const actions = getActorActions(actor, context)
-        const warnings = []
 
         if (!actions.length) warnings.push("не удалось распознать действия. Добавлена расчётная «Базовая атака».")
         if (!actor?.system?.attributes?.hp) warnings.push("не удалось распознать HP")
@@ -1231,6 +1232,8 @@ function mapItemActions(item, actor, context) {
     const clay=(item.id??item._id)==="vEEJei0CNaNbfQ2w" && monsterOrigin(actor)==="YOqhbf8WsX0jH9Fu" &&
         monsterItem(item,"YOqhbf8WsX0jH9Fu") && activities.find(a=>(a.id??a._id)==="aKCXvq5B0g2Ted3T" &&
             !a.disabled && a.type==="save" && getActivitySaveAbility(a)==="con" && a.activation?.type==="special")
+    const mainGear=item.type==="weapon" && item.flags?.["rebreya-main"]?.sourceType==="gear"
+    const mainStrike=mainGear && activities.some(a=>(a.id??a._id)==="lchMeleeAttack01" && !a.disabled)
     let skipLegacy=false
     for (const activity of activities) {
         if (activity.disabled && actor?.type==="npc" && item.type==="feat") {
@@ -1254,6 +1257,19 @@ function mapItemActions(item, actor, context) {
         }
         if (item.type==="weapon") {
             const type=getActivityType(activity)
+            if(mainGear){
+                const id=activity.id??activity._id
+                // Main's alternate and the generated dnd5e base share one attack.
+                // Keep independently authored custom actions and explicit damage.
+                if(id==="lchWhirlAttack01" || activity.flags?.["rebreya-main"]?.whirlwindAttack ||
+                    mainStrike && id!=="lchMeleeAttack01" && type==="attack" && !activity.name &&
+                        !activity.attack?.type?.value && !activity.attack?.ability && !activity.damage?.parts?.length ||
+                    type==="utility" && !activity.damage?.parts?.length && !activity.damage?.formula &&
+                        !activity.healing?.formula && !activity.healing?.parts?.length){
+                    skipLegacy=true
+                    continue
+                }
+            }
             // Escape checks and delayed spawns share their parent weapon.
             // Its base damage is not a second attack or a legacy action.
             if (activity.disabled || actor?.type==="npc" && (type==="check" || type==="summon") &&
@@ -1268,6 +1284,7 @@ function mapItemActions(item, actor, context) {
         const data=primary ? ordinaryWeaponActivity(profile.effect,activity) : activity
         const action=mapActivityAction(data,item,actor,primary && profile.staffBase ? {...context,staffBase:true} : context)
         if (!action) continue
+        if(mainGear && action.type==="save" && isVolley(activity))action.srd={...action.srd,volley:true}
         if (actor?.type==="npc") linkMonsterDrain(actor,item,activity,action)
         if (linked && action.type==="attack") action.hitSave=linked.check
         if (dragon && action.type==="save") markDragonDamage(actor,item,activity,action)
@@ -1297,6 +1314,10 @@ function mapItemActions(item, actor, context) {
         activityActions.push(action)
     }
 
+    if(mainGear && activityActions.length){
+        const shot=activityActions.find(a=>a.type==="attack" && a.tags.includes("firearm"))
+        if(shot)for(const action of activityActions)if(action.srd?.volley)action.saveDC=8+shot.attackBonus
+    }
     if (activityActions.length || skipLegacy || dragon || profile?.primary) return activityActions
 
     const legacyAction = mapLegacyItemAction(item, actor, context)
@@ -1812,8 +1833,13 @@ function getLocalActivityDamageParts(activity, item, actor, context) {
     const type = getActivityType(activity)
     if (context.staffBase && type==="attack")
         return [{formula:appendWeaponDamageBonuses("1d6",activity,item,actor,context),type:"bludgeoning"}]
-    const includeBase = activity?.damage?.includeBase !== false
+    const includeBase = activity?.damage?.includeBase !== false && !isVolley(activity)
     const baseFormula = includeBase ? getDamagePartFormula(item?.system?.damage?.base) : ""
+    if(includeBase && !baseFormula && type==="attack" && takesPayload(item)){
+        const payload=payloadFor(item,context.items)
+        if(!payload.length)context.warnings?.push((item.name||"Оружие")+" · для урона нужна карточка боеприпаса с формулой")
+        return payload
+    }
     if (baseFormula) {
         parts.push({
             formula: appendWeaponDamageBonuses(baseFormula, activity, item, actor, context),
@@ -2278,7 +2304,7 @@ function getActivityActionType(activity, item) {
     if (attackType?.classification === "weapon" || item?.type === "weapon") {
         const mode = attackType?.value || item?.system?.attackType
         if (!mode) return inferItemAttackType(item)
-        return mode === "ranged" || mode === "rwak" ? "rwak" : "mwak"
+        return mode === "ranged" || mode === "rwak" || mode==="firearm" ? "rwak" : "mwak"
     }
     return "mwak"
 }
@@ -2343,7 +2369,7 @@ function inferItemAttackType(item) {
     if (srdRock(item)) return "rwak"
     if (item?.type === "spell") return "rsak"
     const kind = item?.system?.type?.value
-    if (kind === "simpleR" || kind === "martialR" || collectionContents(item?.system?.properties).includes("amm")) return "rwak"
+    if (kind === "simpleR" || kind === "martialR" || collectionContents(item?.system?.properties).some(k=>k==="amm" || k==="lchFirearmAmmunition")) return "rwak"
     if (kind === "simpleM" || kind === "martialM" || kind === "natural") return "mwak"
     const text = normalizeText(`${item?.system?.type?.value ?? ""} ${item?.system?.type?.baseItem ?? ""} ${item?.system?.type?.subtype ?? ""} ${item?.name ?? ""}`)
     if (text.includes("ranged") || text.includes("bow") || text.includes("crossbow") || text.includes("sling") || text.includes("dart")) return "rwak"
@@ -2422,6 +2448,13 @@ function attackDistance(item,activity,tags,fallback,actor) {
     const normal=readNumber(range?.value,0)*scale
     const limit=Math.max(normal,readNumber(range?.long,0)*scale)
     if (tags.includes("ranged") && normal>0) return {range:limit,srd:{normalRange:normal}}
+    if(!override && tags.includes("melee") && item.flags?.["rebreya-main"]?.lichWeaponPropertyValues?.reachBonus &&
+        collectionContents(item.system?.properties).includes("lchReach")){
+        const extra=Number(item.flags["rebreya-main"].lichWeaponPropertyValues.reachBonus)
+        const reach=5+extra
+        if(Number.isFinite(extra) && extra>0)return {range:reach,reach,
+            ...tags.includes("thrown") && normal>0 && {srd:{throwRange:{normal,limit}}}}
+    }
     if (tags.includes("melee") && tags.includes("thrown") && !override && normal>0) {
         const reach=readNumber(range.reach,0)*scale || (tags.includes("reach") ? 10 : 5)
         return {range:reach,reach,srd:{throwRange:{normal,limit}}}
