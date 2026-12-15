@@ -17,6 +17,7 @@ def main():
     parser.add_argument("--variants", action="store_true", help="Exercise each individual nested choice")
     parser.add_argument("--consumables", action="store_true", help="Build every spell gem and spellwrought tattoo")
     parser.add_argument("--encounters", action="store_true", help="Mixed parties on the SRD maps and five versus five")
+    parser.add_argument("--benchmark", action="store_true", help="Time the default SRD workflow and hash its outcomes")
     parser.add_argument("--json", action="store_true", help="Print the full catalogue with evidence paths")
     args = parser.parse_args()
     os.chdir(Path(__file__).resolve().parents[1])
@@ -25,7 +26,10 @@ def main():
 
     def run(tool, *values):
         preflight(check)
-        result = node_run([f"tools/origin-{tool}.mjs", *map(str, values)],
+        # Several variants can trigger a short-lived optimizing compiler spike.
+        # Keep the verification tree within the same job cap as normal tests.
+        flags = ["--no-opt"] if tool == "variants" else []
+        result = node_run([*flags, f"tools/origin-{tool}.mjs", *map(str, values)],
                           capture_output=True, encoding="utf-8", errors="replace")
         if result.stdout:
             print(result.stdout.rstrip(), flush=True)
@@ -35,6 +39,8 @@ def main():
             raise SystemExit(result.returncode)
 
     run("audit", *(["--json"] if args.json else []))
+    if args.benchmark:
+        run("benchmark")
     if args.feats:
         run("builds", args.rounds)
     if args.variants:
