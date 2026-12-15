@@ -1,3 +1,4 @@
+import {bondGroup} from "../origins/summoner.mjs"
 import {alertHounds} from "../srd/faithful-hound.mjs"
 import {rollNpcStocks} from "./monster-ammunition.mjs"
 import {rememberAuras,refreshSilence} from "../srd/core.mjs"
@@ -42,6 +43,7 @@ export function recordGroup(actor,round,action,count,planned=count,miss) {
 export function enterGroup(sim,state,source,roller,members,details) {
     if (!members.length) return
     const first=members[0]
+    if(source.srd?.origins?.rules["summon-boost"])bondGroup(source,members,details)
     const group=recordGroup(source,state.round,details.action,members.length,details.count)
     if (details.split) {
         const receipt=source.srdSummonLedger[group-1]

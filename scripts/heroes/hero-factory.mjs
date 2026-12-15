@@ -1,6 +1,9 @@
-import { progressClass, prepareFeatures } from "./progression.mjs";
+import { progressClass, prepareFeatures, originScores } from "./progression.mjs";
+import { chooseOrigin } from "../origins/selection.mjs";
+import { grantOriginItems, raceDocument } from "../origins/documents.mjs";
 import { raceOptions, replaceRace } from "./ancestry.mjs";
 import { prepareSpells } from "./spells.mjs";
+import { includeExtended } from "../origins/spell-grants.mjs";
 import { weaponBonus, weaponKitLoader } from "./weapon-kit.mjs";
 
 const CLASS_NAMES = {
@@ -13,7 +16,7 @@ export const isHeroPreview = actor => previews.has(actor);
 const saves = new WeakMap();
 const pending = new WeakMap();
 const entries = item => Object.values(item.system.advancement ?? {});
-const sourceId = item => item._stats?.compendiumSource ?? item.flags?.dnd5e?.sourceId;
+const sourceId = item => item._stats?.compendiumSource ?? item.flags?.dnd5e?.sourceId ?? item.flags?.["rebreya-gen"]?.catalogId;
 const normalize = uuid => uuid.replace(/^(Compendium\.dnd5e\.\w+)\.(\w+)$/, "$1.Item.$2");
 
 async function documents(name) {
@@ -31,7 +34,7 @@ export async function loadHeroCatalog() {
   const races = new Map();
   const subclasses = new Map();
   const lists = new Map();
-  const classes = [];
+  const classes = [], invocations = [];
   for (const name of ["classes", "subclasses", "classfeatures", "spells", "races"]) {
     for (const item of await documents(name)) {
       if (item.system.source?.rules === "2024") continue;
@@ -40,6 +43,7 @@ export async function loadHeroCatalog() {
       sources.set(uuid, item);
       if (item.type === "race") races.set(item.system.identifier, item);
       if (item.type === "spell") spells.set(item.system.identifier, item);
+      if (name === "classfeatures" && item.system.type?.subtype === "eldritchInvocation") invocations.push(item);
       if (item.type === "subclass") subclasses.set(item.system.classIdentifier, item);
     }
   }
@@ -71,12 +75,12 @@ export async function loadHeroCatalog() {
   }
   const allowFeats = globalThis.game.settings?.get?.("dnd5e", "allowFeats") === true;
   const equipWeapons = weaponKitLoader(globalThis.game.packs.get("dnd5e.items"));
-  return { classes, heroes, subclasses, spells, lists, get, allowFeats, equipWeapons, races: raceOptions(races) };
+  return { classes, heroes, subclasses, spells, lists, invocations, get, allowFeats, equipWeapons, races: raceOptions(races) };
 }
 
 // A preview is always rebuilt from the level-one template. Use the installed class's
 // current grants/scale definitions and the hero's original advancement answers.
-function assemble(catalog, options, describe) {
+function assemble(catalog, options, describe, enhanced=false) {
   const { classId, name, choices = {} } = options;
   const level = Number(options.level);
   if (!catalog.heroes.has(classId)) throw new Error("Неизвестный класс SRD 2014.");
@@ -152,12 +156,14 @@ function assemble(catalog, options, describe) {
   }
   function pickItem(id, label, pool, preferred) {
     const uuid = pick(id, label, pool.map(i => ({ id: sourceId(i), label: i.name })), preferred);
-    return catalog.get(uuid);
+    return context.origin.localSpells?.get(uuid) ?? catalog.get(uuid);
   }
-  const chosen = pick("race", "Раса", catalog.races, sourceId(race));
+  const origin = chooseOrigin({ pick, level, classId, defaultRace: sourceId(race), races: catalog.races, enhanced,
+    scores: () => originScores(actor, classId) });
+  const chosen = origin.id;
   const changedRace = chosen !== sourceId(race);
   if (changedRace) {
-    race = replaceRace({ actor, original: race, selected: catalog.get(chosen), entries, sourceId,
+    race = replaceRace({ actor, original: race, selected: origin.source === "srd" ? catalog.get(chosen) : raceDocument(origin), entries, sourceId,
       name, classLabel: CLASS_NAMES[classId] });
   }
   // A racial grant and a class spell can reference the same compendium item.
@@ -184,7 +190,7 @@ function assemble(catalog, options, describe) {
       active.set(key, item);
     }
     (item.flags ??= {}).dnd5e ??= {};
-    item.flags.dnd5e.sourceId = uuid;
+    if (!source.flags?.["rebreya-gen"]?.catalogId) item.flags.dnd5e.sourceId = uuid;
     if (advancement) {
       const origin = owner._id + "." + advancement._id;
       Object.assign(item.flags.dnd5e, { advancementOrigin: origin, advancementRoot: origin });
@@ -201,11 +207,23 @@ function assemble(catalog, options, describe) {
     sub.value = { document: current._id, uuid: sourceId(current) };
     owners.push(current);
   }
-  const context = { actor, catalog, classId, level, cls, race, changedRace, owners, initialSpells, selected,
+  const context = { actor, catalog, classId, level, cls, race, changedRace, owners, initialSpells, selected, origin, ids,
     entries, add, pick, pickItem, sourceId };
   progressClass(context);
+  // Only an eligible, actually selected feat can rebuild the soul aspects.
+  if (!enhanced && origin.race?.mainId === "нефилимы" && context.state.feats.some(f=>f.ix===2702))
+    return assemble(catalog,options,describe,true);
+  if (origin.extended?.size) includeExtended(context);
   prepareSpells(context);
   prepareFeatures(context);
+  const stale = context.spellChecks?.prune(selected);
+  if (stale) {
+    // Rebuild only when an actual selection lost its prerequisite. Replaying
+    // without that answer also removes its grants and dependent choices.
+    const next = { ...choices };
+    delete next[stale];
+    return assemble(catalog, { ...options, choices: next }, describe, enhanced);
+  }
   const bonus = weaponBonus(level);
   if (bonus) pick("weaponKit", "Оружие", [
     { id: "level", label: "По уровню (+" + bonus + ")" },
@@ -221,6 +239,7 @@ function assemble(catalog, options, describe) {
     });
   }
   (actor.flags ??= {})["rebreya-gen"] = { hero: { classId, level, choices: selected } };
+  grantOriginItems(context);
   return { actor, descriptors, weapons, bonus };
 }
 

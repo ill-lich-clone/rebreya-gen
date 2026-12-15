@@ -55,7 +55,7 @@ function permanentSpells(ctx) {
   return [];
 }
 
-function configure(item, source, method, prepared = 1, ability) {
+export function configure(item, source, method, prepared = 1, ability) {
   const s = item.system;
   delete s.preparation;
   Object.assign(s, { method, prepared, sourceItem: source.type + ":" + source.system.identifier });
@@ -75,7 +75,7 @@ function configure(item, source, method, prepared = 1, ability) {
   return item;
 }
 
-function limitedCast(item, period, allowSlot = false) {
+export function limitedCast(item, period, allowSlot = false) {
   const s = item.system;
   s.uses = { max: "1", spent: 0, recovery: [{ period, type: "recoverAll" }] };
   for (const a of Object.values(s.activities)) {
@@ -135,12 +135,23 @@ function racialSpells(ctx) {
   }
 }
 
+// These invocations confer casting without adding a separate spell Item.
+const invocationSpells = new Map([
+  ["fiendish-vigor", "false-life"], ["minions-of-chaos", "conjure-elemental"],
+  ["whispers-of-the-grave", "speak-with-dead"], ["sign-of-ill-omen", "bestow-curse"]
+]);
+
 /** Bonus pact spells don't consume class spells-known or cantrip slots. */
-export function grantPactSpells(ctx, feature) {
+export function grantPactSpells(ctx, feature, at) {
   const { actor, catalog, pickItem, add, sourceId } = ctx;
   const id = feature.system.identifier;
+  if (ctx.spellChecks && invocationSpells.has(id)) {
+    const spell = catalog.spells.get(invocationSpells.get(id));
+    if (spell) ctx.spellChecks.learn(spell, at);
+  }
   if (id === "pact-of-the-chain") {
     const [spell] = linkedSpells(ctx, id, 1);
+    ctx.spellChecks?.learn(spell, at);
     configure(add(spell), feature, "pact", 2, "cha");
     return;
   }
@@ -153,6 +164,7 @@ export function grantPactSpells(ctx, feature) {
     const label = tome ? "Заговор из книги теней" : "Ритуал из книги теней";
     const spell = pickItem(id + "-" + i, label + " · " + i, pool.filter(s => !known.has(sourceId(s))));
     known.add(sourceId(spell));
+    ctx.spellChecks?.learn(spell, at);
     configure(add(spell), feature, tome ? "pact" : "ritual", 2, "cha");
   }
 }
@@ -169,10 +181,15 @@ function chooseCantrips(ctx, pool, known) {
       const spell = pickItem("cantrip-" + index, `Заговор · ур. ${at} · ${index + 1}`,
         legal, initial[index] && sourceId(initial[index]));
       known.add(spell);
+      ctx.spellChecks?.learn(spell, at);
       if (classId === "warlock" && spell.system.identifier === "eldritch-blast") ctx.blastAt = at;
       configure(add(spell), cls, classId === "warlock" ? "pact" : "spell");
     }
   }
+}
+
+function extraClassSpell(ctx) {
+  return ctx.state?.feats.some(f => f.ix === 1316) ? 1 : 0;
 }
 
 function chooseKnown(ctx, pool, known) {
@@ -187,7 +204,8 @@ function chooseKnown(ctx, pool, known) {
   for (let at = 1; at <= level; at++) {
     const max = maxSpell(classId, at);
     const bardSecrets = classId === "bard" ? [10, 14, 18].filter(n => n <= at).length * 2 : 0;
-    const count = wizard ? 6 + 2 * (at - 1) : scale(scaleKnown, at) - bardSecrets;
+    const count = (wizard ? 6 + 2 * (at - 1) : scale(scaleKnown, at) - bardSecrets)
+      + (at === level ? extraClassSpell(ctx) : 0);
     while (book.length < count) {
       const index = book.length;
       let legal = pool.filter(i => !known.has(i) && i.system.level > 0 && i.system.level <= max);
@@ -197,13 +215,14 @@ function chooseKnown(ctx, pool, known) {
         const required = [];
         if (!book.some(i => i.system.level === 2)) required.push(2);
         if (level === 20) for (let i = book.filter(i => i.system.level === 3).length; i < 2; i++) required.push(3);
-        if (required.length >= 6 + 2 * (level - 1) - index) legal = legal.filter(i => required.includes(i.system.level));
+        if (required.length >= 6 + 2 * (level - 1) + extraClassSpell(ctx) - index) legal = legal.filter(i => required.includes(i.system.level));
       }
       const label = wizard ? "Книга" : "Известное заклинание";
       const spell = pickItem(`known-${index}`, `${label} · ур. ${at} · ${index + 1}`,
         legal, initial[index] && sourceId(initial[index]));
       known.add(spell);
       book.push(spell);
+      ctx.spellChecks?.learn(spell, at);
       configure(add(spell), cls, classId === "warlock" ? "pact" : "spell", wizard ? 0 : 1);
     }
     if (wizard) continue;
@@ -216,11 +235,16 @@ function chooseKnown(ctx, pool, known) {
         const spell = pickItem(`special-${a._id}-${at}-${slot}`, `${a.title} · ур. ${at} · ${slot + 1}`, legal);
         known.add(spell);
         const item = configure(add(spell, owner, a, at), cls, arcanum ? "atwill" : "spell", arcanum ? 2 : 1);
+        ctx.spellChecks?.learn(spell, at);
         if (arcanum) limitedCast(item, "lr");
       }
     }
   }
   return book;
+}
+
+function availableLevel(classId, tier) {
+  return ["ranger", "paladin"].includes(classId) ? Math.max(2, tier * 4 - 3) : Math.max(1, tier * 2 - 1);
 }
 
 function prepareList(ctx, pool) {
@@ -251,7 +275,7 @@ function prepareList(ctx, pool) {
   }
   const ability = cls.system.spellcasting.ability;
   const mod = Math.floor((actor.system.abilities[ability].value - 10) / 2);
-  const count = Math.max(1, mod + (classId === "paladin" ? Math.floor(level / 2) : level));
+  const count = Math.min(legal.length, Math.max(1, mod + (classId === "paladin" ? Math.floor(level / 2) : level)) + extraClassSpell(ctx));
   const prepared = new Set();
   if (wizard && level >= 18) {
     for (const n of [1, 2]) {
@@ -267,6 +291,14 @@ function prepareList(ctx, pool) {
       legal.filter(s => !prepared.has(s)), initial[i]);
     prepared.add(spell);
   }
+  // Other prepared casters can change their daily list. Only the spells
+  // actually chosen (plus domain, oath and land grants) qualify here, and
+  // never before their tier unlocks. Wizards already tracked the book.
+  if (!wizard && ctx.spellChecks) {
+    for (const spell of prepared) ctx.spellChecks.learn(spell, availableLevel(classId, spell.system.level));
+    for (const spell of automatic) ctx.spellChecks.learn(spell,
+      Math.max(classId === "cleric" ? 1 : 3, availableLevel(classId, spell.system.level)));
+  }
   for (const spell of legal) configure(add(spell), cls, "spell", Number(prepared.has(spell)));
 }
 
@@ -278,6 +310,12 @@ export function prepareSpells(ctx) {
   restoreSlots(ctx);
   // Keep innate, independently recharging racial grants separate from class casting.
   const pool = [...list];
+  if (ctx.origin?.extended?.size) {
+    for (const id of ctx.origin.extended) {
+      const spell = catalog.spells.get(id);
+      if (spell && !pool.includes(spell)) pool.push(spell);
+    }
+  }
   if (classId === "warlock") pool.push(...linkedSpells(ctx, "expanded-spell-list", 10));
   pool.sort(byLevel);
   const known = new Set();
@@ -286,5 +324,18 @@ export function prepareSpells(ctx) {
   else {
     const book = chooseKnown(ctx, pool, known);
     if (classId === "wizard") prepareList(ctx, book);
+  }
+  const master = ctx.state?.feats.find(f => f.ix === 2000);
+  const secrets = master?.parts[0].secrets;
+  if (secrets) {
+    const {actor, cls, pickItem, add, sourceId} = ctx;
+    const taken = new Set(actor.items.filter(i => i.type === "spell").map(sourceId));
+    const choices = [...catalog.spells.values()].filter(i => i.system.level <= maxSpell(classId, level)).sort(byRank);
+    for (let n = 0; n < secrets; n++) {
+      const spell = pickItem("secret-feat-" + n, "Тайны магии · " + (n + 1), choices.filter(i => !taken.has(sourceId(i))));
+      taken.add(sourceId(spell));
+      ctx.spellChecks?.learn(spell, Math.max(master.level, availableLevel(classId, spell.system.level)));
+      configure(add(spell), cls, "spell", 2);
+    }
   }
 }

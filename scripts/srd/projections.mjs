@@ -12,7 +12,7 @@ export function withinReach({state,sim},origin,target) {
 // share a square. Only the initial placement uses the spell's casting range.
 export function placement(ctx,target) {
     const {state,actor,action,sim}=ctx
-    const sphere=action.srd.key==="flaming-sphere"
+    const sphere=action.srd.key==="flaming-sphere" || action.srd.key==="dust-devil"
     if (!target.position) return {}
     if (!sphere && sim.distance(state,actor,target)<=action.range) return {...target.position}
     const {x,y}=target.position
@@ -20,6 +20,7 @@ export function placement(ctx,target) {
         const position={...target.position,x:x+dx,y:y+dy}
         const point={position,flying:true,size:{width:1,height:1}}
         if (sim.distance(state,actor,point)>action.range || !withinReach(ctx,point,target)) continue
+        if (action.srd.key==="dust-devil" && !state.world && state.combatants.some(t=>!t.dead && t.position?.x===position.x && t.position.y===position.y)) continue
         if (state.world && (!state.world.lineOfEffect(actor,point) || !canSee(ctx,actor,point) ||
             !state.world.canPlace(point,position,sphere ? state.combatants : []))) continue
         return position

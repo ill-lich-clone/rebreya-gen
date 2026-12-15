@@ -1,3 +1,6 @@
+import {rideArea} from "../origins/mount.mjs"
+import {readHitDice} from "../origins/hit-dice.mjs"
+import {grantedSpell} from "../origins/additional-spells.mjs"
 import {demonType} from "../combat/pulse-origin.mjs"
 import {handSource,validHandSource} from "./hand-source.mjs"
 import {projectileKind} from "../combat/monster-ammunition.mjs"
@@ -27,7 +30,7 @@ const invocations = {
     "master-of-myriad-forms": "alter-self"
 }
 const atWillInvocations = new Set(["chains-of-carceri", "ascendant-step", "otherworldly-leap", "misty-visions", "master-of-myriad-forms"])
-const minuteCast = new Set(["conjure-celestial", "conjure-elemental", "conjure-minor-elementals", "conjure-fey", "foresight", "regenerate", "animate-dead", "magic-jar"])
+const minuteCast = new Set(["mending", "conjure-celestial", "conjure-elemental", "conjure-minor-elementals", "conjure-fey", "foresight", "regenerate", "animate-dead", "magic-jar"])
 
 function entries(items) {
     if (Array.isArray(items)) return items
@@ -153,8 +156,12 @@ export function applySrdFeatures(combatant, actor, options = {}) {
     const grants = []
     const replace = new Set()
     const familiarOrigins = []
+    let traps
     const {links:deviceLinks,origins} = options.devices ?? deviceSources(items)
     for (const item of items) {
+        if(item.type==="spell" && spellMethod(item)==="ritual")continue
+        const trap=item.flags?.["rebreya-gen"]?.trap??item.flags?.["rebreya-main"]?.trap
+        if(trap==="constructed" || trap==="natural")(traps??=new Map()).set(item.id||item._id,trap)
         // Granted spells are represented by their owning Cast activity, even
         // when that item is currently unusable. Keep independently learnt spells.
         if (item.type === "spell" && deviceLinks.has(item.system?.sourceItem + "/" + item._stats?.compendiumSource)) {
@@ -181,7 +188,7 @@ export function applySrdFeatures(combatant, actor, options = {}) {
             if (resistance && !combatant.resistances.includes(resistance)) combatant.resistances.push(resistance)
             continue
         }
-        let source = describeSrdItem(item)
+        let source = describeSrdItem(item) ?? grantedSpell(item)
         const element=actor.type==="npc" && item.type==="spell" && spellMethod(item)==="innate" &&
             fixedElement(actor,item,source)
         if (element && !source) source=describeSrdItem({type:"spell",_id:"1LkZvINag7KqBmDR"})
@@ -196,7 +203,7 @@ export function applySrdFeatures(combatant, actor, options = {}) {
             replace.add(item.id || item._id)
             continue
         }
-        if (!available) {
+        if (!available && !options.book?.reserve.has(item.id||item._id)) {
             replace.add(item.id || item._id)
             continue
         }
@@ -207,12 +214,12 @@ export function applySrdFeatures(combatant, actor, options = {}) {
             grants.push({key:source.key,item,source:row,custom:true})
             continue
         }
-        known.set(source.key, item)
+        if (available) known.set(source.key, item)
         grants.push({ key: source.key, item, source: row, element })
     }
     if (actor.type==="npc" && combatant.actions.some(a=>a.srd?.key==="variable-illumination"))
         (monster??={}).light={bright:5,dim:10,variable:true}
-    if (!monster && !closeRanged && !coverage.length && !known.size && !deviceLinks.size && actor.type !== "character" && !actor.system?.details?.type?.value && !actor.flags?.dnd5e?.summon?.origin &&
+    if (!traps && !monster && !closeRanged && !coverage.length && !known.size && !deviceLinks.size && actor.type !== "character" && !actor.system?.details?.type?.value && !actor.flags?.dnd5e?.summon?.origin &&
         !items.some(i=>i.type==="consumable" || i.type==="equipment") &&
         !["di", "dr", "dv"].some(k => entries(actor.system?.traits?.[k]?.bypasses).some(tag=>["mgc","sil","ada"].includes(tag))) &&
         !items.some(i => i.type === "weapon" && (actor.type==="npc" && projectileKind(i) ||
@@ -225,6 +232,8 @@ export function applySrdFeatures(combatant, actor, options = {}) {
         coverage, classes, ability, mod, closeRanged, monster, features: Object.fromEntries([...known.keys()].map(k => [k, true])),
         languages: languages ? entries(languages.value).map(String) : null,
         identifier:actor.system?.identifier,
+        ...((options.gear?.int?.value??actor.system?.abilities?.int?.value)!=null &&
+            {intScore:options.gear?.int?.value??actor.system.abilities.int.value}),
         planarDestination:knownDestination(actor.flags?.["rebreya-gen"]?.planarDestination),
         homePlane:String(actor.flags?.["rebreya-gen"]?.homePlane || "").trim().toLowerCase(),
         otherLanguages: Boolean(languages?.custom),
@@ -257,6 +266,7 @@ export function applySrdFeatures(combatant, actor, options = {}) {
         evasion: known.has("evasion")
     }
     const pools = poolsFor(combatant, known, grants, actor, options)
+    readHitDice(combatant,actor,items)
     const Action = CombatActionModel ?? combatant.actions[0]?.constructor
     const additions = []
     const freeCasts=new Map()
@@ -329,7 +339,7 @@ export function applySrdFeatures(combatant, actor, options = {}) {
             consumesSpellSlot, requiresSpellSlot: consumesSpellSlot, targetCount: rule.count || (rule.size ? 20 : 1),
             tags: [spell ? "spell" : "feature", row.key], range: key === "eldritch-blast" && known.has("eldritch-spear") ? 300 : rule.range, isAoE: Boolean(rule.size),
             aoeShape: rule.shape, areaOrigin: ["cone", "line"].includes(rule.shape) || key === "thunderwave" ? "self" : "",
-            areaSize: rule.size, areaWidth: 5, aoeAngle: 90, saveDC: stats?.saveDC ?? spellDC,
+            areaSize: rule.size, areaWidth: rule.width??5, aoeAngle: 90, saveDC:key==="dust-devil" ? 12+combatant.proficiencyBonus : stats?.saveDC ?? spellDC,
             saveAbility: rule.ability, attackBonus: stats?.attackBonus ?? castMod + combatant.proficiencyBonus, damageType: rule.damage,
             srd: { key: row.key, origin: key, castMod, castAbility:spellAbility || ability, baseLevel: row.level, castTurns: minuteCast.has(row.key) ? 10 : 1,
                 ...(stats?.attackBonus!=null && {preparedAttack:true}),
@@ -350,8 +360,14 @@ export function applySrdFeatures(combatant, actor, options = {}) {
     combatant.actions = combatant.actions.filter(action => !replace.has(action.sourceId) && !(known.has("lay-on-hands") && action.tags.includes("lay-on-hands"))).concat(additions)
     if (freeCasts.size) combatant.actions=combatant.actions.flatMap(a=>freeCasts.has(a)?[freeCasts.get(a),a]:[a])
     applyPassives(combatant, known)
+    if(traps)for(const a of combatant.actions)if(traps.has(a.sourceId))a.srd={...a.srd,trap:traps.get(a.sourceId)}
     if (monster) prepareMonster(combatant,actor,monster)
-    applyEquipment(combatant, actor, known, Action, origins, options.proficiency, items)
+    if(options.originKeys?.has("martial-arts") && !known.has("martial-arts")){
+        combatant.srd.features["martial-arts"]=true
+        combatant.srd.trainedArts=true
+    }
+    if(options.originKeys?.has("ki-empowered-strikes"))combatant.srd.features["empowered-strikes"]=true
+    applyEquipment(combatant, actor, known, Action, origins, options.proficiency, items,options.originKeys)
     addMetamagic(combatant,grants,known,pools.get("font-of-magic"),Action)
     for (const row of coverage) {
         if (row.available && ["gap", "partial", "excluded"].includes(row.status)) combatant.warnings.push(row.name + " — " + row.reason)
@@ -360,6 +376,8 @@ export function applySrdFeatures(combatant, actor, options = {}) {
 }
 
 export function resolveSrdAction(ctx) {
+    if(ctx.state?.hasRideHealth && ctx.action.isAoE)
+        return rideArea(ctx.state,ctx.actor,ctx.action,()=>runSrdAction(ctx,srdEvent))
     return runSrdAction(ctx, srdEvent)
 }
 

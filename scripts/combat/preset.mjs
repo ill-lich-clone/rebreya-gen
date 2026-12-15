@@ -1,4 +1,10 @@
+import {validRide} from "../origins/mount.mjs"
+import {validBook} from "../origins/memory.mjs"
+import {validAmmo} from "../origins/supplies.mjs"
+import {validMagazines} from "../origins/arsenal.mjs"
+import {validOriginAction} from "../origins/actions.mjs"
 import {toggledGear,validMobility} from "../srd/mobility-gear.mjs"
+import {validOrigins} from "../origins/registry.mjs"
 import {validHandSelection} from "../srd/hand-source.mjs"
 import {validHood} from "../srd/stealth-items.mjs"
 import {validDisease} from "../srd/contagion.mjs"
@@ -9,6 +15,7 @@ import {validItemSummon} from "../srd/summon-item-sources.mjs"
 import {beastForm,validBeast,validGiant,validKnown,validFormTarget} from "../srd/beast-forms.mjs"
 import {validPassword} from "../srd/faithful-hound.mjs"
 import {validEnhancement} from "../srd/enhance-ability.mjs"
+import {CombatActionModel} from "../combat-simulator.mjs"
 import { FoundryActorAdapter } from "../foundry-actor-adapter.mjs"
 import {validFixedSummon,validMonsterTransfer} from "./monster-origin.mjs"
 
@@ -69,10 +76,14 @@ export function readPreset(raw,isGM) {
     }
     const row=entry=>{
         requireData((entry.team==null || ["party","enemy","neutral"].includes(entry.team)) &&
-            validResistanceArmor(entry.srd?.wards?.resistanceArmor) &&
+            validRide(entry.srd?.ride) && validOrigins(entry) && validBook(entry) && validMagazines(entry) && validResistanceArmor(entry.srd?.wards?.resistanceArmor) &&
             validKnown(entry.srd?.seenBeasts) && validPassword(entry.srd?.spokenPassword) && records(entry.actions??[]) && (entry.position==null || point(entry.position)))
-        for(const action of entry.actions??[]) {
+        function checkAction(action,nested=false){
+            // Origin actions belong to a single top-level source. Wrapping
+            // one as part of a manual multiattack would skip its cost.
+            requireData(!nested || action.srd?.originKey===undefined)
             requireData(records(action.attacks??[]) && validFixedSummon(action) && validItemSummon(action))
+            requireData(validOriginAction(entry,action,CombatActionModel) && validAmmo(action,entry))
             if (action.srd?.key==="monster-teleport") requireData(validMonsterTransfer(action))
             if (action.srd?.key==="adjust-hood") requireData(validHood(entry,action))
             if (toggledGear(action.srd?.key)) requireData(validMobility(entry,action))
@@ -94,7 +105,15 @@ export function readPreset(raw,isGM) {
             }
             if (action.srd?.key==="enhance-ability") requireData(validEnhancement(action.srd.ability))
             if (action.srd?.key==="faithful-hound") requireData(validPassword(action.srd.houndPassword))
+            for(const field of ["components","alternatives"]){
+                const children=action[field]
+                if(children==null)continue
+                requireData(records(children))
+                for(const child of children)checkAction(child,true)
+            }
         }
+        for(const action of entry.actions??[])checkAction(action)
+        if(entry.srd?.book)for(const action of entry.srd.book.reserve)checkAction(action)
         if(tokens && entry.tokenId) requireData(tokens.delete(entry.tokenId))
         const normalized=FoundryActorAdapter.fromManualRow(entry,entry.team??"enemy")
         return {...normalized,...entry,maxHP:normalized.maxHP,currentHP:normalized.currentHP,

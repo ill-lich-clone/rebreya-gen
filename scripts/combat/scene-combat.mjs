@@ -1,3 +1,7 @@
+import {understands} from "../srd/monster-support.mjs"
+import {concealedSteps,endPassage} from "../origins/shade.mjs"
+import {startCharge} from "../origins/rush.mjs"
+import {duelMove} from "../origins/compulsion.mjs"
 import {getTacticalIntelligence,usesDirectTactics} from "./tactics.mjs"
 import {avoidDanger} from "../srd/compulsion.mjs"
 import {landForSearch} from "../srd/levitation.mjs"
@@ -7,12 +11,12 @@ import {updateSummons} from "../srd/summon-fields.mjs"
 import {alertHounds} from "../srd/faithful-hound.mjs"
 import {checkWhirlwinds} from "../srd/djinni-whirlwind.mjs"
 import {fireStep} from "../srd/elemental-body.mjs"
-import {chargeStep,chargeLane} from "./monster-charge.mjs"
+import {chargeStep,chargeLane,tracksCharge} from "./monster-charge.mjs"
 import {imageSound} from "../srd/illusions.mjs"
 import {refreshSenses} from "../srd/detection.mjs"
 import { diagonalCost, EPS } from "../scene/geometry.mjs"
 import { canSpeakCommand, dispelOverlappingLights, effect, nearby, refreshSilence } from "../srd/core.mjs"
-import {spiderShoes} from "../srd/movement-effects.mjs"
+import {spiderGrip,spiderShoes} from "../srd/movement-effects.mjs"
 import { createSceneRuntime } from "../scene/scene.mjs"
 
 import {followCarrier} from "../srd/resilient-globe.mjs"
@@ -189,6 +193,18 @@ export function legal(state,actor,target,action) {
 export const voiceRange=(state,actor)=>actor.srdVoice && !antimagicAt(state,actor) ? 180 : 60
 
 export function soundAlert(sim,state,actor) {
+    const {world,reserves}=state
+    if(world && reserves?.size && actor.srd?.origins?.rules.telepathy){
+        const range=10*actor.proficiencyBonus
+        for(const ally of reserves){
+            if(ally===actor || ally.team!==actor.team || ally.engaged || !sim.canAct(ally) ||
+                !visible(state,actor,ally) || world.distance(actor,ally)>range || !understands(actor,ally))continue
+            join(sim,state,ally,"телепатия")
+            if(!ally.engaged)continue
+            actor.alerted=true
+            soundBearing(world,ally,actor,range,true)
+        }
+    }
     if (!state.world?.canEmitSound(actor) || actor.srdVoice && !canSpeakCommand(actor)) return
     const feet=voiceRange(state,actor)
     actor.alerted=true
@@ -328,15 +344,16 @@ function followGrip(sim,state,holder,next,{target,reach=5,whelm},first,firstPoin
     return nearby({sim,state},actor,target,reach) ? at : null
 }
 
-export function travelStep(sim,state,actor,step,roller,stats,left,destination,voluntary) {
+export function travelStep(sim,state,actor,step,roller,stats,left,destination,voluntary,passage) {
     if (actor.srdGlobe) return false
     const {x,y,levelId,elevation}=step
     const next={x,y,levelId,elevation}
     const validate=step.teleport ? state.world.canPlace :
         state.world.canStep ?? (step.passageCost ? state.world.canPass : state.world.canPlace)
     if (!validate(actor,next,state.combatants,!!step.passageCost)) return false
+    if (actor.originDuel && !step.teleport && !duelMove({sim,state,actor,roller,roundStats:stats,event:srdEvent},next))return false
     const origin=actor.position
-    if (step.cost>left(step)+EPS) return false
+    if (step.cost>left(step)+EPS || step.wallJump && actor.usedWallJump && !actor.srd?.origins?.rules["air-jump"]) return false
     if (step.teleport && state.srdZones?.length && !srdEvent({sim,state,actor,roller,roundStats:stats},"teleport",{position:next})) {
         actor.movementSpent=(actor.movementSpent ?? 0)+step.cost
         return false
@@ -349,10 +366,10 @@ export function travelStep(sim,state,actor,step,roller,stats,left,destination,vo
     const previousSecond=second?.position
     const secondPoint=second && followGrip(sim,state,actor,next,actor.srdSecondHold,carried,point)
     if (second && !secondPoint) return false
-    if (!step.teleport && !actor.disengaged && sim.resolveOpportunityAttacks(state,actor,origin,next,roller,stats,voluntary)===false) return false
+    if (!step.teleport && (!actor.disengaged || state.sentries) && sim.resolveOpportunityAttacks(state,actor,origin,next,roller,stats,voluntary)===false) return false
     if (!sim.canTravel(state,actor) || sim.getWinner(state) || actor.position!==origin || step.cost>left(step)+EPS) return false
     if (step.climb) {
-        if (!spiderShoes(actor) && !effect(actor,"spider-climb")) return false
+        if (!actor.monkStride && !spiderGrip(actor) && !spiderShoes(actor) && !effect(actor,"spider-climb")) return false
         const floor=actor.srdFlightFloor ?? origin.elevation ?? 0
         if (elevation>floor) {
             actor.srdFlightFloor=floor
@@ -367,13 +384,16 @@ export function travelStep(sim,state,actor,step,roller,stats,left,destination,vo
     }
     const diagonal=next.x!==origin.x && next.y!==origin.y && !step.teleport
     let movedFeet
-    if (state.srdZones?.length || actor.srd?.monster?.charge || actor.srd?.monster?.water) {
+    const charge=tracksCharge(actor)
+    if (state.srdZones?.length || charge || actor.srd?.monster?.water || actor.srd?.origins) {
         const grid=state.world.grid
         movedFeet=step.teleport || step.jump ? 0 : grid.feet*(!grid.type ? Math.hypot(x-origin.x,y-origin.y) :
             diagonal && grid.type===1 ? diagonalCost(0,1,grid.diagonals,actor.diagonalSteps%2) : 1)
     }
-    if (actor.srd?.monster?.charge) chargeStep(state,actor,origin,next,movedFeet,destination)
+    if (charge) chargeStep(state,actor,origin,next,movedFeet,destination)
     actor.position = next
+    if(passage || actor.passageMask)actor.passageMask=passage?.mask
+    if(step.wallJump)actor.usedWallJump=true
     const dragged=carried && actor.srdHold?.target===carried && carried.position===previous && point!==previous
     if (dragged) carried.position=point
     const draggedSecond=second && actor.srdSecondHold?.target===second && second.position===previousSecond && secondPoint!==previousSecond
@@ -392,7 +412,8 @@ export function travelStep(sim,state,actor,step,roller,stats,left,destination,vo
     actor.movementSpent = (actor.movementSpent ?? 0) + step.cost
     if (actor.srd?.monster?.body==="fire")
         fireStep({sim,state,actor,roller,roundStats:stats},origin,movedFeet)
-    sim.moved(state,actor,roller,stats,movedFeet,step.jump,boots && walking)
+    sim.moved(state,actor,roller,stats,movedFeet,step.jump,boots && walking,
+        state.polearms && !step.teleport && voluntary!==false?origin:null)
     if (dragged) sim.moved(state,carried,roller,stats,movedFeet)
     if (draggedSecond) sim.moved(state,second,roller,stats,movedFeet)
     if (actor.srdCarryingSphere) followCarrier({actor,state,sim,roller,roundStats:stats},origin,step)
@@ -457,6 +478,12 @@ function checkLostArea(sim,state,actor,roller,stats,movement) {
 }
 
 export function travel(sim,state,actor,action,roller,stats,movement,range,select) {
+    if(!actor.sneakingFrom?.size || !actor.srd?.origins?.rules["stealth-move"])
+        return advance(sim,state,actor,action,roller,stats,movement,range,select)
+    try{return advance(sim,state,actor,action,roller,stats,movement,range,select)}
+    finally{endPassage(state,actor)}
+}
+function advance(sim,state,actor,action,roller,stats,movement,range,select) {
     const world = state.world
     let moved = false, dashed = false
     const changed = new Set()
@@ -488,7 +515,7 @@ export function travel(sim,state,actor,action,roller,stats,movement,range,select
                 if (!action) moved=true
                 break
             }
-            straight=!movement.rescue && actor.srd?.monster?.charge && chargeLane(state,actor,target,action,movement)
+            straight=!movement.rescue && tracksCharge(actor) && chargeLane(state,actor,target,action,movement)
             path=straight || world.path(actor,target,target.team ? range : target.range ?? 5,state.combatants,null,null,movement.avoid)
             if (path?.length && withinTurn(path,movement,actor)) break
             path=null
@@ -516,10 +543,14 @@ export function travel(sim,state,actor,action,roller,stats,movement,range,select
                 }
             }
         }
+        if(actor.srd?.origins?.rules["pursue-rank"])movement.destination=target
         if (!path?.length) break
         if (target.mapLead && !moved && state.options.showDecisionReasons)
             sim.logReasoning(state,actor.name+" · 10/10 · маршрут по известной позиции за пределами видимости")
         if (movement.rescue) movement.committed=true
+        if(straight && actor.srd?.origins?.rules.charger && !dashed && movement.voluntary)
+            dashed=startCharge(sim,state,actor,target,action)
+        const passage=actor.sneakingFrom?.size && concealedSteps(state,actor,path,movement)
         let advanced = false, crossing=false
         for (const [i,step] of path.entries()) {
             if (!active()) return moved
@@ -554,11 +585,15 @@ export function travel(sim,state,actor,action,roller,stats,movement,range,select
                     if (!exit.passageCost) break
                 }
             }
+            if (movement.ink && required>movement.left(step)+EPS &&
+                required<=movement.left(step)+10+EPS && movement.full(step)>0)movement.ink()
             if (required > movement.left(step)+EPS) {
                 if (dashed || required > movement.left(step)+movement.full(step)+EPS || !movement.dash(step,target,rushAllowed)) return moved
                 dashed = true
             }
-            if (!travelStep(sim,state,actor,step,roller,stats,movement.left,target,movement.voluntary)) return moved
+            const hidden=passage?.[i]
+            if(hidden?.retry && actor.sneakingFrom?.size)sim.continueHiding(state,actor,roller,hidden.retry)
+            if (!travelStep(sim,state,actor,step,roller,stats,movement.left,target,movement.voluntary,hidden)) return moved
             if (target.passageId && i===path.length-1 && world.distance(actor,target)<=target.range+EPS)
                 world.inspectDoor(actor,target.passageId)
             moved=advanced=true

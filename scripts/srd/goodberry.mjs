@@ -1,3 +1,4 @@
+import {canInteract,useInteraction} from "../origins/interactions.mjs"
 import {active,canRegainHP,knows,nearby} from "./core.mjs"
 
 // A batch is created *after* the simulation clones its actors. Its single
@@ -35,11 +36,11 @@ export function canEat(ctx) {
         !active(ctx,actor) || !injured(actor)) return false
     const {holder}=batch
     return holder===actor || holder.team===actor.team && active(ctx,holder) &&
-        actor.srdInteractionTurn!==(state.srdTurn ?? 0) && nearby(ctx,holder,actor,5)
+        canInteract(actor,state) && nearby(ctx,holder,actor,5)
 }
 export function takeBerry({state,actor,action}) {
     const {holder,portion}=state.srdBerries.get(action.id)
-    if (holder!==actor) actor.srdInteractionTurn=state.srdTurn ?? 0
+    if (holder!==actor) useInteraction(actor,state)
     // An actor can have a restored copy of an action after a transformation.
     if (portion!==action) action.usesRemaining=--portion.usesRemaining
 }

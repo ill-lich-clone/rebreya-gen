@@ -216,7 +216,7 @@ export async function withMediumPacks(work) {
     }
 }
 
-export async function exerciseMedium({filter="",seed=1,inspect,profile="extended",trial=false,weaponKit="level"}={}) {
+export async function exerciseMedium({filter="",seed=1,inspect,profile="extended",trial=false,weaponKit="level",choicesFor}={}) {
     if (!["extended","window"].includes(profile)) throw Error("Unknown profile "+profile)
     return withMediumPacks(async catalog=>{
         const rows=[]
@@ -236,7 +236,9 @@ export async function exerciseMedium({filter="",seed=1,inspect,profile="extended
                     if (rating.difficulty!=="Средне") row.issues.push(rating.difficulty+" "+rating.adjustedXp)
                     if(!heroes){
                         heroes=[]
-                        for(const classId of party) heroes.push(await buildHero(catalog,{classId,level,choices:{weaponKit}}))
+                        for(const classId of party) heroes.push(await buildHero(catalog,{
+                            classId,level,choices:{weaponKit,...choicesFor?.(classId,level)}
+                        }))
                     }
                     const combatants=heroes.map((hero,i)=>unit(hero,party[i],"party",position(2,2+3*i),trial))
                     monsters.forEach((m,i)=>combatants.push(unit(m,"npc"+i,"enemy",position(14,monsters.length===1?5:3+5*i))))

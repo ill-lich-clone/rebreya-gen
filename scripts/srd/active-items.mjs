@@ -48,10 +48,10 @@ export function importActiveItem(id,item,document,rows,add,caster) {
 // Keep actual Pact Magic slots as a subset of the combined level total.
 // Record spent high slots converted into third-level slots separately so a
 // second pearl cannot re-use the same expenditure or change the normal cap.
-function pearlSlot(actor) {
+export function pearlSlot(actor,levels=[3,4,5,6,7,8,9,2,1]) {
     const slots=actor.spellSlots, ledger=actor.srdPearlSlots
     if (!slots) return
-    for (const level of [3,4,5,6,7,8,9,2,1]) {
+    for (const level of levels) {
         const slot=slots[level]
         if (!slot) continue
         const converted=ledger?.[level]
@@ -82,7 +82,7 @@ export function pearlScore({actor,sim,state,refill}) {
         a.spellLevel<=tier && (!a.srd?.pactOnly || refill.pact) && !sim.effectiveSlot(actor,a)) ? 9+tier*3 : 0
 }
 
-function recoverSlot(ctx) {
+export function recoverSlot(ctx) {
     const {actor,refill:{level,pact},state,sim,action}=ctx
     const tier=Math.min(3,level)
     if (level>3) {

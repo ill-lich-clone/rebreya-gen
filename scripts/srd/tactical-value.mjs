@@ -1,3 +1,4 @@
+import {share} from "../origins/rounding.mjs"
 import {master,readOpponent} from "../combat/master-tactics.mjs"
 import {coverBetween} from "../scene/interposition.mjs"
 import {getTacticalIntelligenceScale,resourceConcern} from "../combat/tactics.mjs"
@@ -45,7 +46,7 @@ export function healingValue(ctx,targets,rescueOnly) {
     const average=pool===Infinity ? formulaValue(plan.expression) : 0
     for (const t of targets) {
         if (lay && t!==targets[0]) break
-        const cap=plan.preserve ? Math.floor(t.maxHP/2) : t.maxHP
+        const cap=plan.preserve ? share(actor,t.maxHP) : t.maxHP
         const missing=Math.min(healableHP(t),cap-t.currentHP)
         const amount=Math.min(missing,pool,pool!==Infinity ? Infinity :
             effect(t,"beacon-of-hope") || (plan.spellHeal && knows(actor,"supreme-healing")) ?

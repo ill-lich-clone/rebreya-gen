@@ -68,7 +68,7 @@ export function blockReactions(entry) {
         if (key==="slow") target.AC+=2
         if (key==="fetid-poison") delete target.srdFetid
         if ((key==="slow" || key==="slowing-breath" || key==="stone-golem-slow") &&
-            !effect(target,"slow") && !effect(target,"slowing-breath") && !effect(target,"stone-golem-slow"))
+            !target.awakeAtZero && !effect(target,"slow") && !effect(target,"slowing-breath") && !effect(target,"stone-golem-slow"))
             delete target.srdSlowed
         if (target.srdEffects?.some(e => e.blocksReactions)) return
         target.reactionAvailable = target.srdSavedReaction
@@ -170,9 +170,23 @@ export function obeyCommand(ctx, entry) {
     ctx.sim.log(ctx.state,ctx.actor.name + (entry.directive === "grovel" ? " падает ничком по приказу" : " останавливается по приказу"))
 }
 
+export function freeAlly(ctx){
+    const {actor,sim,state}=ctx
+    for(const hold of state.originTethers){
+        const ally=hold.target
+        if(ally.team!==actor.team || ally===actor || ally.dead || !ally.currentHP ||
+            ally.currentHP*4>ally.maxHP && !(hold.vines && ally.currentHP<=hold.actor.level) ||
+            sim.distance(state,actor,ally)>5 || state.world && !state.world.lineOfEffect(actor,ally))continue
+        const ok=grappleContest(ctx,actor,hold.actor)
+        actor.actionUses.Escape=(actor.actionUses.Escape||0)+1
+        if(ok)detach(ctx,hold)
+        sim.emit(state,"origin",actor,{targetId:ally.id,name:ok?"Союзник освобождён":"Не удалось освободить союзника"})
+        return hold
+    }
+}
 export function escapeHold(ctx) {
     const { actor, sim, state } = ctx
-    const hold = effect(actor,"grapple")
+    const hold = effect(actor,"grapple") ?? actor.chainTether
     if (!hold) return false
     const success = hold.escapeDC ? escapeDC(ctx,actor,hold.escapeDC,hold.actor) : grappleContest(ctx,actor,hold.actor,true)
     actor.actionUses.Escape = (actor.actionUses.Escape || 0) + 1

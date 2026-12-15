@@ -66,6 +66,8 @@ A quick encounter has two rounds and its active state survives closing the windo
 
 ## Combat Simulator MVP
 
+Gen 1.8.0 adds [origins and feats](docs/origins.md) to the character builder. Pick SRD 2014, DnD.su 2014 or Rebreya under **Источник правил**. The preview lists combat effects, partial rules and choices that need a GM. **В группу** adds a temporary combatant. Only **Сохранить в мире** creates a new Actor. The last live check below predates these changes.
+
 Compare [two five-on-five encounters](docs/combat-five.md) at enemy intelligence 0–10. The goblin camp includes a second snapshot with only the walls removed.
 
 See the [Foundry launch check](docs/combat-launch.md) for the one-battle example, the observed result and the remaining installation checks. New SRD 2014 builds use [level-based weapons](docs/combat-gear.md). Existing actors and imported snapshots keep their equipment.

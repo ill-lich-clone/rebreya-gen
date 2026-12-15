@@ -1,3 +1,7 @@
+import {importArea} from "../origins/alchemical-area.mjs"
+import {mainProduct,importPotion} from "../origins/alchemy.mjs"
+import {choke,rebreyaPin} from "../origins/grip.mjs"
+import {stabilizeWithKit} from "../origins/aid.mjs"
 import {guardTarget} from "./guards.mjs"
 import {activateItem,importActiveItem} from "./active-items.mjs"
 import {equipEdge} from "./cursed-weapons.mjs"
@@ -184,7 +188,7 @@ function importDefenses(actor,document,item,id) {
     }
 }
 
-function importDevices(actor, document, items, Action, origins) {
+function importDevices(actor, document, items, Action, origins,originKeys) {
     let defenses,strength=0
     // The default Intelligence fallback in a snapshot is not a spellcasting
     // ability. A thief with no such ability still adds proficiency (DMG 2014).
@@ -213,6 +217,12 @@ function importDevices(actor, document, items, Action, origins) {
         const s = item.system
         if (!s || s.identified === false || !inStock(item)) continue
         const id = origins.get(item)
+        const product=item.type==="consumable" && mainProduct(item)
+        if(product){
+            const activities=rows(s.activities)
+            if(importPotion(item,product,activities,add,potionAction) || importArea(item,product,activities,add,
+                originKeys?.has("expert-alchemy")?saveDC:0))continue
+        }
         if (mundane.has(id)) {
             ordinaryObject(actor,item,mundane.get(id),add)
             continue
@@ -422,7 +432,7 @@ function transfer(item, key) {
         (e.system?.changes ?? e.changes ?? []).some(c => c.key === key))
 }
 
-function makeAction(Action, original, attacks, patch = {}) {
+export function makeAction(Action, original, attacks, patch = {}) {
     const first = attacks[0]
     const parts = attacks.flatMap(a => a.damageParts)
     const data = { ...original, attacks, attackBonus: first.attackBonus, damageParts: parts,
@@ -430,7 +440,7 @@ function makeAction(Action, original, attacks, patch = {}) {
     return Action && Action !== Object ? new Action(data) : data
 }
 
-function changePart(part, tags, attackBonus, damageBonus,index=0) {
+export function changePart(part, tags, attackBonus, damageBonus,index=0) {
     const damageParts = part.damageParts.map((p, i) => !damageBonus || i!==index ? p : {
         ...p, formula: `(${p.formula}) ${damageBonus < 0 ? "-" : "+"} ${Math.abs(damageBonus)}`
     })
@@ -471,7 +481,7 @@ function specialAttack(actor,item,next,Action,document,effect) {
 }
 
 function thrownCost(actor,item,action,srd,npc) {
-    if (item.system.identifier==="dwarven-thrower") return srd
+    if (item.system.identifier==="dwarven-thrower" || property(item,"ret")) return srd
     if (npc) {
         const shared=npcProjectile(actor,"thrown",srd,true)
         // One charged item cannot be thrown again just because the NPC has
@@ -566,13 +576,14 @@ function prepareWeapon(actor, info, item, action, Action) {
         if (patch.srd.thrownPool) patch.costs=(patch.costs ?? action.costs).filter(c=>c.key!==patch.srd.thrownPool)
     } else if (stock) {
         patch.srd=npcProjectile(actor,stock,action.srd ?? {})
-    } else if (ranged && property(item,"amm")) {
+    } else if (ranged && property(item,"amm") && !(item.flags?.["rebreya-gen"]?.infusion?.mode==="repeating" && item.system.attuned)) {
         const ammunition=ammunitionFor(actor,info.items,item,action)
         if (ammunition && (info.character || ammunition.length)) {
             // Ammo is per actual shot. Other authored costs remain per activation.
             patch.costs=(patch.costs ?? action.costs).filter(c=>!ammunition.some(a=>a.key===c.key))
             patch.srd={...action.srd,ammunition,normalRange:action.srd?.normalRange ?? action.range}
             if (ammunition.some(a=>a.magic)) patch.srd.magicAmmo=true
+            if (ammunition.some(a=>a.payload)) patch.srd.preparedAmmo=true
             if (!action.srd?.normalRange) patch.range=Math.max(action.range,
                 (Number(item.system.range?.long)||0)*feetPerUnit(item.system.range?.units))
         }
@@ -606,7 +617,7 @@ function secondWeapon(actor, item, action, mainHand, Action) {
 }
 
 /** Only this boundary reads documents. All dispatch during combat uses copied values and item IDs. */
-export function applyEquipment(actor, document, known, Action, origins, proficiency, items=rows(document.items)) {
+export function applyEquipment(actor, document, known, Action, origins, proficiency, items=rows(document.items),originKeys) {
     origins ??= deviceSources(items).origins
     const system = document.system ?? {}
     const srd = actor.srd
@@ -616,7 +627,7 @@ export function applyEquipment(actor, document, known, Action, origins, proficie
     for (const tag of ["ada","sil"]) {
         if (bypass.some(([,list])=>list.includes(tag))) (srd.materialBypass ??= {})[tag]=bypassBy(tag)
     }
-    importChecks(actor,system)
+    importChecks(actor,system,!!originKeys?.size)
     const armor = items.filter(i => i.type === "equipment" && equipped(i))
     const shields=armor.filter(i=>i.system.type?.value==="shield")
     const shield=shields.length>0
@@ -661,7 +672,7 @@ export function applyEquipment(actor, document, known, Action, origins, proficie
     }
     const rank = ["tiny","sm","med","lg","huge","grg"].indexOf(system.traits?.size)
     if (rank>=0) srd.sizeRank=rank
-    if (known.has("martial-arts")) srd.martialArts = !shield && !armored
+    if (knows(actor,"martial-arts")) srd.martialArts = !shield && !armored
     refreshHands(actor)
     const melee = [...weapons.values()].filter(i => i.system.type?.value?.endsWith("M") && !isUnarmed(i))
     if (known.has("shillelagh")) {
@@ -677,7 +688,9 @@ export function applyEquipment(actor, document, known, Action, origins, proficie
     }
     const pact = known.has("pact-of-the-blade") && ([...weapons.values()].find(i => i.flags?.dnd5e?.pactWeapon && !isUnarmed(i)) ?? melee[0])
     if (pact) srd.pactWeapon=itemId(pact)
-    const light = shield || document.type==="npc" && actor.actions.some(action=>action.components?.length) ? [] : melee.filter(i => property(i, "lgt"))
+    const paired=originKeys?.has("dual-wielder")
+    const light = shield || document.type==="npc" && actor.actions.some(action=>action.components?.length) ? [] :
+        melee.filter(i => paired?!property(i,"two"):property(i,"lgt"))
     if (light.length === 1 && (light[0].system.quantity ?? 1) < 2) light.length = 0
     const appliedDueling = known.has("dueling") && (transfer(known.get("dueling"), "system.bonuses.mwak.damage")
         || Number(system.bonuses?.mwak?.damage) === 2)
@@ -750,7 +763,7 @@ export function applyEquipment(actor, document, known, Action, origins, proficie
         if (info.npc || ordinary) srd.archerShield={bonus:srd.shieldBonus,metal:srd.metalShield,
             ...(ordinary && {fallbackOnly:true})}
     }
-    importDevices(actor, document, items, Action, origins)
+    importDevices(actor, document, items, Action, origins,originKeys)
     if (info.hammer) holdHammer(actor,info.hammer,document)
 }
 
@@ -791,19 +804,21 @@ function weaponDamage(ctx, details) {
     return parts
 }
 
-function grapple(ctx, target) {
+export function grapple(ctx, target) {
     const { actor } = ctx
     if (!nearby(ctx, actor, target, 5)) return
     if (!grappleContest(ctx,actor,target)) return
     if (!held(actor,target)) {
         if (!applyCondition(ctx,target,"grappled")) return
         actor.srdHold = attach(ctx,target,{key:"grapple",condition:"grappled",remaining:Infinity,
-            onDetach() {
+            onDetach(turn) {
                 delete actor.srdHold
-                releasePin(ctx,actor)
+                releasePin(turn,actor)
+                if(actor.srd?.origins)choke(turn,actor,target)
             }})
         return
     }
+    if(actor.srd?.origins && rebreyaPin(ctx,target))return
     const links = []
     for (const victim of [actor, target]) {
         if (!applyCondition(ctx, victim, "restrained")) continue
@@ -902,6 +917,7 @@ export function castEquipment(ctx, targets, candidates=targets) {
         const [ally]=targets
         ally.lifeState="stable"
         ally.deathFailures=ally.deathSuccesses=0
+        if(ctx.actor.srd?.origins)stabilizeWithKit(ctx,ally)
     }
     if (key==="antitoxin") attach(ctx,ctx.actor)
     if (key==="coat-venom") coatVenom(ctx)

@@ -1,5 +1,7 @@
+import {dimSight} from "../origins/shade.mjs"
+import {windDeaf} from "../origins/auras.mjs"
 import {handCover,blocked,interpositions} from "./interposition.mjs"
-import {freeMovement,spiderShoes} from "../srd/movement-effects.mjs"
+import {freeMovement,spiderGrip,spiderShoes} from "../srd/movement-effects.mjs"
 import {vegetation} from "./vegetation.mjs"
 import {throughImage} from "./image.mjs"
 import {detectInScene,divineSense,detectionSpell,penetrates,sacredPlaces,trueFormOf} from "./detection.mjs"
@@ -24,9 +26,9 @@ export { captureScene } from "./capture.mjs"
 const compiled = new WeakMap()
 const noDoors = Object.freeze([])
 const editable = wall => wall?.door === 1 && wall.ds !== 2
-const has = (actor, status) => actor.conditions?.some(c => (c.id ?? c) === status)
+const has = (actor, status) => status==="deafened" && windDeaf(actor) || actor.conditions?.some(c => (c.id ?? c) === status)
 const invisible = actor => (actor.invisible || has(actor,"invisible") && !veilSuppressed(actor) ||
-    actor.activeEffects?.some(e=>e.kind==="greater-invisibility")) && !outlined(actor)
+    actor.activeEffects?.some(e=>e.kind==="greater-invisibility")) && !outlined(actor) && !actor.originBranded && !actor.oathBranded
 const enchanted = (actor, key) => actor.srdEffects?.some(e => e.key === key && !e.removed)
 const sheltered = actor => enchanted(actor, "rope-trick") || enchanted(actor, "demiplane") || enchanted(actor, "meld-into-stone")
 const rawDistance = (p, q, grid) => Math.hypot((p.x - q.x) * grid.feet, (p.y - q.y) * grid.feet, (p.elevation ?? 0) - (q.elevation ?? 0))
@@ -108,7 +110,17 @@ export function createSceneRuntime(snapshot) {
     let revision = 0
     // Sight, sound and areas observe every transition. Only path searches
     // can reuse the geometry from before a single reversed door change.
-    let routeRevision=0, lastDoor
+    let routeRevision=0, lastDoor, paceZones, constructions
+    function setConstructions(list){
+        constructions=list.size?list:null
+        routeRevision=++revision
+        lastDoor=undefined
+    }
+    function addPaceZone(anchor,radius){
+        ;(paceZones??=[]).push({center:footprint(anchor),team:anchor.team,radius})
+        routeRevision=++revision
+        lastDoor=undefined
+    }
     const detect=detectInScene(grid,lineOfEffect,ray,barrierBetween)
     const spreads=spreadingVolume(snapshot,physical)
     const shadowSpread=spreadingVolume(snapshot,(a,b)=>ray(a,b,"light",null,{includeEnd:true}))
@@ -167,7 +179,7 @@ export function createSceneRuntime(snapshot) {
                 for (const position of zone.points) group.push({...zone,position,center:footprint(position)})
                 continue
             }
-            const z = { ...zone, center: footprint(zone.lantern ? zone : zone.position) }
+            const z = { ...zone, center: footprint(zone.lantern || zone.auraBody ? zone : zone.position) }
             if (z.etherealPlane && z.kind!=="barrier") {
                 borderZones.push(z)
                 continue
@@ -184,6 +196,16 @@ export function createSceneRuntime(snapshot) {
                 case "passage": passages.push(z); break
                 case "portal": portals.push(z); break
                 case "stoneDeck": decks.push(z); break
+                case "waterWall":
+                    for(const part of z.sections){
+                        if(part.hp===null)terrainZones.push({kind:"difficultTerrain",band:part.band,center:z.center})
+                        else if(part.hp>0){
+                            const panel={kind:"iceWall",center:{...z.center,elevation:part.base},segment:part.c,height:part.height}
+                            iceWalls.push(panel)
+                            movementZones.push(panel)
+                        }
+                    }
+                    break
                 case "iceWall": case "stoneWall": {
                     if (!z.sections || z.shell) {
                         iceWalls.push(z)
@@ -239,6 +261,7 @@ export function createSceneRuntime(snapshot) {
 
     function inZone(z, p) {
         if (z.center.levelId !== p.levelId) return false
+        if (z.auraBody) return distance(grid,z.center,p)<=z.radius+EPS
         if (z.band) return touchesBand(z.band,p)
         if (z.web) return webCell(z.web,p)!==-1
         if (z.shape==="cylinder") return p.elevation>=z.center.elevation-EPS && p.elevation<=z.center.elevation+z.height+EPS &&
@@ -295,7 +318,7 @@ export function createSceneRuntime(snapshot) {
     function lightlyObscured(actor,target) {
         if (!actor.position || !target.position) return false
         for (const z of ethereal(target) ? borderZones : zones) {
-            if (!z.lightlyObscured) continue
+            if (!z.lightlyObscured || z.exceptId && z.exceptId===target.id) continue
             const p=footprint(target)
             if (actor.senses?.blindsight>0 && distance(grid,footprint(actor),p)<=actor.senses.blindsight &&
                 (!actor.srd?.monster?.echolocation || canHear(actor,target,actor.senses.blindsight))) return false
@@ -433,6 +456,9 @@ export function createSceneRuntime(snapshot) {
     }
 
     function screened(actor,target,a,b,largerThan=-1) {
+        if(constructions && !ethereal(actor))for(const t of constructions){
+            if(t.id!==actor.id && t.id!==target.id && !t.srdBanished && largerThan<2 && rayHitsBody(a,b,footprint(t)))return true
+        }
         for (const t of tokens) {
             if (keyOf(t)===keyOf(actor) || keyOf(t)===keyOf(target) || t.dead || t.srdIsolated || ethereal(actor)!==ethereal(t)) continue
             if (largerThan>=0 && (creatureRank(t)<=largerThan || t.currentHP===0)) continue
@@ -639,7 +665,14 @@ export function createSceneRuntime(snapshot) {
         if (!eyesOnly && senses.blindsight > 0 && senses.blindsight >= d && !has(actor, "burrow") && !has(target, "burrow") &&
             (!actor.srd?.monster?.echolocation || canHear(actor,target,senses.blindsight)) &&
             ray(a, b, "sight", null, { ignoreThreshold: true }) && !barrierBetween(a, b)) return true
-        if ((hiding || target.sneaking && (!target.sneakingFrom || target.sneakingFrom.has(actor.id))) &&
+        if(actor.srd?.origins?.rules["blind-beyond"])return false
+        const marked=target.spikeBy && target.spikeBy===actor.id && here===there
+        const crossing=!marked && target.sneaking && target.sneakingFrom?.has(actor.id) &&
+            target.srd?.origins?.rules["stealth-move"]
+        if(crossing && (target.passageMask?.has(actor.id) || lightlyObscured(actor,target) || cover(actor,target)>0))return false
+        if(!marked && (hiding || target.sneaking && (!target.sneakingFrom || target.sneakingFrom.has(actor.id))) && actor!==target &&
+            (target.srd?.origins?.rules["mask-of-wild"] || target.srd?.origins?.rules.skulker) && lightlyObscured(actor,target))return false
+        if (!marked && (hiding || target.sneaking && (!target.sneakingFrom || target.sneakingFrom.has(actor.id))) &&
             actor!==target && target.srd?.features?.["naturally-stealthy"] &&
             screened(actor,target,a,b,target.srd.sizeRank ?? 1)) return false
         const sight = actor.sight ?? source?.sight
@@ -647,7 +680,7 @@ export function createSceneRuntime(snapshot) {
         if (!inCone(a, b, actor.rotation ?? source?.rotation ?? 0, sight?.angle)) return false
         if (here && there) return !barrierBetween(a,b) &&
             !borderZones.some(z=>(z.kind==="fog" && !z.clearFor?.includes(actor.id) || z.prism || z.band?.opaque || z.kind==="illusion" && !actor.ignoresIllusions && z.id!==ignoreImage && !z.clearFor?.includes(actor.id)) && crossesZone(z,a,b)) &&
-            (!invisible(target) || target.houndOwner && target.houndOwner===actor.id ||
+            (marked || !invisible(target) || target.houndOwner && target.houndOwner===actor.id ||
             senses.truesight>0 && senses.truesight>=d || senses.seeInvisibility>0 && senses.seeInvisibility>=d)
         if (!hasSightRay(actor, a, b)) return false
         if (zones.some(z => (z.kind === "fog" && !z.clearFor?.includes(actor.id) || z.prism || z.band?.opaque) && crossesZone(z, a, b) &&
@@ -655,7 +688,7 @@ export function createSceneRuntime(snapshot) {
         if (senses.truesight > 0 && senses.truesight >= d) return true
         if (!actor.ignoresIllusions && zones.some(z => z.kind === "illusion" && z.id!==ignoreImage && !z.clearFor?.includes(actor.id) && crossesZone(z, a, b))) return false
         let lampLight
-        if (invisible(target) && !(target.houndOwner && target.houndOwner===actor.id) && !(senses.seeInvisibility>0 && senses.seeInvisibility>=d) &&
+        if (!marked && invisible(target) && !(target.houndOwner && target.houndOwner===actor.id) && !(senses.seeInvisibility>0 && senses.seeInvisibility>=d) &&
             !(actor.srd?.features?.["witch-sight"] && d<=30)) {
             if (!hasLantern && !flame?.lantern) return false
             lampLight=lightAt(b,flame,false,true)
@@ -665,6 +698,9 @@ export function createSceneRuntime(snapshot) {
         if (shadowBetween(a, b)) return false
         const light = lampLight ?? lightAt(b,flame)
         if (light === "magicalDarkness") return false
+        if (!marked && actor!==target && (target.srd?.origins?.rules.skulker || crossing) &&
+            (hiding || target.sneaking && (!target.sneakingFrom || target.sneakingFrom.has(actor.id))) &&
+            dimSight(light,actor,d))return false
         if (senses.darkvision > 0 && senses.darkvision >= d) return true
         if (sight?.enabled && sight.range > 0 && sight.range >= d) return true
         return (illuminated || light !== "dark") && (sight?.lightRange == null || sight.lightRange >= d)
@@ -720,7 +756,7 @@ export function createSceneRuntime(snapshot) {
         const radius = (actor.senses ?? original(actor)?.senses)?.tremorsense
         if (a.levelId!==b.levelId || sheltered(target)) return false
         if (ethereal(actor)!==ethereal(target)) return canSee(actor,target)
-        if (target.sneaking && target.srdLocatedBy) {
+        if (target.srdLocatedBy && (target.sneaking || invisible(target))) {
             const p=target.srdLocatedBy.get(actor.id), q=target.position
             if (p && q && p.x===q.x && p.y===q.y && p.elevation===q.elevation && p.levelId===q.levelId) return true
         }
@@ -780,9 +816,9 @@ export function createSceneRuntime(snapshot) {
         return false
     }
     function clinging(t) {
-        const p=footprint(t)
-        return handholdAt(p,null,true) &&
-            (!spiderShoes(t) || enchanted(t,"spider-climb") || !slippery(p,null))
+        const p=footprint(t),grip=spiderGrip(t) || enchanted(t,"spider-climb"),shoes=spiderShoes(t)
+        return handholdAt(p,null,true,t.monkStride && !shoes && !grip) &&
+            (!shoes || grip || !slippery(p,null))
     }
 
     function handholdAt(p,proposed,contact=false,wallOnly=false) {
@@ -867,7 +903,7 @@ export function createSceneRuntime(snapshot) {
         const w = gates.get(id)
         if (!actor?.position || actor.srdIsolated || ethereal(actor) || doors.get(id) === open || !reachableDoor(w, footprint(actor), null, reach)) return false
         if (!open) {
-            for (const t of [actor, ...occupants]) {
+            for (const t of constructions ? [actor,...occupants,...constructions] : [actor,...occupants]) {
                 if (!t.position || t.excluded || t.srdIsolated || ethereal(t)) continue
                 const p = footprint(t)
                 if (onLevel(w, p) && hitsWall(p, p, w)) return false
@@ -889,7 +925,11 @@ export function createSceneRuntime(snapshot) {
 
     function obstacles(actor, occupants) {
         const others = [], phase=ethereal(actor)
+        if(constructions && !phase)for(const t of constructions)
+            if(!t.srdBanished && t.id!==actor.id)others.push(footprint(t))
         const nimble=actor.srd?.features?.["halfling-nimbleness"]
+        const agile=actor.cuttingThrough || (actor.originDashed || actor.disengaged) && !!actor.srd?.origins?.rules["agile-movement"] ||
+            actor.disengaged && actor.srd?.origins?.rules["element-blood"]?.[0]?.element==="fire"
         const rank=nimble && (actor.srd.sizeRank ?? 1)
         const overlap=actor.srd?.monster?.body
         const swarm=actor.srd?.monster?.swarm
@@ -897,7 +937,7 @@ export function createSceneRuntime(snapshot) {
         for (const t of occupants) {
             // A corpse can still be targeted. It no longer seals a corridor.
             // Allies at zero HP, including unstable ones, still occupy space.
-            if (!t.position || t.excluded || t.dead || t.srdIsolated || phase!==ethereal(t) || t === actor || (t.id && t.id === actor.id) ||
+            if (!t.position || t.excluded || t.dead || t.srdIsolated || phase!==ethereal(t) || actor.passenger===t || t === actor || (t.id && t.id === actor.id) ||
                 (t.tokenId && t.tokenId === actor.tokenId)) continue
             const p=footprint(t)
             // Only a swarm shares space in both directions. Neither case
@@ -909,7 +949,7 @@ export function createSceneRuntime(snapshot) {
                 here??=footprint(actor)
                 if (hitsBody(here,here,p)) p.share=true
             }
-            p.passable=!!actor.team && actor.team!=="neutral" && actor.team===t.team ||
+            p.passable=agile || !!actor.team && actor.team!=="neutral" && actor.team===t.team ||
                 !!nimble && creatureRank(t)>rank
             others.push(p)
         }
@@ -919,6 +959,17 @@ export function createSceneRuntime(snapshot) {
     function terrainExceptions(actor,source) {
         const ignored = new Set(actor.ignoredTerrain ?? source?.ignoredTerrain)
         if (actor.srd?.features?.["lands-stride"]) ignored.add("nonmagical")
+        const origin=actor.srd?.origins?.rules
+        if(origin){
+            const earth=origin["earth-walk"]?.[0]
+            if(earth && !actor.flying){
+                if(earth.ground)for(const id of earth.ground)ignored.add(id)
+                else ignored.add("all")
+            }
+            if(origin.timberwalk)ignored.add("natural-plants")
+            if(actor.acrobatStride || origin.mobile && actor.originDashed || origin["greater-song"] && actor.srdEffects?.some(e=>e.key==="origin-war-song"))ignored.add("all")
+            if(origin["agile-movement"] && (actor.disengaged || actor.originDashed))ignored.add("passage")
+        }
         if (freeMovement(actor)) ignored.add("all")
         if (enchanted(actor, "water-walk")) for (const type of ["mud", "liquid", "snow"]) ignored.add(type)
         return ignored
@@ -933,29 +984,34 @@ export function createSceneRuntime(snapshot) {
         const ignored=terrainExceptions(actor,source)
         const disposition = actor.disposition ?? source?.disposition
         const webWalker=!!actor.srd?.webWalker
-        const climber = !!(actor.srd?.features?.["second-story-work"] || actor.srd?.webWalker || actor.srd?.wards?.climbingGloves || actor.movement?.climb)
+        const climber = !!(actor.monkStride || actor.srd?.features?.["second-story-work"] || actor.srd?.webWalker || actor.srd?.wards?.climbingGloves || actor.movement?.climb)
         const levitating=!!enchanted(actor,"levitate")
         const air = !!(actor.flying || enchanted(actor, "fly") || levitating)
         const gas = !!enchanted(actor, "gaseous-form"), ether = ethereal(actor)
         const alive = living(actor)
-        const waterRing=!!actor.srd?.wards?.waterRing && !actor.srdMobilityBlocked
-        const spellGrip=enchanted(actor,"spider-climb")
+        const waterRing=!!actor.monkStride || !!actor.srd?.wards?.waterRing && !actor.srdMobilityBlocked
+        const spellGrip=spiderGrip(actor) || enchanted(actor,"spider-climb")
         const slippers=!spellGrip && spiderShoes(actor)
-        const spider=!air && !gas && !ether && (spellGrip || slippers)
+        const wallOnly=!!actor.monkStride && !spellGrip && !slippers
+        const spider=!air && !gas && !ether && (spellGrip || slippers || wallOnly)
         const floor=spider ? actor.srdFlightFloor ?? actor.position?.elevation ?? 0 : null
         const sphere=!!actor.srdSphere
         const jump=sphere ? {long:10+grid.feet,standing:10+grid.feet,runUp:0,high:0,vertical:0,key:"sphere"} :
             (regions.jump || terrainZones.length || plants.active.length) && !actor.srdClimbing && !air && !gas && !ether && !actor.srdHold && !has(actor,"prone") &&
             jumpProfile(actor,enchanted(actor,"jump"))
+        if(jump?.wall)jump.contact=(p,opened)=>handholdAt(p,opened,true,true)
         const swim=regions.hasWater && (actor.movement?.swim>0 || !!actor.srd?.wards?.climbingGloves ||
             ignored.has("all") && (!actor.srd?.wards?.freeAction || !!enchanted(actor,"freedom-of-movement")))
         const aquaticOnly=swim && actor.movement?.swim>0 && actor.speed===0
         const smallFlyer=air && (actor.srd?.sizeRank!=null ? actor.srd.sizeRank<=1 : actor.size?.width<1)
         const swarm=!!actor.srd?.monster?.swarm
         const noDoors=!!actor.controlledObject
-        const key = [actor.id, disposition, !!actor.srdHold, swarm, noDoors, sphere, climber, webWalker, air, smallFlyer, gas, ether, alive, jump?.key, levitating, swim, floor, slippers, waterRing, aquaticOnly, ...ignored].join(":")
+        const tether=actor.chainTether
+        const anchor=tether && footprint(tether.actor)
+        let key = [actor.id, disposition, !!actor.srdHold, swarm, noDoors, sphere, climber, webWalker, air, smallFlyer, gas, ether, alive, jump?.key, levitating, swim, floor, slippers, wallOnly, waterRing, aquaticOnly, ...ignored].join(":")
+        if(anchor)key+=":chain:"+[anchor.x,anchor.y,anchor.elevation,anchor.levelId,anchor.w,anchor.h,tether.reach].join(":")
         const guards=actor.srdGuards && interpositions(grid,actor)
-        return { id: actor.id, ignored, guards, sphere, swarm, noDoors, smallFlyer, disposition, climber, webWalker, swim, spider, slippers, waterRing, floor, aquaticOnly, air, gas, ether, alive, jump, levitating, key }
+        return { id: actor.id, ignored, guards, anchor, tether, sphere, swarm, noDoors, smallFlyer, disposition, climber, webWalker, swim, spider, slippers, wallOnly, waterRing, floor, aquaticOnly, air, gas, ether, alive, jump, levitating, key }
     }
 
     // A swarm retains its full footprint against tokens. An individual
@@ -966,13 +1022,14 @@ export function createSceneRuntime(snapshot) {
             spatialIndex(others, p => [p.x - p.w, p.y - p.h, p.x + p.w, p.y + p.h]) : () => others
         return (a, b, proposed, interact) => {
             if (!inBounds(snapshot.bounds, b)) return null
+            if(profile.anchor && (walking || interact) && distance(grid,profile.anchor,b)>profile.tether.reach+EPS)return null
             if (profile.guards && (walking || interact) && blocked(profile.guards,a,b)) return null
             if (interact && profile.spider && (a.elevation>profile.floor || b.elevation>profile.floor)) {
                 if (profile.slippers && (slippery(a,proposed) || slippery(b,proposed))) return null
                 if (a.elevation!==b.elevation) {
                     if (!handholdAt(a,proposed,true,true)) return null
-                } else if (!handholdAt(b,proposed,true) ||
-                    !handholdAt({...a,x:(a.x+b.x)/2,y:(a.y+b.y)/2},proposed,true)) return null
+                } else if (!handholdAt(b,proposed,true,profile.wallOnly) ||
+                    !handholdAt({...a,x:(a.x+b.x)/2,y:(a.y+b.y)/2},proposed,true,profile.wallOnly)) return null
             }
             if (interact && profile.levitating && (!handholdAt(a,proposed) || !handholdAt(b,proposed))) return null
             const x = Math.min(a.x, b.x) - a.w, y = Math.min(a.y, b.y) - a.h
@@ -1088,7 +1145,7 @@ export function createSceneRuntime(snapshot) {
                 cost={factor:Math.max(2,cost.factor ?? cost),kind:"magical",noJump:true}
             }
             for (const z of terrainZones) {
-                if (z.kind === "difficultTerrain" && terrainContains(z, p, profile.air, proposed)) {
+                if (z.kind === "difficultTerrain" && !(z.exceptId && z.exceptId===actor.id) && terrainContains(z, p, profile.air, proposed)) {
                     if (z.web && profile.webWalker || z.plantsOnly && !regions.vegetation(p)) continue
                     cost = {factor:Math.max(z.difficulty ?? 2,cost.factor ?? cost),kind:"magical",
                         noJump:!!(cost.noJump || z.band)}
@@ -1106,13 +1163,20 @@ export function createSceneRuntime(snapshot) {
         const groundCost=!passages ? terrainCost : (p,from,proposed,mode)=>{
             const cost=terrainCost(p,from,proposed,mode)
             if (!passages.has(p)) return cost
-            const minimum=profile.ignored.has("all") || profile.ignored.has("nonmagical") ? 1 : 2
+            const minimum=profile.ignored.has("all") || profile.ignored.has("nonmagical") || profile.ignored.has("passage") ? 1 : 2
             return {...cost,kind:cost.kind || "ally",factor:Math.max(minimum,cost.factor ?? cost),transit:true,noJump:true}
         }
-        const terrain=!regions.hasWater || profile.ether ? groundCost : (p,from,proposed)=>{
+        const baseTerrain=!regions.hasWater || profile.ether ? groundCost : (p,from,proposed)=>{
             if (!regions.water(p)) return profile.aquaticOnly ? Infinity : groundCost(p,from,proposed)
             const cost=groundCost(p,from,proposed,"swim")
             return {factor:(cost.factor ?? cost)+(profile.swim ? 0 : 1),swim:true,noJump:true,transit:cost.transit}
+        }
+        const pacing=paceZones?.some(z=>z.team===actor.team)
+        const terrain=!pacing ? baseTerrain : (p,from,proposed)=>{
+            const price=baseTerrain(p,from,proposed)
+            if(!paceZones.some(z=>z.team===actor.team && distance(grid,z.center,p)<=z.radius+EPS &&
+                physical(z.center,p,proposed)))return price
+            return typeof price==="number"?price/2:{...price,factor:price.factor/2}
         }
         const finish = (p, proposed) => {
             if (passages?.has(p)) return null
@@ -1126,7 +1190,9 @@ export function createSceneRuntime(snapshot) {
             if (!interactions.length || !physical(p, goal, new Set([...(proposed ?? []), ...interactions]))) return null
             return interactions
         }
-        const steps = findPath({ grid, start, target: goal, range: Math.max(0, rangeFeet), regions: routesThroughRegions, action, travel, finish, terrain, profile, parity, retreatFeet, direction })
+        const steps = findPath({ grid, start, target: goal, range: Math.max(0, rangeFeet), regions:
+            pacing?{...routesThroughRegions,minCost:routesThroughRegions.minCost/2}:routesThroughRegions,
+            action, travel, finish, terrain, profile, parity, retreatFeet, direction })
         if (profile.guards || retreatFeet !== null || direction || avoid) return steps
         const entry=reusable ? cached : {routeRevision,passageId:target.passageId,profile:profile.key,start,action,parity,others,empty:[]}
         if (!reusable) routes.set(actor,entry)
@@ -1139,7 +1205,7 @@ export function createSceneRuntime(snapshot) {
         return steps.map(step => ({ ...step }))
     }
 
-    return { grid, doors, extinguished, stormCloud, setTokens, setZones, lightsOverlap, insideTerrain, groundProbe, guardianSlow, lightlyObscured, door, nearbyDoors, searchDoors, inspectDoor, canPlace, validStart, placement, forcedMovement, path, lineOfEffect, cover, searchView,
+    return { grid, doors, setConstructions, addPaceZone, extinguished, stormCloud, setTokens, setZones, lightsOverlap, insideTerrain, groundProbe, guardianSlow, lightlyObscured, door, nearbyDoors, searchDoors, inspectDoor, canPlace, validStart, placement, forcedMovement, path, lineOfEffect, cover, searchView,
         screenedArea:(actor,area)=>!!searchView(actor,area), canSee, previewSight:sightCheck, canHear, canEmitSound, canSense,
         screenCrosses:(observer,target,zone)=>crossesZone({...zone,center:footprint(zone.position)},
             footprint(observer,senseOrigin(observer)),footprint(target)),
@@ -1186,6 +1252,7 @@ export function createSceneRuntime(snapshot) {
             }
         },
         get supportsJumps(){return regions.jump || terrainZones.length>0},
+        terrainAt:(actor,type,position)=>!actor.srdIsolated && !ethereal(actor) && regions.terrainType(footprint(actor,position),type),
         waterAt:(actor,position)=>regions.hasWater && !actor.srdIsolated && !ethereal(actor)
             ? regions.water(footprint(actor,position)) : undefined,
         clinging,

@@ -3,7 +3,7 @@ import { applyCondition,attach,has,kind,knows,putToSleep } from "./core.mjs"
 export function sleepEligible(target) {
     return target.currentHP>0 && !target.dead && !has(target,"unconscious") &&
         kind(target)!=="undead" && !target.conditionImmunities?.includes("charmed") &&
-        !target.conditionImmunities?.includes("unconscious") && !knows(target,"fey-ancestry")
+        !target.conditionImmunities?.includes("unconscious") && !knows(target,"fey-ancestry") && !knows(target,"no-sleep")
 }
 // A low-HP ally can exhaust the budget before an intended target.
 // Share ordering, eligibility and cost between the preview and the roll.

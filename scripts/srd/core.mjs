@@ -1,3 +1,18 @@
+import {isJoint,endJoint} from "../origins/cooperation.mjs"
+import {share} from "../origins/rounding.mjs"
+import {giftSave} from "../origins/talents.mjs"
+import {settleFocus,hideOneComponent} from "../origins/casters.mjs"
+import {intimidateBonus} from "../origins/banner.mjs"
+import {heart,scare} from "../origins/fear.mjs"
+import {redirectHealing} from "../origins/dying.mjs"
+import {exposeCover} from "../origins/oaths.mjs"
+import {raiseShield} from "../origins/shields.mjs"
+import {breakSpell} from "../origins/casters.mjs"
+import {bastion} from "../origins/giants.mjs"
+import {rememberSpellAuras,windDeaf} from "../origins/auras.mjs"
+import {touchPoison} from "../origins/strikes.mjs"
+import {damageRules} from "../origins/damage.mjs"
+import {closeDefense} from "../origins/strikes.mjs"
 import {armorPenalty} from "../combat/equipped.mjs"
 import {syncPower} from "./staff-power.mjs"
 import {plateDistance} from "./reaction-items.mjs"
@@ -18,6 +33,7 @@ export const knows = (actor, key) => actor?.srd?.features?.[key] === true
 // removal. Only their consequences pause while an ally is in an active aura.
 const auraContexts = new WeakMap()
 export function rememberAuras(state,target) {
+    rememberSpellAuras(state,target)
     if (target.srd?.monster?.horror) (state.srdHags??=new Set()).add(target)
     if (state.auraSources?.length) auraContexts.set(target,state)
     else auraContexts.delete(target)
@@ -33,7 +49,7 @@ export function suppressed(target,id,incoming=false) {
             target.srdEffects?.some(e=>["hypnotic-pattern","modify-memory","luring-song"].includes(e.key) &&
                 c.sourceCombatantId===e.actorId && c.sourceActionId===e.action.id))
     }
-    if (id==="surprised" && effect(target,"foresight")) return true
+    if (id==="surprised" && (effect(target,"foresight") || knows(target,"alert") && target.currentHP>0 && !has(target,"unconscious"))) return true
     if (id==="charmed" && effect(target,"mind-blank") || id==="frightened" && effect(target,"heroism")) return true
     if (id!=="charmed" && id!=="frightened") return false
     if (!incoming && target.conditions?.some(c=>c.id===id && c.calmId) &&
@@ -50,7 +66,7 @@ export function suppressed(target,id,incoming=false) {
 }
 // An order changes targeting, never ownership in the result or death-save rules.
 export const originalTeam = target => target.srdGiant?.team ?? target.srdOrder?.team ?? target.srdEffects?.find(e=>e.key==="possessed")?.original?.team ?? target.team
-export const has = (target, id) => target?.conditions?.some(c => c.id === id) && !suppressed(target,id)
+export const has = (target, id) => id==="deafened" && windDeaf(target) || target?.conditions?.some(c => c.id === id) && !suppressed(target,id)
 export const effect = (target, key) => target?.srdEffects?.find(e => e.key === key)
 export const kind = target => target.srd?.kind || target.creatureType || ""
 export const extraplanar = source => !!source?.srd?.feySpirit || ["aberration","celestial","elemental","fey","fiend","undead"].includes(kind(source))
@@ -62,6 +78,8 @@ export const nearby = ({ sim, state }, actor, target, range) =>
 export function canSee({state,sim},actor,target,eyesOnly=false) {
     if (actor.srdIsolated || target.srdIsolated || target.hidden && actor!==target) return false
     if (state.world?.canSee) return state.world.canSee(actor,target,false,eyesOnly)
+    const limited=actor.srd?.origins?.rules["blind-beyond"]?.[0]
+    if(limited && (eyesOnly || sim.distance(state,actor,target)>limited.distance))return false
     const senses=actor.senses
     if (ethereal(actor)!==ethereal(target)) {
         const d=sim.distance(state,actor,target)
@@ -70,14 +88,14 @@ export function canSee({state,sim},actor,target,eyesOnly=false) {
     if (!eyesOnly && senses?.blindsight>0 && sim.distance(state,actor,target)<=senses.blindsight &&
         (!actor.srd?.monster?.echolocation || canHear({sim,state},actor,target,senses.blindsight))) return true
     if (has(actor,"blinded") || actor.sight?.visionMode==="blindness") return false
-    if (actor===target || outlined(target) || target.houndOwner && target.houndOwner===actor.id || !target.invisible && (!has(target,"invisible") || veilSuppressed(target)) &&
+    if (actor===target || target.originBranded || target.oathBranded || target.spikeBy && target.spikeBy===actor.id && ethereal(actor)===ethereal(target) || outlined(target) || target.houndOwner && target.houndOwner===actor.id || !target.invisible && (!has(target,"invisible") || veilSuppressed(target)) &&
         !target.activeEffects?.some(e=>e.kind==="greater-invisibility")) return true
     const reach=Math.max(senses?.seeInvisibility || 0,senses?.truesight || 0,knows(actor,"witch-sight") ? 30 : 0)
     return reach>0 && sim.distance(state,actor,target)<=reach
 }
 export function canHear({sim,state}, listener, speaker, feet) {
     if (listener.srdIsolated || speaker.srdIsolated || ethereal(speaker) && !ethereal(listener)) return false
-    if (listener.srdSilenced && !listener.srdProxy || speaker.srdSilenced || has(listener,"deafened") ||
+    if (speaker.originBat || listener.srdSilenced && !listener.srdProxy || speaker.srdSilenced || has(listener,"deafened") ||
         has(listener,"silenced") || has(speaker,"silenced")) return false
     return state.world?.canHear?.(listener,speaker,feet) ?? sim.distance(state,listener,speaker)<=feet
 }
@@ -87,14 +105,16 @@ export const keyOf = action => action?.srd?.key
 export const maxed = dice => String(dice).replace(/(\d+)d(\d+)/gi, (_, n, d) => String(Number(n) * Number(d)))
 export const level = (actor, klass) => actor.srd?.classes?.[klass] || actor.level || 1
 export function martialArtsDie(actor) {
+    if(actor.srd?.trainedArts || !actor.srd?.classes?.monk && actor.srd?.origins?.rules["martial-arts"])
+        return 4+2*[6,10,14,17].filter(n=>actor.level>=n).length
     const monk = level(actor,"monk")
     return monk >= 17 ? 10 : monk >= 11 ? 8 : monk >= 5 ? 6 : 4
 }
-export const bardDie = actor => [6, 8, 10, 12][Math.min(3, Math.floor(level(actor, "bard") / 5))]
+export const bardDie = actor => !actor.srd?.classes?.bard && actor.srd?.origins?.rules["bardic-inspiration"] ? 6 : [6, 8, 10, 12][Math.min(3, Math.floor(level(actor, "bard") / 5))]
 
 // None of the current SRD beast forms can pronounce the owner's words.
 // Beast Spells concerns spell components, not ordinary speech.
-export const canSpeakCommand=actor=>!(actor?.srdForm && actor.srd?.kind==="beast") &&
+export const canSpeakCommand=actor=>!actor?.originBat && !(actor?.srdForm && actor.srd?.kind==="beast") &&
     !actor?.srdSilenced && !actor?.srdSmother && !has(actor,"silenced") && !has(actor,"silence")
 
 export function lostAlterWeapon(actor,action) {
@@ -104,6 +124,11 @@ export function lostAlterWeapon(actor,action) {
 }
 
 export function srdAllowed(actor, action, withinSequence=false) {
+    if(actor?.chainTether?.bindsHands && (action?.srd?.somatic || action?.tags?.includes("rwak")))return false
+    if(actor?.nausea && action.tags?.includes("potion"))return false
+    if (actor?.originShell && !actor.originShell.trait.cover &&
+        !(action?.srd?.originKey==="shell" && action.srd.originVariant==="leave")) return false
+    if (action?.srd?.embedded && !actor?.originDrawn)return false
     if (lostAlterWeapon(actor,action)) return false
     if (action?.srd?.powerStaff && actor.srdDrainedStaves?.has(action.sourceId)) return false
     // A previously queued action from the hidden sheet must not borrow the
@@ -111,7 +136,7 @@ export function srdAllowed(actor, action, withinSequence=false) {
     if (actor?.srdForm && !actor.actions.includes(action) &&
         actor.srdForm.original.actions.some(a=>a===action || a.id===action.id) &&
         !actor.actions.some(a=>a.id===action.id)) return false
-    if ((actor?.srd?.carriesShield || actor?.srdHold) && action?.tags?.includes("twoHanded")) return false
+    if ((actor?.srd?.carriesShield || actor?.srdHold && !actor.srd?.origins?.rules.trunk && !actor.srd?.origins?.rules["grapple-bonus"]) && action?.tags?.includes("twoHanded")) return false
     if (actor?.srdDropped?.size && !action?.srd?.follow &&
         (actor.srdDropped.has(action?.sourceId) || actor.srdDropped.has(action?.srd?.mainHand))) return false
     if ((action?.srd?.teleport || action?.srd?.pulse && !withinSequence) && (action.actionSlot==="legendary" ?
@@ -132,7 +157,7 @@ export function srdAllowed(actor, action, withinSequence=false) {
     if (action?.tags?.includes("magicItem") && effect(actor,"befuddlement")) return false
     if (!action?.tags?.includes("spell")) return true
     if (armorPenalty(actor?.srd) && !action.srd?.follow && !action.transferMark) return false
-    return !effect(actor, "befuddlement") && !(action.srd?.vocal && (actor.srdSilenced || actor.srdSmother))
+    return !effect(actor, "befuddlement") && !(action.srd?.vocal && (actor.originBat || actor.srdSilenced || actor.srdSmother))
 }
 
 const divinations = new Set(["hunters-mark","foresight","guidance","true-seeing","true-strike","see-invisibility","detect-evil-and-good"])
@@ -146,6 +171,12 @@ function drainTarget(actor,target,drain) {
 }
 
 export function srdCanTarget(actor, target, action) {
+    const chain=actor.chainHold
+    if(chain && chain.target!==target && (action?.type==="attack" || action?.tags?.includes("attack")) &&
+        (!chain.onlySource || action.sourceId===chain.action.sourceId))return false
+    if(action?.srd?.selfOnly && actor!==target && actor.id!==target.id)return false
+    if(action?.srd?.originTarget==="snake" && (kind(target)!=="beast" ||
+        !/^(?:giant-)?(?:poisonous-|venomous-|constrictor-|flying-)?snake$/.test(target.srd?.species || target.srd?.identifier)))return false
     if (action?.srd?.wingAttack && actor===target ||
         action?.srd?.disruptLife && (actor===target || kind(target)==="undead")) return false
     if (target.srd?.monster?.immutableForm && ["polymorph","true-polymorph","enlarge-reduce","flesh-to-stone",
@@ -185,7 +216,7 @@ export function react(ctx,actor,key,prefer) {
 }
 
 export function canReact(actor) {
-    if (!actor?.reactionAvailable || actor.srdOrder?.key==="aboleth-enslave" || has(actor,"surprised") || actor.srdGhostHost) return false
+    if (!actor?.reactionAvailable || actor.srdFrozen || actor.noAttackReaction || actor.srdLaw?.("reactions") || actor.originShell || actor.originWhip || actor.srdOrder?.key==="aboleth-enslave" || has(actor,"surprised") || actor.srdGhostHost) return false
     let leader=actor.srdReactionLeader
     if (!leader) return true
     const seen=new Set([actor])
@@ -222,7 +253,7 @@ export function spendReaction(ctx,actor,key,prefer,legal) {
         (prefer && variant(prefer)) || actor.actions.find(eligible)
     if (!action) return null
     takeReaction(actor)
-    const slot = ctx.sim.consumeAction(actor, action) || action.spellLevel || 1
+    const slot = ctx.sim.consumeAction(actor, action,{state:ctx.state}) || action.spellLevel || 1
     if (ctx.state.world && action.tags.includes("spell")) ctx.sim.observeSpell?.(ctx.state,actor,action)
     ctx.sim.log(ctx.state, actor.name + " — " + action.name)
     return {slot,action}
@@ -247,16 +278,21 @@ export function counter(ctx, action, level = action.spellLevel) {
     if (!action.tags?.includes("spell")) return false
     // Test a reaction against the moment of casting. Invisibility wears
     // off even when that spell is successfully interrupted.
-    const interrupted=interruptCast(ctx,action,level)
+    const interrupted=interruptCast(ctx,action,isJoint(action)?Math.min(9,level+2):level)
     endConcealment(ctx)
     return interrupted
 }
 
 function interruptCast(ctx,action,level) {
     const {actor,state,sim}=ctx
+    const concealed=actor.srd?.origins && hideOneComponent(ctx,action)
     if ((action.srd?.componentless || action.srd?.metamagic === "subtle-spell" || action.srd?.archdruid || action.srd?.device) && !action.srd.material) return false
     for (const foe of state.combatants) {
-        if (foe.engaged === false || foe.team === actor.team || foe.team === "neutral" || !knows(foe, "counterspell") ||
+        if(foe.engaged===false || foe.team===actor.team || foe.team==="neutral")continue
+        if(concealed && canReact(foe) && (foe.srd?.origins?.rules["mage-slayer"] || knows(foe,"counterspell")) &&
+            nearby(ctx,foe,actor,60) && canSee(ctx,foe,actor) && concealed(foe))continue
+        if(state.mageSlayers && breakSpell(ctx,foe,action,level))return true
+        if (!knows(foe, "counterspell") ||
             !nearby(ctx, foe, actor, 60) || !canSee(ctx, foe, actor)) continue
         const use = spendReaction(ctx,foe,"counterspell")
         if (!use) continue
@@ -275,9 +311,10 @@ export const healableHP=target=>target.srdMummyRot ? 0 : Math.max(0,target.maxHP
 export const canRegainHP=target=>!target.dead && !target.srdMummyRot && (!target.srdIncurable || healableHP(target)>0) && !target.srd?.monster?.swarm && !drowning(target) && !target.srdEffects?.some(e=>e.key==="chill-touch" || e.key==="channel-negative-energy")
 export function heal(ctx, target, value) {
     if (!canRegainHP(target)) return
-    const applied = Math.max(0, Math.min(healableHP(target), Math.floor(value)))
-    if (!applied) return
+    const applied = Math.max(0, Math.min(healableHP(target), target.fadedLife?share(target,value):Math.floor(value)))
+    if (!applied || target.awakeAtZero && redirectHealing(ctx,target,applied)) return
     target.currentHP += applied
+    if(target.tendonWound)detach(ctx,target.tendonWound)
     if (target.srdBerserk && target.srd?.monster?.berserk && target.currentHP===target.maxHP) delete target.srdBerserk
     if (target.lifeState !== "active") {
         target.lifeState = "active"
@@ -296,6 +333,7 @@ export function curseDamage(actor,target) {
 }
 
 export function spellParts(actor,target,action,parts,roller) {
+    if(actor?.srd?.origins)parts=damageRules(actor,parts,action.tags?.includes("spell") || action.srd?.follow)
     if (!target.srdEffects?.length || !(action.tags?.includes("spell") || action.srd?.follow) || !curseDamage(actor,target))
         return parts
     return [...parts,{amount:roller.die(8),type:"necrotic",formula:"1d8",magical:true}]
@@ -304,10 +342,18 @@ export function spellParts(actor,target,action,parts,roller) {
 export function damage(ctx, target, amount, type, multiplier = 1, action = ctx.action) {
     const { sim, state, actor, roller, roundStats } = ctx
     const magical=!!(action.tags?.includes("spell") || action.srd?.follow)
-    const result = sim.finalizeRolledTypedDamage(state, target, spellParts(actor,target,action,[{type,amount,magical}],roller), { multiplier })
+    const saveMargin=takeSaveMargin(ctx,target,action)
+    const result = sim.finalizeRolledTypedDamage(state, target, spellParts(actor,target,action,[{type,amount,magical}],roller), { multiplier,action,actor })
     if (result.total > 0 || target.srd?.monster?.absorb===type || target.srd?.split && (type==="slashing" || type==="lightning")) sim.applyDamage(state, actor, target, { ...action, damageType: type }, result.total, roundStats,
-        { adjusted:true, roller, parts:result.adjustedParts })
+        { adjusted:true, roller, parts:result.adjustedParts, saveMargin })
     return result.total
+}
+
+export function takeSaveMargin(ctx,target,action){
+    const check=ctx.elementSave
+    if(!check)return 0
+    delete ctx.elementSave
+    return check.target===target && check.action===action?check.margin:0
 }
 
 export function automaticFailure(target,ability) {
@@ -315,33 +361,44 @@ export function automaticFailure(target,ability) {
 }
 
 export function save(ctx, target, ability, dc = ctx.action?.saveDC, options = {}) {
+    if(ctx.elementSave)delete ctx.elementSave
+    if(ctx.actor?.nausea && ctx.action?.tags?.includes("spell"))dc-=ctx.actor.nausea
     if (!ability) return false
     const { sim, state, actor, roller, action } = ctx
     const mode = sim.saveRollMode(target,ability,state,target.srd?.monster?.sureFooted && !options.action ?
         {...options,action} : options)
+    if(ctx.raisedShield)delete ctx.raisedShield
     const choices=ctx.castSaves
     if (choices?.heightened===target.id) {
         if (state.options.useAdvantage!==false) mode.disadvantage = true
         choices.heightened=null
     }
     if (choices?.sculpt?.has(target.id) || choices?.turn===state.srdTurn && choices?.careful?.has(target.id)) return true
+    if(ability==="dex" && options.half && target.srd?.origins && raiseShield(ctx,target))ctx.raisedShield=target
     const event = (phase, extra) => ctx.event({ ...ctx, actor: target }, phase, { mode, ability, action, caster:actor, dc, ...extra })
     if (mode.autoFail) return !!target.srd?.monster?.legendaryResistance && event("saveFailed")
     event("saveMode")
     const base = target.saveBonuses[ability] ?? mod(target, ability)
     const origin=ctx.saveOrigin ?? (ctx.areaCenter ? {position:ctx.areaCenter,etherealPlane:ethereal(actor)} : actor)
-    const bonus = base + sim.rollActiveSaveBonus(state, target, ability, roller).total
-        + (ability === "dex" && !options.ignoreCover && !["sacred-flame","fireball","meteor-swarm"].includes(keyOf(action)) ?
-            coverBetween(state,origin, target) : 0)
+    const cover=ability==="dex" && !options.ignoreCover && !["sacred-flame","fireball","meteor-swarm"].includes(keyOf(action)) ?
+        coverBetween(state,origin,target):0
+    let bonus = base + sim.rollActiveSaveBonus(state, target, ability, roller).total + closeDefense(sim,state,actor,target)
+        + (cover && state.oathArchers?exposeCover(ctx,target,cover):cover)
     const roll = roller.d20(mode)
-    if (options.result) options.result.total=roll+bonus
-    const success = !mode.autoFail && (roll + bonus >= dc || event("saveFailed", { roll, bonus, result:options.result }))
+    if(state.banners && scare(action,options.repeatCondition))bonus-=intimidateBonus(ctx,actor,false)
+    if(actor.bloodGift)bonus-=giftSave(ctx,target,ability,roll+bonus-dc)
+    const element=actor.srd?.origins?.rules["element-master"]
+    const result=options.result??(element?{}:undefined)
+    if (result) result.total=roll+bonus
+    const success = !mode.autoFail && (roll + bonus >= dc || event("saveFailed", { roll, bonus, result }))
+    if(element && !success && result.total<dc)ctx.elementSave={target,action,margin:dc-result.total}
+    if(target.srd?.origins?.rules.courage || target.encouraged)heart(ctx,target,success,options.repeatCondition)
     sim.log(state, target.name + " — " + ability + " " + roll + " + " + bonus + " / " + dc + (success ? " ✓" : " ×"))
     return success
 }
 
 export function protectedFromControl(ctx,target,id) {
-    if (id==="surprised" && effect(target,"foresight")) return true
+    if (id==="surprised" && (effect(target,"foresight") || knows(target,"alert") && target.currentHP>0 && !has(target,"unconscious"))) return true
     if (id!=="frightened" && id!=="charmed") return false
     if (ctx.actor && knows(target,"natures-ward") && (ctx.actor.srd?.feySpirit || ["fey","elemental"].includes(kind(ctx.actor)))) return true
     if (ctx.actor && warded(target) && extraplanar(ctx.actor)) return true
@@ -358,7 +415,7 @@ export function putToSleep(ctx,target,options) {
 
 export function applyCondition(ctx, target, id, action = ctx.action) {
     if (!id || target.dead) return false
-    if (!target.currentHP) {
+    if (!target.currentHP && !target.awakeAtZero) {
         const s=action?.srd
         const hold=(s?.constrictDC || s?.inBody==="water") && (id==="grappled" || id==="restrained")
         const venom=s?.centipedes && (id==="poisoned" || id==="paralyzed")
@@ -525,7 +582,7 @@ export function detach(ctx, entry) {
         target.temporaryHPSource=null
     }
     if (entry.concentrationId && actor.concentration?.id === entry.concentrationId &&
-        ![...state.srdEffects].some(e => e.concentrationId === entry.concentrationId)) actor.concentration = null
+        ![...state.srdEffects].some(e => e.concentrationId === entry.concentrationId)) endJoint(state,actor)
     entry.onDetach?.(ctx, entry)
     if (entry.summon) ctx.sim.emit?.(state,"dismiss",actor,{targetId:target.id})
 }
@@ -537,6 +594,7 @@ export const durationOwner=entry=>entry.expireOnTarget || entry.expireStartTarge
 export const needsNextSlot=e=>e.keepDeadline || e.remaining===1 && e.actor!==e.target && durationOwner(e)===e.actor
 
 export function attach(ctx, target, extra = {}) {
+    if(ctx.pendingFocus)settleFocus(ctx)
     const { actor, state, action } = ctx
     const key = extra.key ?? keyOf(action)
     const rule = srdRule(key)
@@ -565,6 +623,10 @@ export function attach(ctx, target, extra = {}) {
     if (key === "sleep" || key==="sleep-breath" || key === "hypnotic-pattern" || key==="eyebite" && entry.condition==="unconscious")
         (state.srdWakeable ??= new Set()).add(entry)
     ;(target.srdEffects ??= []).push(entry)
+    if(key==="grapple"){
+        if(actor.srd?.origins?.rules["poison-skin"])touchPoison(ctx,actor,target,true)
+        if(target.srd?.origins?.rules["poison-skin"])touchPoison(ctx,target,actor,true)
+    }
     if (changesMovement(entry)) refreshMovement(target)
     if (entry.activeEffect) target.activeEffects.push({ kind: key, sourceId: id, ...entry.activeEffect })
     if (entry.zone) {
@@ -638,9 +700,10 @@ function threatenedAllies(ctx,target) {
     }
 }
 
-export function push(ctx,target,feet,{vector,optional=false,followStep}={}) {
+export function push(ctx,target,feet,{vector,optional=false,followStep,onBlocked,provoke=false}={}) {
     const {actor,state,sim}=ctx
     if (target.srdIsolated || target.dead || !actor.position || !target.position || target===actor) return
+    if(feet>=5 && target.srd?.origins && bastion(ctx,target))return
     const grid=state.world?.grid || {type:1,feet:5,diagonals:0}
     if (!vector) {
         const start=body(grid,target),origin=body(grid,actor)
@@ -651,11 +714,17 @@ export function push(ctx,target,feet,{vector,optional=false,followStep}={}) {
         feet=plateDistance(ctx,target,grid,feet,vector,avoid,followStep)
         if (!(feet>0)) return
     }
-    const travel=state.world?.forcedMovement?.(target,state.combatants)
+    let travel=state.world?.forcedMovement?.(target,state.combatants)
     for (const {position,cost} of forcedSteps(grid,target.position,vector,feet)) {
-        if (travel && !travel(position) || avoid && avoid(position)) break
-        if (!travel && state.world && state.world.canPlace?.(target,position,state.combatants)===false) break
+        if (target.chainTether && sim.distance(state,target.chainTether.actor,{position,size:target.size})>target.chainTether.reach)break
+        if (avoid && avoid(position)) break
+        if (travel ? !travel(position) : state.world?.canPlace?.(target,position,state.combatants)===false){
+            if(!onBlocked?.(position,grid,feet))break
+            travel=state.world?.forcedMovement?.(target,state.combatants)
+            if(!travel?.(position))break
+        }
         if (followStep && !followStep(position)) break
+        if(provoke && sim.resolveOpportunityAttacks(state,target,target.position,position,ctx.roller,ctx.roundStats,false)===false)break
         target.position=position
         sim.moved(state,target,ctx.roller,ctx.roundStats,cost)
         if (target.dead || target.srdIsolated || target.position!==position) break

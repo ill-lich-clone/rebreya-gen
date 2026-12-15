@@ -28,18 +28,18 @@ export function searchLead(state,actor) {
 }
 
 function obscured(world,actor,t) {
-    if (world.lightlyObscured(actor,t)) return true
     const light=world.illumination(t.position)
     if (light==="bright") return false
     const d=world.distance(actor,t)
     if (actor.senses?.truesight>=d || actor.srd?.features?.["devils-sight"] && d<=120) return false
-    return light==="dim" ? !(actor.senses?.darkvision>=d) : light==="dark"
+    // The common Perception check handles dim light and partial concealment.
+    return light==="dark" && !(actor.senses?.darkvision>=d)
 }
 
-export function resolveDetect(ctx,lead) {
+export function resolveDetect(ctx,lead,paid=false) {
     const {sim,state,actor,action}=ctx, {world}=state
-    sim.consumeAction(actor,action)
-    sim.emit(state,"action",actor,{actionId:action.id,name:action.name})
+    if(!paid)sim.consumeAction(actor,action)
+    if(!paid)sim.emit(state,"action",actor,{actionId:action.id,name:action.name})
     const {target,total}=lead
     // Ignore only the cover granted by natural hiding. The normal sight
     // test still checks invisibility, walls, vision modes and lighting.

@@ -1,3 +1,4 @@
+import {preservesLife} from "../origins/auras.mjs"
 import {ethereal} from "../scene/space-guards.mjs"
 import {applyCondition,attach,heal,canSee,detach,effect,kind,protectedFromControl,save} from "./core.mjs"
 import {syncControl} from "./domination.mjs"
@@ -82,7 +83,7 @@ export function drainLife(ctx,target,action,parts,applied) {
     if (action.srd.clayDC) {
         if (save({...ctx,action},target,"con",action.srd.clayDC)) return false
     } else if (drain!=="kiss") heal(ctx,ctx.actor,amount)
-    if (drain==="psychic") return false
+    if (drain==="psychic" || preservesLife(target)) return false
     const fatal=amount>=target.maxHP
     const key=action.srd.clayDC ? "clay-wound" : "monster-drain"
     const old=effect(target,key)

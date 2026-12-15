@@ -1,3 +1,12 @@
+import {share} from "../origins/rounding.mjs"
+import {willingToReplace} from "../origins/casters.mjs"
+import {resistsCondition} from "../origins/fear.mjs"
+import {gripSize} from "../origins/grip.mjs"
+import {hasHitDie} from "../origins/hit-dice.mjs"
+import {crownVictim} from "../origins/compulsion.mjs"
+import {withinAura} from "../origins/auras.mjs"
+import {isWeapon} from "./core.mjs"
+import {originScore,originTargets} from "../origins/actions.mjs"
 import {monsterFieldTargets,fieldScore} from "./monster-fields.mjs"
 import {supportScore,supportTargets} from "./monster-support.mjs"
 import {gripTargets} from "./monster-grips.mjs"
@@ -91,7 +100,7 @@ import { destination,dispelTargets,usefulExile,retreat,wordTarget } from "./plan
 import { familiarAttack } from "./possession.mjs"
 import { canHear, canRegainHP, healableHP, canSee, effect, has, keyOf, kind, knows, level, martialArtsDie, nearby, protectedFromControl, sizeRank, srdAllowed, srdCanTarget, warded } from "./core.mjs"
 
-const additionalTargets = new Set(["enhance-ability","animal-friendship","bane", "command", "charm-person", "fly", "longstrider", "hold-person", "hold-monster",
+const additionalTargets = new Set(["tashas-mind-whip","cause-fear","enhance-ability","animal-friendship","bane", "command", "charm-person", "fly", "longstrider", "hold-person", "hold-monster",
     "heroism", "invisibility", "banishment", "blindness-deafness"])
 
 // The same spell may stop qualifying for Twin when upcast.
@@ -150,6 +159,12 @@ function legalTarget(ctx, rule, key, target) {
     if (target.dead !== (key === "revivify") && !(target.dead && key==="remove-curse" &&
         target.srdMummyRot && intactBody(ctx.state,target))) return false
     if (rule.family==="dispel") return dispellable(ctx,target,key==="restoring-touch")
+    if ((key==="crown-of-madness" || key==="compelled-duel") && !canSee(ctx,actor,target))return false
+    if (key==="crown-of-madness" && kind(target)!=="humanoid")return false
+    if(key==="word-of-radiance" && (!canSee(ctx,actor,target) || actor.team===target.team))return false
+    if (key==="earthbind" && (!(target.flying || target.movement?.fly) || !canSee(ctx,actor,target)))return false
+    if (key==="maximilians-earthen-grasp" && (target.flying || !canSee(ctx,actor,target)))return false
+    if (key==="gust" && sizeRank(target)>2 || key==="cause-fear" && ["construct","undead"].includes(kind(target)))return false
     if (key==="polymorph" && (target.srd?.shapechanger || target.currentHP<=0 || !canSee(ctx,actor,target))) return false
     if (key!=="enlarge-reduce" && key!=="polymorph" && !isTurning(key) && key!=="levitate" && (actor.team === target.team) !== Boolean(rule.self || rule.ally)) return false
     if (key==="wand-of-paralysis" && !canSee(ctx,actor,target)) return false
@@ -194,34 +209,40 @@ function legalTarget(ctx, rule, key, target) {
     if (key==="shillelagh" && actor.srdDropped?.has(actor.srd.shillelagh)) return false
     if (key==="pact-of-the-blade" && (actor.srd.pactWeapon || actor.srd.handsFull || actor.srdHold)) return false
     if (key === "shillelagh" && !actor.srd.shillelagh) return false
-    if ((key==="magic-weapon" || key==="channel-divinity-sacred-weapon") && !enchantable(target,key)) return false
+    if ((key==="magic-weapon" || key==="elemental-weapon" || key==="channel-divinity-sacred-weapon") && !enchantable(target,key)) return false
+    if (key==="armor-of-agathys" && target.tempHP>=5*(ctx.sim.effectiveSlot(actor,ctx.action)??ctx.action.spellLevel))return false
+    if ((key==="searing-smite" || key==="branding-smite") && !actor.actions.some(a=>isWeapon(a) &&
+        (key==="branding-smite" || a.tags.includes("mwak"))))return false
     if (key === "grappler") {
         if (actor.srdPin || has(target,"restrained") || target.conditionImmunities.includes("grappled")) return false
         const held = target.conditions.some(c=>c.id==="grappled" && c.sourceCombatantId===actor.id)
         if (held) return !target.conditionImmunities.includes("restrained")
-        if (actor.srdHold || actor.srd?.handsFull || has(target,"grappled")) return false
-        if (sizeRank(target)>sizeRank(actor)+1) return false
+        if (actor.srdHold || actor.srd?.handsFull && !actor.srd?.origins?.rules.trunk || has(target,"grappled")) return false
+        if (!gripSize(actor,target)) return false
     }
     if (key === "one-with-shadows" && !["dark","dim","magicalDarkness"].includes(ctx.state.world?.illumination?.(actor))) return false
     if (key==="enthrall" && (!canHear(ctx,target,actor,Infinity) || !canSee(ctx,actor,target) ||
         target.conditionImmunities.includes("charmed") || protectedFromControl(ctx,target,"charmed"))) return false
     if (target.srdMummyRot && (key==="remove-curse" || key==="greater-restoration")) return true
-    if (key === "remove-curse" && !target.srd?.berserkerAxe && !effect(target, "bestow-curse")) return false
+    if (key === "remove-curse" && !target.hexes?.some(e=>!e.master) && !target.srd?.berserkerAxe && !effect(target, "bestow-curse")) return false
     if (key==="contagion" && !susceptible(target)) return false
     if (key === "calm-emotions" && !has(target, "charmed") && !has(target, "frightened")) return false
     if (drowning(target) && (rule.family==="heal" || key==="healers-kit" || key==="spare-the-dying")) return false
-    if (key==="healers-kit") return target.lifeState==="unstable" && target.currentHP===0
+    if (key==="healers-kit") return !target.awakeAtZero && target.lifeState==="unstable" && target.currentHP===0
     if (key==="antitoxin") return !["construct","undead"].includes(type) && !effect(actor,key)
-    if (key === "spare-the-dying") return target.lifeState === "unstable" && !["construct", "undead"].includes(type)
+    const machine=type==="construct" && !!target.srd?.origins?.rules?.["healing-machine"]?.length
+    if (key === "spare-the-dying") return !target.awakeAtZero && target.lifeState === "unstable" && (machine || !["construct","undead"].includes(type))
     if (rule.family === "heal") {
-        if (["construct", "undead"].includes(type) && !["aid", "false-life"].includes(key)) return false
+        if (key==="mending")return machine && hasHitDie(target) && canRegainHP(target) && healableHP(target)>0
+        if (["construct", "undead"].includes(type) && !["aid","false-life"].includes(key) &&
+            !(machine && ["cure-wounds","healing-word","mass-cure-wounds","mass-healing-word"].includes(key)))return false
         if (key === "aid") return !effect(target, key)
         if (key === "false-life") return !target.tempHP && !target.srd?.monster?.swarm
-        if (key === "channel-divinity-preserve-life") return canRegainHP(target) && target.currentHP < Math.floor(target.maxHP / 2)
+        if (key === "channel-divinity-preserve-life") return canRegainHP(target) && target.currentHP < share(actor,target.maxHP)
         if (["lay-on-hands","heal","mass-heal"].includes(key) && availableCure(ctx,target,key)) return true
         return target.currentHP < target.maxHP && canRegainHP(target)
     }
-    if (target.currentHP <= 0 && !canStopRegeneration(target,rule.damage,ctx.state.options,key)) return false
+    if (target.currentHP <= 0 && !target.awakeAtZero && !canStopRegeneration(target,rule.damage,ctx.state.options,key)) return false
     if (key === "pact-of-the-chain") return Boolean(familiarAttack(ctx, target))
     if (key === "occupy") return type === "humanoid" && !actor.srdSoul?.immune.has(target.id) &&
         !warded(target)
@@ -236,7 +257,7 @@ function legalTarget(ctx, rule, key, target) {
     }
     if (areaControl(key) && !canAffectControl(ctx,key,target)) return false
     if (freedomApplies(target,rule.condition,ctx.action) && key!=="entangle") return false
-    if (rule.condition && key!=="banishment" && (key!=="modify-memory" && has(target, rule.condition) || target.conditionImmunities.includes(rule.condition))) {
+    if (rule.condition && key!=="banishment" && (key!=="modify-memory" && has(target, rule.condition) || resistsCondition(actor,target,rule.condition))) {
         if (key!=="blindness-deafness" || has(target,"deafened") || target.conditionImmunities.includes("deafened")) return false
     }
     const prior=effect(target,key)
@@ -266,10 +287,11 @@ function legalTarget(ctx, rule, key, target) {
 }
 
 export function srdTargets(ctx, { ignoreRange = false, deciding = false } = {}) {
+    if(ctx.action.srd?.key==="origin")return originTargets(ctx,ignoreRange)
     const { sim, state, actor, action } = ctx
     const key = keyOf(action)
     const rule = srdRule(key)
-    if (!rule?.family || !srdAllowed(actor, action)) return []
+    if (!rule?.family || !srdAllowed(actor, action) || action.srd.noSun && state.world?.sunlight?.(actor)) return []
     if (action.srd.support) return supportTargets(ctx)
     if (action.srd.monsterField) return monsterFieldTargets(ctx)
     if (action.srd.gripStrike || action.srd.reel || action.srd.roper || action.srd.poisonGrip || action.srd.spittle) return gripTargets(ctx,ignoreRange)
@@ -453,6 +475,10 @@ export function srdTargets(ctx, { ignoreRange = false, deciding = false } = {}) 
     if (armed && !weapon) return []
     const ongoing=action.srd.follow && effect(actor,key)
     if (action.srd.follow && ongoing?.follow!==action) return []
+    if (key==="maximilians-earthen-grasp" && ongoing?.held && !ongoing.held.removed &&
+        !ongoing.held.target.dead && ongoing.held.target.currentHP>0 && ongoing.held.target.team!==actor.team)
+        return [ongoing.held.target]
+    if (key==="aura-of-vitality" && ongoing) return vitalityTargets(ctx,ignoreRange)
     if (key==="telekinetic-ring") {
         ctx.objectPlan=objectPlan(ctx)
         return ctx.objectPlan ? [actor] : []
@@ -465,7 +491,7 @@ export function srdTargets(ctx, { ignoreRange = false, deciding = false } = {}) 
     }
     if (isTurning(key)) return state.combatants.filter(target=>target!==actor &&
         legalTarget(ctx,rule,key,target) && inTurningRange(ctx,target,ignoreRange))
-    if (key==="flaming-sphere" || key==="moonbeam" && ongoing) {
+    if (key==="flaming-sphere" || key==="dust-devil" || key==="moonbeam" && ongoing) {
         const available=state.combatants.filter(t=>legalTarget(ctx,rule,key,t) && srdCanTarget(actor,t,action) &&
             (ongoing || ignoreRange || sim.canTarget(state,actor,t,{...action,range:action.range+5})))
         if (key==="moonbeam") prioritizeShapechanger(ctx,available)
@@ -554,7 +580,7 @@ export function selectTargets(ctx, candidates) {
         return targets
     }
     if (additionalTargets.has(key)) count += up
-    if (key==="command" && count>1) {
+    if ((key==="command" || key==="cause-fear") && count>1) {
         const close=[]
         for (const t of candidates) {
             if (close.every(c=>nearby(ctx,c,t,30))) close.push(t)
@@ -634,6 +660,7 @@ function emergencyFormReady(ctx) {
 }
 
 export function srdActionScore(ctx, { rescueOnly=false } = {}) {
+    if(ctx.action.srd?.key==="origin")return originScore(ctx,rescueOnly)
     const { actor, action } = ctx
     const key = keyOf(action)
     const rule = srdRule(key)
@@ -646,6 +673,13 @@ export function srdActionScore(ctx, { rescueOnly=false } = {}) {
     if (visualSpell(key) && !action.srd.follow && effect(actor,key)) return 0
     if (key==="precise-control" && !worthDirecting(ctx)) return 0
     if (key==="amulet-of-the-planes" && !retreat(ctx)) return 0
+    if (key==="aura-of-vitality") {
+        if(!srdTargets(ctx).length || rescueOnly && !action.srd.follow)return 0
+        const first=vitalityTargets(ctx)[0]
+        if(!first || rescueOnly && first.currentHP>0)return 0
+        if(rescueOnly)ctx.rescueTarget=first
+        return first.currentHP===0?36:Math.min(healableHP(first),action.srd.follow?7:14)
+    }
     if (rescueOnly && (rule?.family!=="heal" || rule.self || action.srd.castTurns>1)) return 0
     if (key==="dismiss-night") return 0
     if (key==="revert-wild-shape") return srdAllowed(actor,action) ? revertForAid(ctx) : 0
@@ -676,9 +710,9 @@ export function srdActionScore(ctx, { rescueOnly=false } = {}) {
     if (key==="flame-tongue" && bladeLight(actor,action.sourceId)) return 0
     if (actor.srdCasting?.action.id === action.id) return srdTargets(ctx).length ? 200 : 0
     if (action.srd.castTurns > 1 && ctx.state.options.maxRounds - ctx.state.round + 1 < action.srd.castTurns) return 0
-    if (rule.concentration && actor.concentration && !action.srd.follow &&
+    if (rule.concentration && !action.srd.noConcentration && actor.concentration && !action.srd.follow &&
         !(key==="bestow-curse" && ctx.sim.effectiveSlot(actor,action)>=5) &&
-        !(key==="major-image" && ctx.sim.effectiveSlot(actor,action)>=6)) return 0
+        !(key==="major-image" && ctx.sim.effectiveSlot(actor,action)>=6) && !willingToReplace(actor,action,rule)) return 0
     if (rule.family === "zone" && !action.srd.follow && ctx.state.srdZones?.some(e => e.actor === actor && key === e.key)) return 0
     if ((rule.repeat || rule.family==="scene") && !action.srd.follow && effect(actor,key)) return 0
     if (key==="produce-flame" && !action.srd.follow && effect(actor,key)) return 0
@@ -688,6 +722,8 @@ export function srdActionScore(ctx, { rescueOnly=false } = {}) {
     }
     const targets = key==="dimension-door" || key==="tree-stride" || key==="greater-restoration"
         ? srdTargets(ctx,{deciding:true}) : srdTargets(ctx)
+    if (key==="mending")return targets.length && !ctx.threat?1:0
+    if (key==="crown-of-madness")return targets.some(t=>crownVictim(ctx.sim,ctx.state,t))?rule.score:0
     if (action.srd?.support) return supportScore(ctx,targets,rule)
     if (action.srd?.monsterField) {
         const score=targets.length ? fieldScore(ctx,rule) : 0
@@ -911,4 +947,11 @@ export function srdActionScore(ctx, { rescueOnly=false } = {}) {
         return score*selectTargets(preview,targets).reduce((sum,t)=>sum+controlValue(preview,t),0)
     }
     return score * (twin ? 2 : 1)
+}
+
+function vitalityTargets({actor,state,sim,action},ignoreRange=false){
+    return state.combatants.filter(t=>t.team===actor.team && t.currentHP<t.maxHP && canRegainHP(t) &&
+        !t.excluded && t.engaged!==false && srdCanTarget(actor,t,action) &&
+        (ignoreRange || withinAura(state,sim,actor,t)))
+        .sort((a,b)=>a.currentHP/a.maxHP-b.currentHP/b.maxHP)
 }

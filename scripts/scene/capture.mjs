@@ -22,12 +22,13 @@ function captureLight(data, factor, meta) {
     }
 }
 
-function captureToken(t, index, { grid, factor, warnings, defaultLevel, tokenActors }) {
+function captureToken(t, index, { grid, factor, warnings, defaultLevel, tokenActors, onToken }) {
     const id = idOf(t) || "token-" + index
     let actor
     try {
         actor=t.actor
         tokenActors?.set(id,actor)
+        onToken?.(id,t)
     } catch { warnings.add("Не удалось прочитать актора токена «" + (t.name || id) + "».") }
     const source = actor?.system?.attributes?.senses
     const unit = feetPerUnit(source?.units || "ft", warnings)
@@ -143,7 +144,7 @@ function elevationSpan(item, factor) {
     return { bottom: bottom == null ? null : bottom * factor, top: top == null ? null : top * factor }
 }
 
-export function captureScene(scene,{tokenActors}={}) {
+export function captureScene(scene,{tokenActors,onToken}={}) {
     const warnings = new Set()
     const g = scene.grid ?? {}
     const size = number(g.size, 100) || 100
@@ -178,7 +179,7 @@ export function captureScene(scene,{tokenActors}={}) {
     }))
     if (levels.some(l => l.visible.length)) warnings.add("Обзор соседних этажей ограничен. Бой и обзор разделены по уровням.")
     const defaultLevel = idOf(scene.initialLevel) || levels[0]?.id || ""
-    const context = { grid, factor, warnings, defaultLevel, tokenActors }
+    const context = { grid, factor, warnings, defaultLevel, tokenActors, onToken }
     const tokens = values(scene.tokens).map((t, i) => captureToken(t, i, context))
     const walls = []
     for (const w of values(scene.walls)) {

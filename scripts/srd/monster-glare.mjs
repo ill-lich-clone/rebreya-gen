@@ -1,3 +1,4 @@
+import {resistsCondition} from "../origins/fear.mjs"
 import {applyCondition,attach,canSee,has,nearby,protectedFromControl,save,srdCanTarget} from "./core.mjs"
 import {freedomApplies} from "./movement-effects.mjs"
 import {magicInReach} from "./magic-weapons.mjs"
@@ -15,7 +16,7 @@ export function glareTargets(ctx) {
         if (immune?.lord>state.round || !action.srd.lord && immune?.mummy>state.round) continue
         if (!srdCanTarget(actor,t,action) || !nearby(ctx,actor,t,action.range) || !magicInReach(state,actor,t) ||
             !canSee(ctx,actor,t,true) || !canSee(ctx,t,actor,true)) continue
-        if ((t.conditionImmunities.includes("frightened") || protectedFromControl(ctx,t,"frightened")) &&
+        if ((resistsCondition(actor,t,"frightened") || protectedFromControl(ctx,t,"frightened")) &&
             (t.conditionImmunities.includes("paralyzed") || freedomApplies(t,"paralyzed",action))) continue
         const melee=sim.distance(state,actor,t)<=5
         if (!best || melee && !close || melee===close && t.currentHP<best.currentHP) {

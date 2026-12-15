@@ -1,3 +1,4 @@
+import {resistsCondition} from "../origins/fear.mjs"
 import {hearsMelody,immuneToSong,lure} from "./harpy-song.mjs"
 import {srdRule} from "./rules.mjs"
 import {aroundCorners} from "../combat/area-spells.mjs"
@@ -24,7 +25,7 @@ function exposed(ctx,key,rule,t) {
     if (t===actor || !t.currentHP) return false
     if (key===visage) return kind(t)!=="undead" && !has(t,"unconscious") && canSee(ctx,t,actor,true) &&
         !(t.srdVisageImmune?.get(actor)>state.round) && !t.srdEffects?.some(e=>e.key===visage && e.actor===actor)
-    if (t.conditionImmunities.includes(rule.condition)) return false
+    if (resistsCondition(actor,t,rule.condition)) return false
     if (key==="luring-song" && !hearsMelody(ctx,t)) return false
     if (action.srd?.nimbus) {
         if (t.srdNimbusImmune?.get(actor)>state.round || t.srdEffects?.some(e=>e.key===key && e.actor===actor) ||
@@ -84,7 +85,7 @@ export function pulseScore(ctx,key,rule) {
             value=!t.currentHP || t.srdRegenerating ? 2 : 1-t.currentHP/t.maxHP
         } else {
             if (has(t,rule.condition) || key===visage &&
-                (t.conditionImmunities.includes("frightened") || protectedFromControl(ctx,t,"frightened"))) continue
+                (resistsCondition(actor,t,"frightened") || protectedFromControl(ctx,t,"frightened"))) continue
             const ability=rule.ability
             const advantage=!!action.srd.magical && !!t.srd?.monster?.magicResistance ||
                 rule.condition==="frightened" && (knows(t,"brave") || knows(t,"steel-will"))

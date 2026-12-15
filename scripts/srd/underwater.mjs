@@ -1,4 +1,4 @@
-import {aquaticRespiration, underwater, needsAir} from "../scene/water.mjs"
+import {aquaticRespiration, underwater, needsAir, racialBreath, skinBreathing} from "../scene/water.mjs"
 import {elevationOf,verticalPosition} from "./flight.mjs"
 
 export function ascend(ctx,t,entry) {
@@ -20,12 +20,22 @@ export function breath(ctx,phase) {
         const walk=actor.srdEffects?.find(e=>e.key==="water-walk")
         if (walk) ascend(ctx,actor,walk)
     }
+    const race=racialBreath(actor)
     if (!needsAir(actor)) {
+        if(phase==="end" && race?.mode==="skin" && underwater(actor) && skinBreathing(actor) &&
+            !actor.srd?.aquatic && !actor.srd?.wards?.mantaUp && !actor.srd?.wards?.air &&
+            !actor.srdEffects?.some(e=>!e.removed && (e.key==="water-breathing" || e.aquatic)))
+            actor.skinBreathSpent=(actor.skinBreathSpent||0)+1
         if (actor.srdBreath) delete actor.srdBreath
         return
     }
     const con=actor.abilityMods?.con ?? 0
-    const air=actor.srdBreath??={left:Math.max(5,10*(1+con)),reserve:Math.max(1,con)}
+    if(race?.mode==="endless" && !actor.srdSmother && sim.canAct(actor)){
+        if(actor.srdBreath)delete actor.srdBreath
+        return
+    }
+    const left=Math.max(5,10*(1+con),race?.mode==="hold"?race.rounds:0)
+    const air=actor.srdBreath??={left,reserve:Math.max(1,con)}
     if (actor.srdSmother) {
         air.left=0
         air.smother=true
@@ -66,7 +76,7 @@ export function swimForAction(ctx,action,range,movement) {
         (p.elevation===water.surface || state.world.waterAt(actor,p)))
     if (!point) return false
     const origin=actor.position
-    if (!actor.disengaged && sim.resolveOpportunityAttacks(state,actor,origin,point,roller,roundStats,movement.voluntary)===false) return false
+    if ((!actor.disengaged || state.sentries) && sim.resolveOpportunityAttacks(state,actor,origin,point,roller,roundStats,movement.voluntary)===false) return false
     const distance=Math.abs(point.elevation-z)
     if (!sim.canAct(actor) || sim.getWinner(state) || actor.position!==origin || movement.left()<rate*distance) return false
     actor.position=point

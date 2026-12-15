@@ -1,3 +1,4 @@
+import {stayAwake,leaveDying} from "../origins/dying.mjs"
 import {maskLamps} from "./lantern.mjs"
 import {rebaseSight} from "./vision-items.mjs"
 import {retainedSpell} from "./ability-items.mjs"
@@ -198,8 +199,14 @@ export function transform(ctx, target) {
     const body = beast(ctx,form,target.id,target.team)
     const retainsFeatures = wild || ctx.key === "shapechange"
     const remaining = wild ? Math.floor(druidLevel(target)/2) * 600 : ctx.rule.rounds
+    const wasAwake=!!target.awakeAtZero
+    if(wasAwake)leaveDying(ctx,target)
     resetMovement(target)
     const original = {}
+    if(wasAwake){
+        original.lifeState=target.lifeState
+        target.lifeState="active"
+    }
     const reconcile=bodyResources(ctx,target,body,original,retainsFeatures)
     applyBody(target,body,original,retainsFeatures,retainsFeatures || ctx.key==="animal-shapes")
     releaseStomach(ctx,target)
@@ -256,6 +263,7 @@ export function transform(ctx, target) {
     if (harmless) (ctx.state.srdHarmless??=new Set()).add(target)
     const entry=attach(ctx,target,{form:true,profile:form.key,original,remaining,onDetach(next) {
         if (target.srdForm===entry) delete target.srdForm
+        if(wasAwake)stayAwake(next,target)
         if (target.srdBaseSight!=null) rebaseSight(target)
         if (harmless) next.state.srdHarmless.delete(target)
         reconcile?.()

@@ -1,5 +1,8 @@
+import { createRng } from "../combat/random.mjs";
+import { studyInvocations } from "../origins/invocations.mjs";
 import { grantPactSpells } from "./spells.mjs";
 import { raceGrants, raceTraits } from "./ancestry.mjs";
+import { advanceOrigin, applyOrigin, standardScores } from "../origins/documents.mjs";
 
 const PRIMARY = {
   barbarian: "str con dex", bard: "cha dex con", cleric: "wis con str", druid: "wis con dex",
@@ -62,10 +65,15 @@ function chooseDragonbornAncestry({ actor, race, catalog, entries, pickItem, sou
   trait.value.chosen = ["dr:" + damage];
 }
 
-function improve({ actor, classId, cls, add, catalog, pick, sourceId }, a) {
+export function originScores(actor, classId) {
+  return standardScores(actor, PRIMARY[classId].split(" "));
+}
+
+function improve({ actor, classId, cls, add, catalog, pick, sourceId, origin }, a) {
   const abilities = actor.system.abilities;
   // Grappler is the only optional feat in this SRD. Its 2014 prerequisite is Strength 13.
-  if (catalog.allowFeats && abilities.str.value >= 13 && !actor.items.some(i => i.system.identifier === "grappler")) {
+  if (origin.source !== "rebreya" && origin.decisions?.gift !== "grappler" && catalog.allowFeats &&
+      abilities.str.value >= 13 && !actor.items.some(i => i.system.identifier === "grappler")) {
     const feat = catalog.get("Compendium.dnd5e.classfeatures.Item.Dop1RcU5UdhSVLYS");
     const selected = pick("improvement-" + a.level, "Развитие · ур. " + a.level, [
       { id: "asi", label: "Повышение характеристик" }, { id: sourceId(feat), label: "Борец" }
@@ -79,7 +87,7 @@ function improve({ actor, classId, cls, add, catalog, pick, sourceId }, a) {
   const order = new Set([...PRIMARY[classId].split(" "), ...Object.keys(ABILITIES)]);
   const assignments = {};
   for (let slot = 1; slot <= a.configuration.points; slot++) {
-    const pool = [...order].filter(id => abilities[id].value < 20 && (assignments[id] ?? 0) < a.configuration.cap);
+    const pool = [...order].filter(id => abilities[id].value < (origin?.source==="rebreya" ? Math.max(20,abilities[id].max||0) : 20) && (assignments[id] ?? 0) < a.configuration.cap);
     const id = pick(`asi-${a.level}-${slot}`, `Повышение характеристики · ур. ${a.level} · ${slot}`,
       pool.map(id => ({ id, label: `${ABILITIES[id]} ${abilities[id].value} → ${abilities[id].value + 1}` })));
     abilities[id].value++;
@@ -88,7 +96,7 @@ function improve({ actor, classId, cls, add, catalog, pick, sourceId }, a) {
   a.value = { type: "asi", assignments };
 }
 
-function applyTrait({ actor, pick }, a) {
+function applyTrait({ actor, pick, origin }, a) {
   const { skills, tools, traits, abilities } = actor.system;
   const expertise = a.configuration.mode === "expertise";
   const prior = a.value?.chosen ?? [];
@@ -108,7 +116,17 @@ function applyTrait({ actor, pick }, a) {
       return [id];
     });
     for (let i = 0; i < count; i++) {
-      const legal = expanded.filter(id => (bag(id)[keyOf(id)]?.value ?? 0) === (expertise ? 1 : 0));
+      let legal = expanded.filter(id => (bag(id)[keyOf(id)]?.value ?? 0) === (expertise ? 1 : 0));
+      // The starter may already own the whole class list after the species grants.
+      // Only then replace a duplicate proficiency with another of the same kind.
+      if (!legal.length && origin.source !== "srd" && expanded.every(id => id.startsWith("skills:"))) {
+        legal = Object.keys(skills).filter(k => (skills[k].value ?? 0) === (expertise ? 1 : 0))
+          .map(k => "skills:" + k);
+        if (!legal.length) {
+          origin.notes.add("Все доступные навыки уже выбраны · уровень " + a.level);
+          break;
+        }
+      }
       const title = expertise ? "Компетентность" : isTool(pool[0]) ? "Инструмент" : "Навык";
       const id = pick(`trait-${a._id}-${i}`, `${title} · ур. ${a.level} · ${i + 1}`,
         legal.map(id => ({ id, label: SKILLS[keyOf(id)] ?? keyOf(id) })), prior[i]);
@@ -137,6 +155,7 @@ function prepareTraits(ctx, traits) {
       }
     }
   }
+  if (ctx.origin.source !== "srd") return applyOrigin(ctx, ctx.origin.scores, SKILLS);
   if (ctx.changedRace) raceTraits(ctx, SKILLS);
   for (const a of traits) applyTrait(ctx, a);
 }
@@ -190,18 +209,27 @@ function grantDwarvenToughness({race,catalog,sourceId,entries,add}) {
 
 export function progressClass(ctx) {
   const { actor, classId, level, cls, owners, entries, catalog, add, race } = ctx;
-  if (ctx.changedRace) raceGrants(ctx, PRIMARY[classId], ABILITIES);
+  const custom = ctx.origin.source !== "srd";
+  if (ctx.changedRace && !custom) raceGrants(ctx, PRIMARY[classId], ABILITIES);
   if (race.system.identifier === "dragonborn") chooseDragonbornAncestry(ctx);
   const all = owners.flatMap(owner => entries(owner).map(a => ({ owner, a })))
     .filter(({ a }) => a.classRestriction !== "secondary" && a.level <= level)
     .sort((x, y) => x.a.level - y.a.level || Number(x.a.configuration.mode === "expertise") - Number(y.a.configuration.mode === "expertise"));
   prepareTraits(ctx, all.filter(({ a }) => a.type === "Trait").map(({ a }) => a));
-  for (const { owner, a } of all) {
-    if (a.type === "AbilityScoreImprovement") improve(ctx, a);
-    if (a.type === "ItemGrant") {
-      a.value = { added: {} };
-      for (const item of a.configuration.items) add(catalog.get(item.uuid), owner, a);
+  let cursor = 0;
+  for (let at = 1; at <= level; at++) {
+    let improvement;
+    while (cursor < all.length && all[cursor].a.level <= at) {
+      const { owner, a } = all[cursor++];
+      if (a.type === "AbilityScoreImprovement") improvement = a;
+      if (custom && a.type === "Trait") applyTrait(ctx, a);
+      if (a.type === "ItemGrant") {
+        a.value = { added: {} };
+        for (const item of a.configuration.items) add(catalog.get(item.uuid), owner, a);
+      }
     }
+    if (custom && advanceOrigin(ctx, at, improvement)) continue;
+    if (improvement) improve(ctx, improvement);
   }
   if (classId === "barbarian" && level === 20) {
     for (const id of ["str", "con"]) {
@@ -216,17 +244,30 @@ export function progressClass(ctx) {
   }
   const hp = entries(cls).find(a => a.type === "HitPoints");
   hp.value = { 1: "max" };
-  for (let n = 2; n <= level; n++) hp.value[n] = "avg";
   const die = Number((cls.system.hd?.denomination ?? cls.system.hitDice).slice(1));
   const mod = Math.floor((actor.system.abilities.con.value - 10) / 2);
   const dwarf = race.system.identifier === "hill-dwarf";
   const transferred = dwarf && grantDwarvenToughness(ctx);
-  const bonus = Number(classId === "sorcerer") + Number(dwarf);
+  const bonus = Number(classId === "sorcerer") + Number(dwarf) + (ctx.origin.hpPerLevel ?? 0);
   const health = actor.system.attributes.hp;
+  const dice = ctx.origin.hitDice;
+  let base = die + mod;
+  for (let n = 2; n <= level; n++) {
+    let value = "avg";
+    if (dice && n >= dice.from) {
+      // Comparing two builds or changing the final level must not reroll past levels.
+      const rng = createRng("tough:" + classId, n);
+      value = 0;
+      for (let k = 0; k < dice.count; k++) value = Math.max(value, 1 + Math.floor(rng() * die));
+    }
+    hp.value[n] = value;
+    base += Math.max(1, (value === "avg" ? die / 2 + 1 : value) + mod);
+  }
   // dnd5e multiplies the per-level bonus by character level when preparing HP.
   if (bonus) health.bonuses.level = String(bonus - Number(!!transferred) || "");
   health.max = null;
-  health.value = die + (die / 2 + 1) * (level - 1) + (mod + bonus) * level;
+  if (ctx.origin.hpBonus) health.bonuses.overall = String(ctx.origin.hpBonus);
+  health.value = base + bonus * level + (ctx.origin.hpBonus ?? 0);
   const xp = globalThis.CONFIG?.DND5E?.CHARACTER_EXP_LEVELS?.[level - 1];
   if (xp !== undefined) actor.system.details.xp.value = xp;
   customChoices(ctx);
@@ -261,16 +302,19 @@ export function prepareFeatures(ctx) {
         a.value ??= {};
         (a.value.added ??= {})[at] = {};
         const pool = a.configuration.pool.map(({ uuid }) => catalog.get(uuid));
+        if (ctx.styles?.has(at) && (a.title === "Fighting Style" ||
+          pool.some(item => item.system.type?.subtype === "fightingStyle"))) continue;
         for (let i = 0; i < count; i++) {
           const legal = pool.filter(item => !selected.has(sourceId(item)) && eligible(item, at, has, ctx.blastAt));
           const item = pickItem(`feat-${a._id}-${at}-${i}`, `${a.title || owner.name} · ур. ${at} · ${i+1}`, legal, prior[i]);
           const feature = add(item, owner, a, at);
-          if (ctx.classId === "warlock") grantPactSpells(ctx, feature);
+          if (ctx.classId === "warlock") grantPactSpells(ctx, feature, at);
           selected.add(sourceId(item));
         }
       }
     }
   }
+  studyInvocations(ctx, has, eligible);
   if (has("beguiling-influence")) {
     for (const skill of ["dec", "per"]) actor.system.skills[skill].value ||= 1;
   }

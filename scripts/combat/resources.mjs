@@ -46,13 +46,32 @@ export function activityCosts(item, activity, actor, targets, resolve) {
     return Array.from(costs.values())
 }
 
+// Metamagic can mix class and feat points. The latter must remain
+// unavailable to every other feature consuming Font of Magic.
+function metamagicShare(actor,action) {
+    const feat=actor?.srd?.origins?.rules.metamagic?.find(r=>r.resource)?.resource
+    const base=actor?.srd?.poolKeys?.["font-of-magic"]
+    if(!feat || !base || feat===base)return
+    const last=action.costs.at(-1)
+    if(last.key===base || last.key===feat)return {base,feat,last}
+}
+
 export function canPay(actor, action) {
-    return !action.costs?.length || action.costs.every(c => !c.error && (actor?.pools?.[c.key] ?? c.remaining) >= (c.minimum ?? c.cost))
+    if(!action.costs?.length)return true
+    const shared=action.srd?.metamagic && metamagicShare(actor,action)
+    return action.costs.every(c=>!c.error && ((actor?.pools?.[c.key]??c.remaining)+
+        (shared && c===shared.last?actor.pools[c.key===shared.base?shared.feat:shared.base]??0:0))>=(c.minimum??c.cost))
 }
 export function payCosts(actor, action, record) {
-    for (const {key, label, remaining, cost} of action.costs ?? []) {
+    const shared=action.srd?.metamagic && action.costs?.length && metamagicShare(actor,action)
+    for (const c of action.costs ?? []) {
+        const {key,label,remaining,cost}=c
         if (cost===0) continue
-        actor.pools[key] = (actor.pools[key] ?? remaining) - cost
+        if(shared && c===shared.last){
+            const use=Math.min(cost,actor.pools[shared.feat]??0)
+            actor.pools[shared.feat]-=use
+            if(cost>use)actor.pools[shared.base]=(actor.pools[shared.base]??remaining)-(cost-use)
+        }else actor.pools[key] = (actor.pools[key] ?? remaining) - cost
         // Display names cannot disambiguate two embedded copies of a device.
         if (action.srd?.activeItem) {
             const spent=actor.srdItemCosts??=Object.create(null)

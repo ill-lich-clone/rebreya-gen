@@ -1,4 +1,6 @@
-import {spiderShoes} from "./movement-effects.mjs"
+import {diveForAction} from "../origins/dive.mjs"
+import {duelMove} from "../origins/compulsion.mjs"
+import {spiderGrip,spiderShoes} from "./movement-effects.mjs"
 import { attach, detach, effect, has } from "./core.mjs"
 import { ethereal } from "../scene/space-guards.mjs"
 import { settleFalls } from "./falling.mjs"
@@ -40,13 +42,13 @@ export function setAirborne(t,floor) {
 
 export function checkFlight(ctx,target) {
     if (target.srdClimbing && !target.srdIsolated) {
-        if (target.currentHP>0 && (spiderShoes(target) || effect(target,"spider-climb")) && !has(target,"prone") &&
+        if (target.currentHP>0 && (target.monkStride || spiderGrip(target) || spiderShoes(target) || effect(target,"spider-climb")) && !has(target,"prone") &&
             !has(target,"unconscious") && !has(target,"paralyzed") && ctx.state.world.clinging(target)) return
         delete target.srdClimbing
         ctx.state.srdClimbers?.delete(target)
     }
     if ((!target.flying && target.srdFlightFloor==null) || target.srdIsolated || target.dead ||
-        target.srdSuspended?.size || ethereal(target) || flyingByMagic(target) || effect(target,"feather-fall")) return
+        target.srdSuspended?.size || ethereal(target) || flyingByMagic(target) || effect(target,"feather-fall") || effect(target,"earthbind")) return
     if (target.movement?.fly && (target.srd?.hover || target.currentHP>0 && !has(target,"prone") && !has(target,"restrained") &&
         !has(target,"grappled") && !has(target,"paralyzed") && !has(target,"stunned") && !has(target,"unconscious"))) return
     const floor=ground(ctx.state,target)
@@ -90,6 +92,7 @@ export function flyForAction(ctx,action,range,movement,border=false) {
     const budget=border ? movement.left()/2 :
         Math.min(movement.left(),Math.max(0,actor.movement.fly+(actor.movementBonusFeet || 0)-(actor.movementSpent || 0)))
     if (budget<1) return false
+    if(!border && actor.srd?.origins?.rules.dive && diveForAction(ctx,target,action,range,floor,movement,budget))return true
     const ranged=range>=20 && !action.tags.includes("melee")
     let desired
     if (Math.abs(goal-current)>range) desired=goal-Math.sign(goal-current)*range
@@ -106,7 +109,8 @@ export function flyForAction(ctx,action,range,movement,border=false) {
     })
     if (!point) return false
     const distance=Math.abs(point.elevation-current), cost=border?2*distance:distance, origin=actor.position
-    if (!actor.disengaged && sim.resolveOpportunityAttacks(state,actor,origin,point,roller,roundStats,movement.voluntary)===false) return false
+    if (actor.originDuel && !duelMove(ctx,point))return false
+    if ((!actor.disengaged || state.sentries) && sim.resolveOpportunityAttacks(state,actor,origin,point,roller,roundStats,movement.voluntary)===false) return false
     if (!sim.canAct(actor) || sim.getWinner(state) || actor.position!==origin || !(border?effect(actor,"etherealness"):actor.movement.fly) || movement.left()<cost) return false
     actor.position=point
     actor.movementSpent=(actor.movementSpent || 0)+cost
@@ -140,4 +144,16 @@ export function wingLift(ctx,speed,allowed) {
     } finally {
         actor.disengaged=previous
     }
+}
+
+export function earthboundDescent(ctx,entry){
+    const {state,sim,roller,roundStats}=ctx
+    const t=entry.target
+    if(!t.flying || t.movement?.fly || entry.lastDescent===state.round || t.dead || t.srdIsolated)return
+    entry.lastDescent=state.round
+    const floor=ground(state,t)
+    const next=verticalPosition(state,t,Math.max(floor,elevationOf(t)-60))
+    if(next)t.position=next
+    setAirborne(t,floor)
+    if(next)sim.moved(state,t,roller,roundStats,0)
 }

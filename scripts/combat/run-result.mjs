@@ -1,3 +1,6 @@
+import {servantCard} from "../origins/servant.mjs"
+import {challengeRating} from "../srd/core.mjs"
+import {bondFor} from "../origins/summoner.mjs"
 import {summoningItem} from "../srd/summon-item-sources.mjs"
 import {srdRule} from "../srd/rules.mjs"
 import {animated,animationCost,animationLimit} from "../srd/animation.mjs"
@@ -23,11 +26,16 @@ export function expectedParticipants({combatants,scene}) {
     for(const fighter of combatants) {
         if(fighter.excluded) continue
         const mandatory=fighter.team==="party" || fighter.team==="enemy" && (!scene || fighter.start)
-        const entry={baseId:fighter.baseId,team:fighter.team,mandatory,
+        const entry={servant:servantCard(fighter),baseId:fighter.baseId,team:fighter.team,mandatory,
             summoning:fighter.actions?.filter(a=>a.executable && !a.disabled && (isCalling(a.srd?.key) || ["ooze-split","children-of-the-night","create-specter","finger-of-death","magic-jar","wand-of-wonder","antimagic-field"].includes(a.srd?.key))),
+            ...(fighter.srd?.origins?.rules["summon-boost"] && {bond:bondFor(fighter)}),
             aid:fighter.actions?.filter(a=>a.executable && !a.disabled && a.srd?.key==="aid"),
             ...(fighter.srd?.split && {splitRank:fighter.srd.sizeRank,splitMax:fighter.maxHP}),
             humanoid:(fighter.srd?.kind || fighter.creatureType)==="humanoid",
+            ...((fighter.srd?.kind||fighter.creatureType)==="beast" && fighter.cr!=="" && fighter.cr!=null &&
+                {beastRating:challengeRating(fighter.cr)}),
+            ...(fighter.srd?.origins?.rules.tame && fighter.actions?.some(x=>x.srd?.originKey==="tame" && !x.disabled) &&
+                {trainer:fighter.level}),
             initialHP:Math.min(fighter.currentHP,fighter.maxHP),ammoKinds:fighter.srd?.ammoKinds}
         for(let i=0;i<copyCount(fighter,scene);i++) {
             const id=copyId(fighter,i)
@@ -183,6 +191,13 @@ function paidGroups(check) {
             if (action.srd.key==="children-of-the-night" || action.srd.key==="create-specter") {
                 if (!monsterReceipt(check,owner,receipt,group)) return false
             } else if (receipt.corpse!=null || receipt.called!=null) return false
+            if(action.srd.key==="infused-servant"){
+                if(i!==0 || count!==1 || slot!==0 || receipt.planned!==1 ||
+                    first.initialHP!==action.hp || first.summonProfile!==action.srd.key ||
+                    first.initiative!==owner.initiative || !Number.isFinite(owner.initiative) ||
+                    owner.dead && controlled || first.firstTurnRound!==receipt.round)return false
+                continue
+            }
             const item=summoningItem(action.srd.key)
             if (item?.shared && count && first.initiative!==owner.initiative) return false
             if (item && (item.horn ? receipt.planned<item.horn*2 || receipt.planned>item.horn*5 :
@@ -297,6 +312,9 @@ function participants(list,team,check,category="") {
                 const card=owner.summoning?.find(a=>a.id===row.summonAction && a.srd.key===row.summonSource)
                 if (!profile || row.suppressed || row.summonedById!==row.createdById || profile.hp!==row.initialHP ||
                     (profile.key==="specter")!==(row.summonSource==="create-specter") || !groupMember(check,row,card)) return false
+            } else if (row.summonSource==="infused-servant") {
+                if(row.summonedById!==row.createdById || owner.servant?.id!==row.summonAction ||
+                    !groupMember(check,row,owner.servant))return false
             } else if (row.summonSource==="ooze-split") {
                 const split=owner.summoning?.find(a=>a.id===row.summonAction && a.srd.key==="ooze-split")
                 if (!groupMember(check,row,split)) return false
@@ -316,7 +334,13 @@ function participants(list,team,check,category="") {
             check.survivor=true
             if(!row.banished) check.presentParty=true
         }
-        if(row.engaged && !row.dead && row.currentHP>0) check[team]=true
+        if(row.tamedBy!==undefined){
+            const trainer=check.members.get(row.tamedBy)
+            if(!input || !row.engaged || row.dead || row.currentHP<=0 || !trainer || trainer.team===row.team ||
+                !(trainer.trainer>input.beastRating) || !row.conditions?.some(c=>c.id==="charmed" &&
+                    c.sourceCombatantId===row.tamedBy))return false
+            ;(check.tamers??=new Set()).add(row.tamedBy)
+        }else if(row.engaged && !row.dead && row.currentHP>0) check[team]=true
     }
     return true
 }
@@ -337,6 +361,7 @@ export function validResult(result,limit,expected) {
         (result.winner==="party" && (check.enemy || !check.presentParty)) ||
         (result.winner==="noContact" && (!expected.hasScene || check.enemy || result.rounds!==0)) ||
         !Array.isArray(result.warnings) || !result.warnings.every(w=>typeof w==="string")) return false
+    if(check.tamers)for(const id of check.tamers)if(!check.seen.get(id)?.actionUses["Вожак"])return false
     for (const row of result.roundStats) {
         if (!row || typeof row.firstPartyDrop!=="boolean" || !rounds.every(k=>quantity(row[k]))) return false
     }

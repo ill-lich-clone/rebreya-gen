@@ -175,6 +175,9 @@ function chargeProfile(item,activities,profile) {
     return profile
 }
 
+export const cursedAxe=i=>i.type==="weapon" && i.system?.equipped && i.system.attuned &&
+    i.system.magicAvailable!==false && i.system.identified!==false && profiles.get(source(i))?.key==="berserker-axe"
+
 export function weaponProfile(item,actor,activities) {
     const id=source(item)
     if (specialWeapons.has(id)) return specialWeaponProfile(id,item,actor,activities,{dice,linkedCharge,values,saveDC})

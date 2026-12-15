@@ -4,12 +4,14 @@ import {getArmorClass} from "./armor.mjs"
 import {active,canReact,takeReaction,heal,attach,canHear,canSee,canSpeakCommand,effect,has,nearby,save} from "./core.mjs"
 import {antimagicAt,ethereal} from "../scene/space-guards.mjs"
 
-function understands(speaker,listener) {
+export function understands(speaker,listener) {
     if (speaker===listener) return true
     const a=speaker.srd,b=listener.srd
+    if(a?.origins?.rules["sea-talk"] && b?.swim>0 || b?.origins?.rules["sea-talk"] && a?.swim>0)return true
     if (a?.languages && !a.languages.length && !a.otherLanguages ||
         b?.languages && !b.languages.length && !b.otherLanguages) return false
     return !a?.languages || !b?.languages || a.otherLanguages || b.otherLanguages ||
+        a.features?.["tongue-of-the-sun-and-moon"] || b.features?.["tongue-of-the-sun-and-moon"] ||
         a.languages.some(l=>b.languages.includes(l) || l==="all") || b.languages.includes("all")
 }
 

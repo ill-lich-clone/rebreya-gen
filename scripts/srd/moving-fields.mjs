@@ -1,5 +1,5 @@
 import {igniteSphere} from "./fire.mjs"
-import {canSee,detach,dispelOverlappingLights,effect,inside,syncZones} from "./core.mjs"
+import {attach,canSee,detach,dispelOverlappingLights,effect,inside,syncZones} from "./core.mjs"
 import {refreshOccupants} from "./weather.mjs"
 import {fieldControl} from "./field-control.mjs"
 import {placement,withinReach} from "./projections.mjs"
@@ -21,7 +21,7 @@ export function blockedByMoon(state,target) {
 export function startMobile(ctx,entry) {
     if (entry.removed) return
     if (ctx.key==="moonbeam") fieldControl(ctx,entry,"action")
-    else if (ctx.key==="flaming-sphere") fieldControl(ctx,entry,"bonus")
+    else if (ctx.key==="flaming-sphere" || ctx.key==="dust-devil") fieldControl(ctx,entry,"bonus")
 }
 
 function moveBeam(state,entry,t) {
@@ -42,7 +42,7 @@ function spherePlan(ctx,entry,t) {
     const start=entry.zone.position
     const piece={id:entry.id,position:start,size:{width:1,height:1},speed:30,srdSphere:true,
         etherealPlane:entry.zone.etherealPlane,ignoredTerrain:["all"]}
-    if (withinReach(ctx,piece,t)) return {position:start,ram:true}
+    if (withinReach(ctx,piece,t)) return entry.key==="dust-devil"?undefined:{position:start,ram:true}
     const route=[]
     let left=30
     if (state.world) {
@@ -97,10 +97,14 @@ export function moveField(ctx,target,trigger) {
     const entry=effect(actor,key)
     if (!entry || !fieldPlan || entry.follow!==action) return
     if (entry.zone.position!==fieldPlan.position) {
-        if (fieldPlan.route && (state.webCount || state.srdObjects?.length)) {
+        if (key==="flaming-sphere" && fieldPlan.route && (state.webCount || state.srdObjects?.length)) {
             for (const position of fieldPlan.route) igniteSphere(ctx,position,2.5)
         }
         entry.zone.position=fieldPlan.position
+        if(key==="dust-devil" && state.world?.terrainAt && fieldPlan.route?.some(p=>
+            ["sand","dust","dirt","gravel"].some(type=>state.world.terrainAt(actor,type,p))))
+            attach({...ctx,action:entry.action,concentrationId:entry.concentrationId},actor,
+                {key:"dust-cloud",remaining:1,zone:{kind:"fog",radius:10,position:{...fieldPlan.position},blockedByWalls:true}})
         dispelOverlappingLights(ctx)
         if (entry.removed) return
         syncZones(state)
@@ -108,6 +112,6 @@ export function moveField(ctx,target,trigger) {
         entry.locked?.clear()
         sim.emit(state,"zones",actor)
     }
-    if (fieldPlan.ram) trigger({...ctx,action:entry.action,castSaves:entry.castSaves,castDamage:entry.castDamage},
+    if (key==="flaming-sphere" && fieldPlan.ram) trigger({...ctx,action:entry.action,castSaves:entry.castSaves,castDamage:entry.castDamage},
         entry,target,"ram")
 }

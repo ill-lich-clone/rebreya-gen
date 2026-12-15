@@ -133,6 +133,8 @@ function reachesCloud(state,wind,cloud) {
     const grid=state.world?.grid ?? ordinary
     const a=body(grid,z.position), b=body(grid,f.position)
     if (a.levelId!==b.levelId) return false
+    if(z.wardingWind)return Math.hypot(grid.feet*(a.x-b.x),grid.feet*(a.y-b.y),a.elevation-b.elevation)<=f.radius+z.radius &&
+        state.world?.lineOfEffect?.(wind.actor,center(f.position,f))!==false
     const gust=z.kind==="gust"
     const q=gust ? nearest(b,a.x,a.y,a.x+z.dx*z.radius/grid.feet,a.y+z.dy*z.radius/grid.feet) :
         nearest(b,...z.segment)
@@ -145,7 +147,7 @@ function reachesCloud(state,wind,cloud) {
 }
 
 function blownAway(ctx,entry) {
-    if (!ctx.state.srdZones.some(w=>(w.zone.kind==="gust" || w.zone.kind==="windWall") && reachesCloud(ctx.state,w,entry))) return false
+    if (!ctx.state.srdZones.some(w=>(w.zone.kind==="gust" || w.zone.kind==="windWall" || w.zone.wardingWind) && reachesCloud(ctx.state,w,entry))) return false
     removeField(ctx,entry)
     return true
 }
@@ -163,4 +165,10 @@ export function inGust(ctx,z,t) {
     return along>0 && along<=60 && Math.abs(x*z.dy-y*z.dx)*grid.feet<=5 &&
         origin.levelId===point.levelId && Math.abs(point.elevation-origin.elevation)<=5 &&
         ctx.state.world?.lineOfEffect?.(ctx.actor,t)!==false
+}
+
+export function clearWind(ctx,entry){
+    const next={...ctx,actor:entry.actor}
+    extinguish(next,t=>inside(ctx.state,entry,t))
+    if(ctx.state.srdZones.length>1)disperse(next,entry)
 }

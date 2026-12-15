@@ -42,7 +42,7 @@ export function orderFollowers(ctx,{deferCompanions=false,companionsOnly=false}=
     if (!actor.srdFollowers?.size || !active(ctx,actor) || actor.srdOrder || actor.srdIsolated || actor.srdFrozen) return
     let paid, count=0
     for(const entry of companionsOnly ? actor.srdCompanions : actor.srdFollowers) {
-        if (entry.natural && deferCompanions) continue
+        if ((entry.natural || entry.servant) && deferCompanions) continue
         const {target,key}=entry
         if(entry.ordered || entry.defendOnly || entry.removed || entry.ownerTeam!==actor.team || target.team!==actor.team ||
             target.dead || target.engaged===false || target.srdIsolated || target.srdOrder || has(target,"unconscious")) continue
@@ -50,7 +50,7 @@ export function orderFollowers(ctx,{deferCompanions=false,companionsOnly=false}=
         if (range!=null) {
             if(ethereal(actor)!==ethereal(target) || sim.distance(state,actor,target)>range) continue
         } else if (!canSpeakCommand(actor) || !canHear(ctx,target,actor,120)) continue
-        if (entry.natural || bonusOrder(key) && paid!==key) {
+        if (entry.natural || entry.servant || bonusOrder(key) && paid!==key) {
             if (actor.bonusSpent || actor.srdSlowed && actor.turnActionSpent) continue
             actor.bonusSpent=true
             if (actor.srdSlowed) {
@@ -100,7 +100,7 @@ export function bindGroup(ctx,members,options) {
             loseControl(ctx,entry)
         } else linkFollower(entry)
     }
-    orderFollowers(ctx)
+    if(!options?.servant)orderFollowers(ctx)
 }
 
 // Keep real initiative for bodies restored later. New companions use the
@@ -112,7 +112,10 @@ export function companionTurns(sim,state,actor,roller,roundStats) {
         if (sim.getWinner(state)) break
         if (removed || t.dead || t.srdSharedRound===state.round) continue
         t.srdSharedRound=state.round
+        const command=t.srdCommand
+        if(command?.servant && !actor.dead && !sim.canAct(actor))command.ordered=true
         sim.playTurn(state,t,roller,roundStats)
+        if(command?.servant)command.ordered=false
     }
 }
 

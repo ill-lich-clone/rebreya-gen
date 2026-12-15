@@ -1,3 +1,4 @@
+import {canInteract,useInteraction} from "../origins/interactions.mjs"
 import {refreshSenses} from "./detection.mjs"
 import {ethereal} from "../scene/space-guards.mjs"
 import {prismWeather} from "./prism-layers.mjs"
@@ -123,9 +124,9 @@ export function coverLight(ctx,{entry,covered}) {
     const {actor,state}=ctx
     if (!entry?.anchor || entry.removed || !entry.follows || !state.srdZones?.includes(entry) ||
         !["darkness","daylight","light","continual-flame"].includes(entry.key) || !active(ctx,actor) ||
-        actor.srdInteractionTurn===(state.srdTurn ?? 0) || !!entry.zone.covered===!!covered) return false
+        !canInteract(actor,state) || !!entry.zone.covered===!!covered) return false
     if (entry.anchor!==actor && (!entry.item || entry.item.srdBanished || !nearby(ctx,actor,entry.item,5))) return false
-    actor.srdInteractionTurn=state.srdTurn ?? 0
+    useInteraction(actor,state)
     for (const e of state.srdZones) {
         if (e.anchor===entry.anchor && e.heldId===entry.heldId && e.follows &&
             ["darkness","daylight","light","continual-flame"].includes(e.key)) e.zone.covered=!!covered

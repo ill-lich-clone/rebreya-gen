@@ -1,3 +1,20 @@
+import {isJoint} from "../origins/cooperation.mjs"
+import {readGem} from "./checks.mjs"
+import {share} from "../origins/rounding.mjs"
+import {cureBurn} from "../origins/burn.mjs"
+import {mayDefer} from "../origins/casters.mjs"
+import {takeSaveMargin} from "./core.mjs"
+import {doesNotBreathe} from "../scene/water.mjs"
+import {whisperSave,fleeWhispers,lifeChannel} from "../origins/moons.mjs"
+import {beforeCast} from "../origins/casters.mjs"
+import {raiseWaterWall} from "../origins/water-wall.mjs"
+import {clearWind} from "./weather.mjs"
+import {bindCrown,bindChallenge,challengeSpell} from "../origins/compulsion.mjs"
+import {earthboundDescent} from "./flight.mjs"
+import {registerSpellAura,preservesLife} from "../origins/auras.mjs"
+import {castEnchant} from "../origins/enchant.mjs"
+import {bloom,spendHitDice} from "../origins/hit-dice.mjs"
+import {runOrigin} from "../origins/actions.mjs"
 import {explainOpponent} from "../combat/master-tactics.mjs"
 import {targetedRule} from "./tactical-value.mjs"
 import {trueSight} from "./vision-items.mjs"
@@ -72,10 +89,12 @@ import { rollWonder } from "./wonder.mjs"
 
 function healTargets(ctx, targets) {
     const { actor, key, action, rule, roller, up, slot } = ctx
+    if (key==="mending")return spendHitDice(ctx,targets[0])
     if (key==="eat-berry") takeBerry(ctx)
     if (key === "lay-on-hands") return ctx.lay.cures ? treat(ctx,targets[0],ctx.lay.cures) : heal(ctx,targets[0],ctx.lay.cost)
     const {expression,spellHeal,bonus,preserve,pool:budget}=healingPlan(ctx)
-    let pool=budget
+    const factor=isJoint(action)?2:1
+    let pool=budget*factor
     if (key === "false-life") {
         const amount=roller.roll(expression)
         if (amount>actor.tempHP) offerTemporaryHP(actor,amount,attach(ctx,actor,{remaining:600}))
@@ -95,12 +114,15 @@ function healTargets(ctx, targets) {
             ctx.sim.refreshMaximumHP(target)
         }
         if (key === "regenerate") attach(ctx, target, { remaining: 600 })
-        if (key==="mass-heal" || key==="heal") treat(ctx,target,treatmentsFor(target,key))
-        const max = preserve ? Math.floor(target.maxHP / 2) : target.maxHP
+        if (key==="mass-heal" || key==="heal") {
+            cureBurn(ctx,target)
+            treat(ctx,target,treatmentsFor(target,key))
+        }
+        const max = preserve ? share(actor,target.maxHP) : target.maxHP
         const maximize = effect(target, "beacon-of-hope") || (spellHeal && knows(actor, "supreme-healing"))
         const amount = Math.min(healableHP(target), max - target.currentHP, pool, pool === Infinity ? (maximize ? roller.roll(maxed(expression)) : value) : Infinity)
         if (amount > 0) {
-            heal(ctx, target, amount + bonus)
+            heal(ctx, target, (pool===Infinity?amount*factor:amount)+bonus*factor)
             if (key==="revivify" && target.currentHP>0) ctx.sim.returnToScene(ctx.state,target)
             other ||= target !== actor
             pool -= amount
@@ -123,7 +145,8 @@ function attack(ctx, target, source=null) {
         if (intended) target=intended
         intended=null
         if (actor.srdSlowed && i) break
-        if (target.dead || target.currentHP <= 0 || !origin && !sim.canTarget(state, actor, target, action)) target = srdTargets(ctx)[0]
+        if (target.dead || target.currentHP <= 0 || !origin && !sim.canTarget(state, actor, target, action))
+            target = ctx.warTarget ? null : srdTargets(ctx)[0]
         if (!target) break
         const aim = { origin, candidates:()=>origin ? srdTargets(ctx).filter(t=>withinReach(ctx,origin,t)) : srdTargets(ctx), exclude:ctx.selected }
         const firstPart = ctx.castDamage ? (formula, critical) => rollSpellDamage(ctx, [{ formula,type:rule.damage }], critical)[0].amount : null
@@ -131,11 +154,13 @@ function attack(ctx, target, source=null) {
         if (!aim.target) continue
         intended=aim.intercepted
         target = aim.target
-        if (hit && key==="vampiric-touch") heal(ctx,actor,Math.floor(aim.primaryDamage/2))
+        if (hit && key==="vampiric-touch") heal(ctx,actor,share(actor,aim.primaryDamage))
         ctx.selected?.add(target)
         if (key==="acid-arrow" && !hit && !damage(ctx,target,spellAmount(ctx,formula,"acid",target),"acid",.5) &&
             target.srdFeyCharm) feyHarm(ctx,target)
         if (!hit || target.dead) continue
+        if (key==="ray-of-sickness" && !save(ctx,target,"con") && applyCondition(ctx,target,"poisoned"))
+            attach(ctx,target,{condition:"poisoned",remaining:1,expireEnd:true})
         if (key === "acid-arrow") attach(ctx, target, { delayed: (2 + up) + "d4", remaining: 1 })
         if (key === "ray-of-frost") {
             attach(ctx,target,{remaining:1})
@@ -148,6 +173,7 @@ function attack(ctx, target, source=null) {
 
 function resolveSave(ctx, targets) {
     const { key, action, actor, rule, roller, state, sim } = ctx
+    if (key==="wither-and-bloom") targets=bloom(ctx,targets)
     if (key==="sunburst") dispelDarkness(ctx,targets[0])
     const parts = saveParts(ctx)
     if (parts.some(p=>p.type==="fire")) igniteArea(ctx)
@@ -159,21 +185,28 @@ function resolveSave(ctx, targets) {
         damageDoubles(ctx,rolled)
     }
     for (const target of targets) {
+        const hand=key==="maximilians-earthen-grasp" && effect(actor,key)
+        const squeeze=hand?.held?.target===target && !hand.held.removed
+        if(hand?.held && !squeeze)detach(ctx,hand.held)
         const disadvantage=spellSaveDisadvantage(key,target)
-        const success = save(ctx, target, rule.ability, action.saveDC, { disadvantage })
-        const half = Boolean(action.spellLevel) && key !== "disintegrate" || !action.spellLevel && knows(actor, "potent-cantrip")
+        const half = Boolean(action.spellLevel) && key !== "disintegrate" && (!hand || squeeze) || !action.spellLevel && knows(actor, "potent-cantrip")
+        const success = key==="dissonant-whispers" && whisperSave(ctx,target) ||
+            save(ctx, target, rule.ability, action.saveDC, { disadvantage,half:!!action.spellLevel && half })
         const multiplier=key==="befuddlement" ? 1 : !action.spellLevel && half ?
             success ? .5 : 1 : half ? saveMultiplier(ctx,target,success,rule.ability) : success ? 0 : 1
         if (!multiplier && target.srdFeyCharm) feyHarm(ctx,target)
         if (multiplier) {
             const payload = key === "blight" && disadvantage ? [{ ...parts[0], amount: roller.roll(maxed(parts[0].formula)) }] : rolled
-            const result = sim.finalizeRolledTypedDamage(state, target, spellParts(actor,target,action,payload,roller), { multiplier })
+            const life=!success && actor.srd?.origins?.rules["black-moon"] && lifeChannel(ctx,target)
+            const hit=life?payload.map((p,i)=>i?p:{...p,amount:p.amount+life}):payload
+            const result = sim.finalizeRolledTypedDamage(state, target, spellParts(actor,target,action,hit,roller), { multiplier,action,actor })
             let amount=result.total
             if (key === "harm") amount = Math.min(amount, target.tempHP + Math.max(0, target.currentHP - 1))
             const before=target.currentHP+target.tempHP
             const alive=!target.dead
-            sim.applyDamage(state, actor, target, action, amount, ctx.roundStats, { adjusted: true, roller, parts:result.adjustedParts })
-            if (key==="harm" && !success && !immuneToDisease(target)) {
+            sim.applyDamage(state, actor, target, action, amount, ctx.roundStats, { adjusted: true, roller, parts:result.adjustedParts,
+                saveMargin:success?0:takeSaveMargin(ctx,target,action) })
+            if (key==="harm" && !success && !immuneToDisease(target) && !preservesLife(target)) {
                 const loss=before-target.currentHP-target.tempHP
                 if (loss>0 && loss>=(effect(target,key)?.hpLoss ?? 0)) {
                     attach(ctx,target,{hpLoss:loss,remaining:600})
@@ -185,6 +218,7 @@ function resolveSave(ctx, targets) {
             }
         }
         if (success) continue
+        if(key==="dissonant-whispers")fleeWhispers(ctx,target)
         if (key === "disintegrate" && !target.currentHP) {
             target.dead = true
             target.lifeState = "dead"
@@ -193,6 +227,15 @@ function resolveSave(ctx, targets) {
             if (target.summonedById) dismissSummon(ctx, target)
         }
         if (target.dead || !target.currentHP) continue
+        if (key==="tidal-wave")applyCondition(ctx,target,"prone")
+        if (key==="mind-spike"){
+            attach(ctx,target,{remaining:600,onDetach(){delete target.spikeBy}})
+            target.spikeBy=actor.id
+        }
+        if (hand && !squeeze && applyCondition(ctx,target,"restrained"))
+            hand.held=attach(ctx,target,{condition:"restrained",remaining:hand.remaining,escape:"str"})
+        if (key==="tashas-mind-whip")target.originWhip=attach(ctx,target,{remaining:1,expireOnTarget:true,
+            onDetach(){delete target.originWhip}})
         if (key === "thunderwave") push(ctx, target, 10)
         if (key === "vicious-mockery") attach(ctx, target, { remaining: 1, expireOnTarget: true })
         if (key === "befuddlement") feeblemind(ctx,target)
@@ -235,6 +278,8 @@ function control(ctx, target) {
     if (!condition) ctx.sim.involveTarget(ctx.state,actor,target,"контроль")
     if (key==="faerie-fire") return true
     const entry = attach(ctx, target, {condition,remaining:key==="wand-of-paralysis"?ctx.action.srd.rounds:controlDuration(ctx)})
+    if (key==="compelled-duel")bindChallenge(entry)
+    if (key==="crown-of-madness")bindCrown(entry)
     if (key==="bestow-curse") setCurse(ctx,entry)
     if (key==="enthrall") entry.onPhase=next=>{
         if (!next.sim.canAct(actor) || !canHear(next,target,actor,Infinity)) detach(next,entry)
@@ -369,19 +414,24 @@ export function zoneTrigger(ctx, entry, target, phase) {
         return
     }
     if (key === "stinking-cloud") {
-        if (!target.immunities.includes("poison") && !target.srd?.noBreath && !["undead","construct"].includes(kind(target))
+        if (!target.immunities.includes("poison") && !doesNotBreathe(target)
             && immersed(ctx.state,entry.zone,target) && !save(ctx, target, "con")) ctx.sim.spendTurnAction(target)
         return
     }
     if (!rule.dice) return
     const noSave=key==="wall-of-fire" && phase!=="cast"
     const shapechanger=key==="moonbeam" && hasShapechanger(target)
-    const saved=!noSave && save(ctx,target,rule.ability,ctx.action.saveDC,{disadvantage:!!shapechanger,ignoreCover:!!entry.zone.band})
+    const saved=!noSave && save(ctx,target,rule.ability,ctx.action.saveDC,{disadvantage:!!shapechanger,ignoreCover:!!entry.zone.band,half:true})
     if (shapechanger && !saved) revertShape(ctx,entry,target)
     const multiplier=noSave ? 1 : saveMultiplier(ctx,target,saved,rule.ability)
     const amount=ctx.initialZoneRoll ?? (multiplier ? spellAmount(ctx,dice(ctx),rule.damage,target) : 0)
     const type=key==="wall-of-thorns" && phase==="cast" ? "piercing" : rule.damage
-    const dealt=multiplier ? damage(ctx,target,amount,type,multiplier) : 0
+    const life=multiplier && !noSave && !saved && ctx.actor.srd?.origins?.rules["black-moon"]?lifeChannel(ctx,target):0
+    const dealt=multiplier ? damage(ctx,target,amount+life,type,multiplier) : 0
+    if (key==="dust-devil" && !saved && !target.dead){
+        const p=entry.zone.position,t=target.position
+        push(ctx,target,10,{vector:{x:t.x-p.x,y:t.y-p.y}})
+    }
     if (key === "guardian-of-faith" && (entry.dealt += dealt) >= 60) detach(ctx, entry)
 }
 
@@ -438,7 +488,7 @@ function strike(ctx, targets) {
 
 function follow(ctx) {
     const { actor, key, action } = ctx
-    const slot = ["sunbeam", "call-lightning", "vampiric-touch", "flame-blade", "eyebite", "telekinesis", "telekinetic-ring", "produce-flame"].includes(key) ? "action" : "bonus"
+    const slot = ["maximilians-earthen-grasp", "sunbeam", "call-lightning", "vampiric-touch", "flame-blade", "eyebite", "telekinesis", "telekinetic-ring", "produce-flame"].includes(key) ? "action" : "bonus"
     const next = new action.constructor({
         ...action, id: action.id + "-repeat", actionSlot: slot, costs: [], uses: 0, consumesSpellSlot: false,
         requiresSpellSlot: false, tags: ["repeat", key], srd: { ...action.srd, follow: true, vocal: false, level: ctx.slot }
@@ -468,15 +518,16 @@ function recordAction(ctx,candidates,slot,placement) {
 }
 
 export function runSrdAction(input, event) {
+    if(input.action.srd?.key==="origin")return runOrigin(input,event)
     const { actor, action, sim, state, roller } = input
     const key = keyOf(action)
     const rule = srdRule(key)
     if (!rule?.family || rule.family === "reaction" || !active(input, actor) || !srdAllowed(actor, action) ||
         (!input.prepaid && !sim.isActionAvailable(action, state.options, actor))) return false
-    const candidates = input.declaredBolt?.candidates ?? input.declaredSummon ?? input.declaredForms ?? input.declaredScene ?? srdTargets(input)
+    const candidates = input.warTarget ? [input.warTarget] : input.declaredBolt?.candidates ?? input.declaredSummon ?? input.declaredForms ?? input.declaredScene ?? srdTargets(input)
     if (!candidates.length) return false
     const ctx = { ...input, event, key, rule }
-    let placement
+    let placement=input.warTarget && candidates
     if (areaControl(key)) {
         placement=selectTargets(ctx,candidates)
         if (!placement.length) return false
@@ -549,10 +600,12 @@ export function runSrdAction(input, event) {
         travelPlane(ctx,true)
         return true
     }
-    const slot = sim.consumeAction(actor, paid) || (action.srd.level || action.spellLevel) + extra
+    if(state.mageSlayers)beforeCast(ctx)
+    const slot = sim.consumeAction(actor, paid,{state}) || (action.srd.level || action.spellLevel) + extra
     ctx.slot = slot
     ctx.up = Math.max(0, slot - (action.srd.baseLevel ?? action.spellLevel))
     recordAction(ctx,candidates,slot,placement)
+    if(action.srd.gem && !readGem(ctx))return true
     if (action.srd.origin === "chains-of-carceri") (actor.srdChains ??= new Set()).add(candidates[0].id)
     if (delaySpell(ctx,slot)) {
         if (action.srd.powerStaff && paid.costs.some(c=>c.key==="uses:"+action.sourceId && c.cost>0)) {
@@ -589,10 +642,13 @@ function resolvePaidAction(ctx,candidates,placement) {
         destroyForce(ctx)
         return true
     }
-    if (rule.concentration && !action.srd.follow && !(key==="bestow-curse" && slot>=5) && !(key==="major-image" && slot>=6)) {
-        if (actor.concentration) sim.endConcentration(state, actor, { reason: action.name })
+    if (rule.concentration && !action.srd.noConcentration && !action.srd.follow && !(key==="bestow-curse" && slot>=5) && !(key==="major-image" && slot>=6)) {
+        const defer=mayDefer(actor,action,rule)
+        if (actor.concentration && !defer) sim.endConcentration(state, actor, { reason: action.name })
         ctx.concentrationId = actor.id + "-" + action.id + "-" + (state.srdSerial = (state.srdSerial || 0) + 1)
-        actor.concentration = { id: ctx.concentrationId, actionName: action.name, level: slot }
+        const focus={ id:ctx.concentrationId, actionName:action.name, level:slot }
+        if(defer)ctx.pendingFocus={...focus,actor}
+        else actor.concentration=focus
     }
     if (ctx.sizeObject) {
         changeObject(ctx,ctx.sizeObject)
@@ -610,6 +666,7 @@ function resolvePaidAction(ctx,candidates,placement) {
         return true
     }
     let targets = guardSpell(ctx,placement ?? selectTargets(ctx, candidates),candidates)
+    if(action.tags.includes("spell"))challengeSpell(ctx,targets)
     if (ctx.areaFrame) ctx.areaFrame.targetId=targets[0]?.id
     if (targets[0] && state.options.showDecisionReasons && targetedRule(rule) && targets[0].team!==actor.team)
         explainOpponent(ctx,targets[0],rule.ability)
@@ -623,7 +680,7 @@ function resolvePaidAction(ctx,candidates,placement) {
         })
     }
     if (!targets.length) {
-        if (ctx.concentrationId) sim.endConcentration(state,actor,{reason:action.name})
+        if (ctx.concentrationId && !ctx.pendingFocus) sim.endConcentration(state,actor,{reason:action.name})
         return true
     }
     if (state.world && ["thunderwave","shatter","fireball","knock"].includes(key)) {
@@ -640,6 +697,27 @@ function resolvePaidAction(ctx,candidates,placement) {
     if (rule.repeat && !action.srd.follow) follow(ctx)
     if (action.srd.follow) ctx.concentrationId = effect(actor, key)?.concentrationId
     switch (rule.family) {
+        case "grant":
+            if(key==="aura-of-life" || key==="aura-of-purity")registerSpellAura(ctx,attach(ctx,actor))
+            else if(key==="wall-of-water")raiseWaterWall(ctx,targets[0])
+            else if(key==="warding-wind"){
+                const entry=attach(ctx,actor,{anchor:actor,follows:true,
+                    zone:{kind:"difficultTerrain",position:{...actor.position},radius:10,size:actor.size,
+                        blockedByWalls:true,exceptId:actor.id,auraBody:true,wardingWind:true}})
+                registerSpellAura(ctx,entry)
+                clearWind(ctx,entry)
+            }else if(key==="aura-of-vitality"){
+                if(action.srd.follow)healTargets({...ctx,slot:action.srd.level},targets.slice(0,1))
+            }else if(key==="earthbind"){
+                if(!save(ctx,targets[0],"str")){
+                    const entry=attach(ctx,targets[0])
+                    onFlightEnd(ctx,entry)
+                    earthboundDescent(ctx,entry)
+                }
+            }else if(key==="gust"){
+                if(!save(ctx,targets[0],"str"))push(ctx,targets[0],5)
+            }else castEnchant(ctx,targets[0])
+            break
         case "scene":
             if (ctx.scenePlan?.voice) raiseVoice(ctx)
             else if (ctx.scenePlan?.flame || ctx.scenePlan?.dismiss) changeBrightness(ctx)
@@ -756,6 +834,6 @@ function resolvePaidAction(ctx,candidates,placement) {
         default: throw new Error("Unknown SRD family " + rule.family)
     }
     finishDamage(ctx)
-    if (ctx.concentrationId && ![...(state.srdEffects || [])].some(e => e.concentrationId === ctx.concentrationId)) actor.concentration = null
+    if (ctx.concentrationId && actor.concentration?.id===ctx.concentrationId && ![...(state.srdEffects || [])].some(e => e.concentrationId === ctx.concentrationId)) actor.concentration = null
     return true
 }

@@ -107,14 +107,15 @@ export function legendarySave({sim,state,actor}) {
     return true
 }
 
-export function parry(ctx,{target,action,attackPart,d20,cover,attackTotal}) {
-    const bonus=target.srd?.monster?.parry
+export function parry(ctx,{target,action,attackPart,d20,cover,attackTotal},fencing=false) {
+    const bonus=fencing?target.proficiencyBonus:target.srd?.monster?.parry
     if (!bonus || d20===20 || !canReact(target) || !active(ctx,target)) return false
     const tags=attackPart?.tags ?? action.tags
     if (!tags?.some(t=>t==="melee" || t==="mwak" || t==="msak") || tags.includes("ranged")) return false
     const ac=getArmorClass(target,cover)
     if (attackTotal<ac || attackTotal>=getArmorClass(target,(cover??0)+bonus) || !canSee(ctx,target,ctx.actor)) return false
     const armed=target.actions.some(a=>a.type==="attack" && !a.disabled && a.tags.includes("melee") &&
+        (!fencing || a.tags.includes("finesse")) && !target.srdDropped?.has(a.sourceId) &&
         target.srd.heldObjects?.some(i=>i.sourceId===a.sourceId && !i.reserve))
     if (!armed || !takeReaction(target)) return false
     target.actionUses["Парирование"]=(target.actionUses["Парирование"] || 0)+1

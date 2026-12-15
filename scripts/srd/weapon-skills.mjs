@@ -1,3 +1,4 @@
+import {ammoEffect} from "../origins/supplies.mjs"
 import {physicalIndex} from "./aim-items.mjs"
 import { canSee, has, isWeapon } from "./core.mjs"
 
@@ -19,8 +20,9 @@ export function ammunitionFor(actor,items,weapon,action) {
         const bonus=magic ? Number(s.magicalBonus) : 0
         const row=magic && (bonus || s.properties?.has?.("mgc") || s.properties?.includes?.("mgc")) ?
             {...payment,magic:true,bonus:Number.isFinite(bonus)?bonus:0} : payment
-        if (declared) return [row]
-        stacks.push(row)
+        const prepared=ammoEffect(item,row)
+        if (declared) return [prepared]
+        stacks.push(prepared)
     }
     return stacks
 }
@@ -38,6 +40,13 @@ export function shotsLeft(actor,action) {
     return shots
 }
 
+function roundFrom(row,remaining){
+    const sharp=row.sharpened && remaining>row.remaining-row.sharpened
+    const artisan=row.artisanEdge && remaining>row.remaining-row.artisanEdge
+    return sharp || artisan ?
+        {...row,bonus:(row.bonus??0)+(sharp?1:0),sharp:true,edge:artisan?1:0}:row
+}
+
 export function payShot(actor,action,record) {
     if (action.srd.projectileObject && actor.srdDropped?.has(action.sourceId)) return false
     for(const row of action.srd.ammunition) {
@@ -46,7 +55,7 @@ export function payShot(actor,action,record) {
         actor.pools[row.key]=remaining-row.cost
         if (row.counter) actor.pools[row.counter]=(actor.pools[row.counter] ?? 0)+row.cost
         record(actor,row.label,row.cost)
-        return row
+        return roundFrom(row,remaining)
     }
     return false
 }
@@ -54,16 +63,19 @@ export function payShot(actor,action,record) {
 // Only the shot that consumed this stack gets its bonus. Do not mutate
 // the attack model shared by extra attacks, reactions or future rounds.
 export function shotPart(part,shot) {
-    if (!shot?.magic) return part
+    const flat=shot?.payload==="flat"
+    if (!shot?.magic && !shot?.sharp && !flat) return part
     const parts=part.damageParts?.length ? part.damageParts : [{formula:part.damageFormula,type:part.damageType}]
     const index=Math.max(0,physicalIndex(parts))
     const base=parts[index]
     if (!base.formula) return part
-    const formula=shot.bonus ? "("+base.formula+") + "+shot.bonus : base.formula
-    const tags=part.tags?.includes("magicWeapon") ? part.tags : [...(part.tags ?? []),"magicWeapon"]
+    const damage=(shot.bonus??0)+(shot.edge??0)
+    const formula=damage ? "("+base.formula+") + "+damage : base.formula
+    const tags=!shot.magic || part.tags?.includes("magicWeapon") ? part.tags : [...(part.tags ?? []),"magicWeapon"]
     const damageParts=parts.slice()
-    damageParts[index]={...base,formula,magical:true}
-    return {...part,tags,ammoBonus:shot.bonus,attackBonus:(part.attackBonus || 0)+shot.bonus,damageParts,
+    const type=flat && base.type==="piercing"?"bludgeoning":base.type
+    damageParts[index]={...base,formula,type,...shot.magic && {magical:true}}
+    return {...part,tags,damageType:index===0?type:part.damageType,ammoBonus:shot.bonus??0,attackBonus:(part.attackBonus || 0)+(shot.bonus??0),damageParts,
         damageFormula:parts.length===1 ? formula : damageParts.map(p=>p.formula).join(" + ")}
 }
 
@@ -77,7 +89,7 @@ export function previewShots(decision,action) {
         if (source.error || !(source.cost>0)) continue
         let stock=decision.actor.pools[source.key] ?? source.remaining
         while (stock>=source.cost && result.length<parts.length) {
-            result.push(shotPart(parts[result.length],source))
+            result.push(shotPart(parts[result.length],roundFrom(source,stock)))
             stock-=source.cost
         }
         if (result.length===parts.length) break

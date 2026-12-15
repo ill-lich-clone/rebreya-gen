@@ -27,18 +27,19 @@ export function pauseSize(target) {
     }
 }
 
-export function resize(ctx,entry,reduced=false,objectRank) {
+export function resize(ctx,entry,reduced=false,objectRank,steps=1) {
     const t=entry.target,{size,depth,weight,position}=t
     const rank=t.srd?.sizeRank, srdWeight=t.srd?.weight
     const base=entry.base={size,depth,weight,position,rank,srdWeight}
     entry.reduced=reduced
     const from=objectRank ?? rank ?? (Math.max(size.width,size.height)<1 ? 0 : bounded(Math.ceil(Math.max(size.width,size.height))+1))
-    const next=bounded(from+(reduced?-1:1))
+    const next=bounded(from+(reduced?-1:steps))
     const ratio=cells[next]/cells[from]
     const volume=entry.volume={width:size.width,height:size.height,depth:depth??1}
     if (!t.srdTight && next!==from) {
         const p={width:size.width*ratio,height:size.height*ratio,depth:(depth??1)*ratio,kind:t.creatureType}
         const anchor=ratio===1 ? position : formPosition(ctx.state,t,p)
+        if (!anchor && steps>1)return resize(ctx,entry,false,objectRank,1)
         if (anchor) {
             if (t.srd) t.srd.sizeRank=next
             if (ratio!==1) {
@@ -50,7 +51,7 @@ export function resize(ctx,entry,reduced=false,objectRank) {
             }
         }
     }
-    const mass=reduced ? 1/8 : 8
+    const mass=reduced ? 1/8 : 8**steps
     if (weight>0) t.weight=weight*mass
     if (srdWeight>0) t.srd.weight=srdWeight*mass
     entry.onDetach=nextCtx=>{

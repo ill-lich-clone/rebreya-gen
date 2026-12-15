@@ -19,11 +19,11 @@ function violet(next,phase,entry) {
 export function prism(ctx, target, colors = null) {
     const roll = () => ctx.roller.die(7)
     const color = colors ? 0 : ctx.roller.die(8)
-    const failedSpray=!colors && !save(ctx,target,"dex")
+    const failedSpray=!colors && !save(ctx,target,"dex",undefined,{half:color<=5 || color===8})
     const rays=colors || (color===8 ? [roll(),roll()] : [color])
     for (const [index,ray] of rays.entries()) {
         if (target.dead || target.srdBanished) break
-        const failed=colors ? !save(ctx,target,"dex",ctx.action.saveDC,{ignoreCover:true}) : failedSpray
+        const failed=colors ? !save(ctx,target,"dex",ctx.action.saveDC,{ignoreCover:true,half:ray<=5}) : failedSpray
         if (ray <= 5) {
             const type=["","fire","acid","lightning","poison","cold"][ray]
             const bucket=index && rays[0]===ray ? ray+7 : ray

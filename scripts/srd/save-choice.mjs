@@ -69,7 +69,7 @@ export function prepareSaves(ctx,targets) {
 
 export function saveMultiplier(ctx,target,success,ability) {
     if (success && ctx.castSaves?.sculpt?.has(target.id)) return 0
-    const evasion=ability==="dex" && target.srd?.evasion
+    const evasion=ability==="dex" && (target.srd?.evasion || ctx.raisedShield===target)
     return success ? evasion ? 0 : .5 : evasion ? .5 : 1
 }
 
@@ -88,6 +88,7 @@ export function zoneShape(ctx,target) {
     if (key==="entangle" || key==="ice-storm") zone.position={...(ctx.areaCenter ?? zone.position)}
     if (["fog-cloud","cloudkill","stinking-cloud","incendiary-cloud","insect-plague"].includes(key)) zone.spreads=true
     if (key==="moonbeam") Object.assign(zone,{shape:"cylinder",height:40,blockedByWalls:true,light:{bright:0,dim:5}})
+    if (key==="dust-devil") Object.assign(zone,{position:{...ctx.fieldPlan?.position ?? zone.position},blockedByWalls:true})
     if (key==="flaming-sphere") Object.assign(zone,{position:{...ctx.fieldPlan?.position ?? zone.position},light:{bright:20,dim:40}})
     if (key==="sleet-storm") Object.assign(zone,{shape:"cylinder",height:20,icy:true,blockedByWalls:true})
     if (key==="spirit-guardians") zone.exempt=ctx.state.combatants
