@@ -1,3 +1,4 @@
+import {swiftStart} from "../origins/order.mjs"
 import {shieldBonus} from "../origins/shields.mjs"
 import {hunterHit,hunterTurn,expertHit} from "../origins/hunt.mjs"
 import {rally} from "../origins/aid.mjs"
@@ -633,6 +634,7 @@ function boundary(ctx, phase) {
         }
         if(actor.srd?.origins?.rules["iron-will"])ironWill(ctx)
         if(actor.originHunt)hunterTurn(ctx)
+        if(actor.srd?.origins?.rules["swift-action"])swiftStart(ctx)
         if(actor.originOneHand)delete actor.originOneHand
         if(actor.srd?.origins?.rules["combat-hardening"])rally(ctx)
         if(actor.originBarbs || actor.srd?.origins?.rules["reptile-regeneration"])heritageTurn(ctx)

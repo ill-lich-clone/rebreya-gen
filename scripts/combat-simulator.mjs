@@ -1,3 +1,4 @@
+import {applyOrder,initialSwap,swiftBlow} from "./origins/order.mjs"
 import {dimPenalty} from "./origins/shade.mjs"
 import {guardOthers,halt} from "./origins/sentinel.mjs"
 import {raiseShield} from "./origins/shields.mjs"
@@ -681,7 +682,7 @@ class EncounterSimulator {
 
     rollInitiative(state, roller) {
         state.initiativeOrder=null
-        let awakening
+        let awakening,swappers
         for (const combatant of state.combatants) {
             const bonus = toNumber(combatant.initiativeBonus, 0)
             if (state.options.useInitiative) {
@@ -695,12 +696,15 @@ class EncounterSimulator {
                 combatant.initiative = 10 + bonus
                 this.logSetup(state, `[initiative] ${combatant.name}: fixed 10 + ${bonus} = ${combatant.initiative}`)
             }
+            if(combatant.srd?.origins?.rules["initiative-swap"] && state.options.useInitiative)(swappers??=[]).push(combatant)
             if(combatant.srd?.origins?.rules.revelation && state.options.useInitiative)(awakening??=[]).push(combatant)
         }
+        if(swappers)initialSwap(this,state,swappers)
         if(awakening)for(const actor of awakening)revealAtInitiative({sim:this,state,actor,roller,event:srdEvent})
     }
 
     initiativeOrder(state) {
+        if(state.orderChanges?.size)applyOrder(state)
         // A group joins the remaining queue directly. Refresh the stable
         // roster once after the change, not once per additional participant.
         if (state.initiativeOrder?.length!==state.combatants.length) {
@@ -3273,6 +3277,7 @@ class EncounterSimulator {
         if (action.type === "attack") {
             if (action.srd?.chomp && actor.srdHold && replaceBite({sim:this,state,actor,action,roller,roundStats})) return
             const attacks = getEffectiveAttacks(actor, action)
+            if(actor.swiftAttack)swiftBlow(this,state,actor,action,attacks)
             // Reactions, movement and noise can invalidate a shot before release.
             let targets = aimed && aimed.team===opposingTeam(actor.team) && !aimed.dead && aimed.currentHP>0 &&
                 state.combatants.includes(aimed) && this.canTarget(state,actor,aimed,action) ?
@@ -3447,6 +3452,7 @@ class EncounterSimulator {
         if (actor.srd?.berserkerAxe) axeMode(ctx,action,rollMode)
         srdEvent(ctx,"attackMode",{target,action,attackPart,mode:rollMode,sight})
         const noRoll=action.srd?.automaticTail && actor.srdHold?.target===target
+        if(attackPart.swiftCritical)rollMode.criticalOnHit=true
         const expansion=!noRoll && (actor.srd?.origins || actor.srdEffects?.length)?criticalRange(ctx,target,rollMode):0
         if(actor.srdEffects?.length)useControlAttack(ctx,target)
         // Keep the benefit on the first roll, including misses and reactions.
