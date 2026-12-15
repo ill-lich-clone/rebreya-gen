@@ -1,3 +1,4 @@
+import {bondFor} from "../origins/summoner.mjs"
 import {summoningItem} from "../srd/summon-item-sources.mjs"
 import {srdRule} from "../srd/rules.mjs"
 import {animated,animationCost,animationLimit} from "../srd/animation.mjs"
@@ -25,6 +26,7 @@ export function expectedParticipants({combatants,scene}) {
         const mandatory=fighter.team==="party" || fighter.team==="enemy" && (!scene || fighter.start)
         const entry={baseId:fighter.baseId,team:fighter.team,mandatory,
             summoning:fighter.actions?.filter(a=>a.executable && !a.disabled && (isCalling(a.srd?.key) || ["ooze-split","children-of-the-night","create-specter","finger-of-death","magic-jar","wand-of-wonder","antimagic-field"].includes(a.srd?.key))),
+            ...(fighter.srd?.origins?.rules["summon-boost"] && {bond:bondFor(fighter)}),
             aid:fighter.actions?.filter(a=>a.executable && !a.disabled && a.srd?.key==="aid"),
             ...(fighter.srd?.split && {splitRank:fighter.srd.sizeRank,splitMax:fighter.maxHP}),
             humanoid:(fighter.srd?.kind || fighter.creatureType)==="humanoid",

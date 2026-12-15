@@ -1,3 +1,4 @@
+import {initialSummonHP} from "../origins/summoner.mjs"
 import {legalItemSummon,planSummoningItem,resolveSummoningItem} from "./summon-items.mjs"
 import {summoningItem} from "./summon-item-sources.mjs"
 import {transferLight} from "./light-sources.mjs"
@@ -40,7 +41,7 @@ export function deviceAction(id,document,item,activities,add) {
 export function legalDevice(row,owner,p) {
     const key=row.summonSource
     if (summoningItem(key)) return legalItemSummon(row,owner,p)
-    if (!owner || !p || p.id!==byKey.get(key)?.actor || row.initialHP!==p.hp || row.summonSlot!==0 ||
+    if (!owner || !p || p.id!==byKey.get(key)?.actor || row.initialHP!==initialSummonHP(owner,row,p) || row.summonSlot!==0 ||
         row.summonSize!==1 || !Number.isFinite(row.initiative)) return false
     return owner.summoning?.find(a=>a.id===row.summonAction && a.srd.key===key && a.srd.summonProfile===p.uuid)
 }

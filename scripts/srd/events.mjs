@@ -1,3 +1,4 @@
+import {commandLive} from "../origins/summoner.mjs"
 import {gripTurn} from "../origins/grip.mjs"
 import {gruumshBoundary,gruumshMiss} from "../origins/gruumsh.mjs"
 import {swiftStart} from "../origins/order.mjs"
@@ -477,6 +478,11 @@ function savingThrow(ctx, phase, details) {
         missing -= roller.die(10)
         if (details.result) details.result.total=dc-missing
         if (missing<=0) return true
+    }
+    if(actor.summonBond){
+        missing-=commandLive(ctx,actor,missing)
+        if(details.result && Number.isFinite(missing))details.result.total=dc-missing
+        if(missing<=0)return true
     }
     if(actor.srd?.origins){
         missing-=improveRoll(ctx,actor,missing,"save",ability)

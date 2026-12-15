@@ -1,3 +1,4 @@
+import {initialSummonHP} from "../origins/summoner.mjs"
 import {objectCategory} from "./size-change.mjs"
 import {antimagicAt} from "../scene/space-guards.mjs"
 import {body,hitsBody} from "../scene/geometry.mjs"
@@ -26,7 +27,7 @@ export function legalAnimation(row,owner,p) {
     const {summonSource:key,summonSlot:slot}=row
     const data=key===objects?forms.get(row.summonProfile):p
     if (!owner || !Number.isInteger(slot) || slot< (key===objects?5:3) || slot>9 ||
-        !data || row.initialHP!==data.hp || !Number.isFinite(row.initiative)) return false
+        !data || row.initialHP!==initialSummonHP(owner,row,data) || !Number.isFinite(row.initiative)) return false
     if (key===dead && !["skeleton","zombie"].includes(data.key)) return false
     if (key==="finger-of-death" && (data.key!=="zombie" || slot<7)) return false
     return owner.summoning?.find(a=>a.id===row.summonAction && a.srd.key===key && slot>=a.spellLevel)

@@ -1,3 +1,4 @@
+import {returnSummon} from "./origins/summoner.mjs"
 import {extendMagic,strongSlot} from "./origins/spellcraft.mjs"
 import {attemptedGrip} from "./origins/grip.mjs"
 import {gruumshTurn} from "./origins/gruumsh.mjs"
@@ -3985,6 +3986,8 @@ class EncounterSimulator {
         if(hpDamage>0 && !environmental && actor.srd?.origins)lethal(actor,action,target)
         if (!target.currentHP && hpBeforeDamage>0 && hpDamage<hpBeforeDamage+target.maxHP)
             this.tryRelentlessEndurance(state,target,roller,roundStats,ctx)
+        if(target.summonBond && !target.currentHP && hpBeforeDamage>0 && hpDamage<hpBeforeDamage+target.maxHP &&
+            !ctx.suffocation && !action.srd?.drain && !action.srd?.clayDC)returnSummon(ctx,target)
         if (applied>0 && target.srd?.monster && (target.srd.monster.troll || target.srd.monster.undeadFortitude || target.srd.monster.relentless))
             monsterDamage({...ctx,event:srdEvent,roller:roller ?? new DiceRoller(state.rng)},hit,applied,hpBeforeDamage)
         if (action.wounding && hpBeforeDamage>0) {

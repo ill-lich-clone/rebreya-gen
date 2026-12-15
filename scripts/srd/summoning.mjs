@@ -1,3 +1,4 @@
+import {initialSummonHP} from "../origins/summoner.mjs"
 import {validFixedSummon} from "../combat/monster-origin.mjs"
 import {deviceSummon,legalDevice,planDevice,resolveDevice} from "./summon-devices.mjs"
 import {animated,legalAnimation,planAnimation,resolveAnimation} from "./animation.mjs"
@@ -54,7 +55,7 @@ export function legalSummon(row,owner,p) {
     if (deviceSummon(key)) return legalDevice(row,owner,p)
     if (animated(key) || key==="finger-of-death") return legalAnimation(row,owner,p)
     if (!p || !owner || !Number.isInteger(slot) || slot<1 || slot>9 ||
-        !Number.isFinite(row.initiative) || row.initialHP!==p.hp || !isCalling(key)) return false
+        !Number.isFinite(row.initiative) || row.initialHP!==initialSummonHP(owner,row,p) || !isCalling(key)) return false
     return owner.summoning?.find(a=>a.id===row.summonAction && a.srd.key===key && validFixedSummon(a) && slot>=a.spellLevel &&
         (a.consumesSpellSlot || slot===(a.srd.level || a.spellLevel)) &&
         (a.srd.summonProfile==null || profileFor(a.srd.summonProfile)===p) &&

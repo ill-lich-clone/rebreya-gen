@@ -1,3 +1,4 @@
+import {initialSummonHP} from "../origins/summoner.mjs"
 import {bindFigure,figureAvailable,figureBody,figureData,planRecall} from "./figurines.mjs"
 import {activityCosts} from "../combat/resources.mjs"
 import {enterGroup,recordGroup} from "../combat/summon-turns.mjs"
@@ -55,7 +56,7 @@ export function importSummoningItem(id,document,item,activities,add) {
 
 export function legalItemSummon(row,owner,p) {
     const d=summoningItem(row.summonSource)
-    if (!owner || !d || !p || row.initialHP!==p.hp || row.summonSlot!==0 || !Number.isFinite(row.initiative)) return false
+    if (!owner || !d || !p || row.initialHP!==initialSummonHP(owner,row,p) || row.summonSlot!==0 || !Number.isFinite(row.initiative)) return false
     if (row.summonSize>(d.horn?d.horn*5:d.pair?2:1) || (d.table ? !d.table.includes(p.key) ||
         row.firstTurnRound!==row.summonedRound : d.profile!==p.key)) return false
     return owner.summoning?.find(a=>a.id===row.summonAction && a.srd.key===d.key &&
