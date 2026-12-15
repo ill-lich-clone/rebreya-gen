@@ -1,3 +1,4 @@
+import {ammoEffect} from "../origins/supplies.mjs"
 import {physicalIndex} from "./aim-items.mjs"
 import { canSee, has, isWeapon } from "./core.mjs"
 
@@ -19,8 +20,9 @@ export function ammunitionFor(actor,items,weapon,action) {
         const bonus=magic ? Number(s.magicalBonus) : 0
         const row=magic && (bonus || s.properties?.has?.("mgc") || s.properties?.includes?.("mgc")) ?
             {...payment,magic:true,bonus:Number.isFinite(bonus)?bonus:0} : payment
-        if (declared) return [row]
-        stacks.push(row)
+        const prepared=ammoEffect(item,row)
+        if (declared) return [prepared]
+        stacks.push(prepared)
     }
     return stacks
 }
@@ -59,7 +61,8 @@ export function payShot(actor,action,record) {
 // Only the shot that consumed this stack gets its bonus. Do not mutate
 // the attack model shared by extra attacks, reactions or future rounds.
 export function shotPart(part,shot) {
-    if (!shot?.magic && !shot?.sharp) return part
+    const flat=shot?.payload==="flat"
+    if (!shot?.magic && !shot?.sharp && !flat) return part
     const parts=part.damageParts?.length ? part.damageParts : [{formula:part.damageFormula,type:part.damageType}]
     const index=Math.max(0,physicalIndex(parts))
     const base=parts[index]
@@ -67,8 +70,9 @@ export function shotPart(part,shot) {
     const formula=shot.bonus ? "("+base.formula+") + "+shot.bonus : base.formula
     const tags=!shot.magic || part.tags?.includes("magicWeapon") ? part.tags : [...(part.tags ?? []),"magicWeapon"]
     const damageParts=parts.slice()
-    damageParts[index]={...base,formula,...shot.magic && {magical:true}}
-    return {...part,tags,ammoBonus:shot.bonus,attackBonus:(part.attackBonus || 0)+shot.bonus,damageParts,
+    const type=flat && base.type==="piercing"?"bludgeoning":base.type
+    damageParts[index]={...base,formula,type,...shot.magic && {magical:true}}
+    return {...part,tags,damageType:index===0?type:part.damageType,ammoBonus:shot.bonus??0,attackBonus:(part.attackBonus || 0)+(shot.bonus??0),damageParts,
         damageFormula:parts.length===1 ? formula : damageParts.map(p=>p.formula).join(" + ")}
 }
 

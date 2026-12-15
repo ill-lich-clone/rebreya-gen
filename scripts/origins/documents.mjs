@@ -1,3 +1,4 @@
+import {chooseAmmo} from "./supplies.mjs"
 import {chooseSharpening} from "./sharpening.mjs"
 import {trainedCapacity,countGrants} from "./capacity.mjs"
 import {chooseFeats} from "./eligibility.mjs"
@@ -214,6 +215,7 @@ function prepareBody(ctx) {
             if(shield?.system.armor?.value===2)shield.system.armor.value=1
             else if(!shield)origin.notes.add("Универсальный щит · нужен надетый щит")
         }
+        if(e.key==="special-ammo")chooseAmmo(ctx)
         if(e.key==="improvise")chooseSharpening(ctx)
         if(e.key==="embedded-arm"){
             const pool=actor.items.filter(i=>i.type==="weapon" && i.system.equipped && !i.system.properties?.includes("two") &&

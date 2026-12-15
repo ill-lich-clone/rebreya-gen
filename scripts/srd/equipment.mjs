@@ -583,6 +583,7 @@ function prepareWeapon(actor, info, item, action, Action) {
             patch.costs=(patch.costs ?? action.costs).filter(c=>!ammunition.some(a=>a.key===c.key))
             patch.srd={...action.srd,ammunition,normalRange:action.srd?.normalRange ?? action.range}
             if (ammunition.some(a=>a.magic)) patch.srd.magicAmmo=true
+            if (ammunition.some(a=>a.payload)) patch.srd.preparedAmmo=true
             if (!action.srd?.normalRange) patch.range=Math.max(action.range,
                 (Number(item.system.range?.long)||0)*feetPerUnit(item.system.range?.units))
         }

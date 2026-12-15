@@ -1,3 +1,4 @@
+import {payloadHit,wildRound} from "./origins/payload.mjs"
 import {bannerBurden,intimidateBonus} from "./origins/banner.mjs"
 import {scare} from "./origins/fear.mjs"
 import {leadAtStart,analyzeOpponent} from "./origins/leadership.mjs"
@@ -3606,6 +3607,7 @@ class EncounterSimulator {
             const shot=this.payProjectile(ctx,target)
             if (!shot) return false
             if(action.srd.magazine!=null)attackPart=shotFired(ctx,attackPart)
+            if(shot.payload)ctx.payload=shot.payload
             attackPart=shotPart(attackPart,shot)
         }
         if (action.srd) attackPart=monsterStrike(actor,action,attackPart)
@@ -3770,6 +3772,7 @@ class EncounterSimulator {
             if(ctx.wind)windResult(ctx,false,attackTotal)
             if(!ranged && actor.srd?.origins?.rules["extended-hit"] && action.tags.includes("reach"))
                 extendedHit(ctx,target,attackPart,false)
+            if(ctx.payload==="wild")wildRound(ctx,target,false)
             if(action.srd?.mastery)masteryMiss(ctx,target,attackPart)
             if(target.srd?.origins?.rules["blade-master"] && !noRoll && d20!==1 && attackTotal>=armor &&
                 attackTotal<getArmorClass(target,cover))riposte(ctx,target)
@@ -3842,6 +3845,7 @@ class EncounterSimulator {
         this.logDamageRoll(state, actor, { ...action, name: attackPart.name || action.name }, rolledParts, [target], { critical })
         const hitAction = { ...action, name: attackPart.name || action.name,
             ...ctx.smite?.option==="disrupt" && {disruptWeave:true},
+            ...ctx.payload==="shock" && {nonlethal:true},
             damageType: damageSource.damageType ?? attackPart.damageType ?? action.damageType }
         if (weapon?.key==="wounding") woundHit(ctx,target,hitAction)
         const mitigation=srdEvent(ctx,"attackMitigation",{target,action:hitAction,attackPart,parts:rolledParts})
@@ -3862,6 +3866,7 @@ class EncounterSimulator {
         if (state.world && ranged && result.total>0 && action.tags.includes("rwak") &&
             !action.tags.includes("spell") && !action.consumesSpellSlot && !aim?.origin)
             incomingShot(state,actor,target)
+        if(ctx.payload)payloadHit(ctx,target,attackPart,attackTotal,critical,rolledParts)
         if(ctx.cut)tendonHit(ctx,target)
         if(ctx.smite)finishSmite(ctx,target,result.adjustedParts[damageSource.damageParts.length-extraParts.length+ctx.smite.index])
         if(action.srd?.originKey)naturalHit(ctx,target,action,result,rolledParts)
@@ -4392,7 +4397,8 @@ class EncounterSimulator {
         const {actor,state,roundStats,roller}=ctx
         const team=originalTeam(target)
         const wasAtZero=hpBeforeDamage<=0
-        const awake=canStayAwake(ctx,target,massive,team)
+        const knockout=action?.nonlethal && !massive && !wasAtZero && !target.summonedById && !target.srdFamiliarOf && !target.srdBoundUndeadOf
+        const awake=!knockout && canStayAwake(ctx,target,massive,team)
         if (!target.dead && !awake) {
             target.conditions = [
                 ...target.conditions.filter(condition => condition.id !== "unconscious"),
@@ -4433,7 +4439,10 @@ class EncounterSimulator {
                 this.rollConcentration(state,target,ctx.concentrationDamage,roller,ctx.environmental?null:actor)
             return
         }
-        if (target.currentHP<=0 && !target.dead && target.srd?.monster?.troll) {
+        if(knockout && target.currentHP<=0 && !target.dead){
+            target.currentHP=target.deathSuccesses=target.deathFailures=0
+            target.lifeState="stable"
+        }else if (target.currentHP<=0 && !target.dead && target.srd?.monster?.troll) {
             target.lifeState="stable"
             target.srdRegenerating??={sourceId:ctx.environmental ? null : actor.id}
         } else if (target.currentHP<=0 && (massive || team==="enemy" || target.summonedById || target.srdFamiliarOf || target.srdBoundUndeadOf)) {

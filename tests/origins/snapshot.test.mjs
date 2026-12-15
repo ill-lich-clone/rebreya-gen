@@ -961,3 +961,18 @@ run("Заточка идёт сверх штатного +1 оружия пре�
     const shot=q.actions.find(i=>i.srd?.ammunition?.some(r=>r.key==="quantity:"+arrow._id))
     assert.equal(shot.srd.ammunition[0].sharpened,20)
 })
+
+run("Особые боеприпасы только из выбранного имеющегося запаса. Преген и обычный импорт распознают тот же эффект",async()=>{
+    const s={"background-feat":featByHeading.get(399).id,"improvement-4":featByHeading.get(1137).id}
+    const blank=await raw(race.id,s)
+    const arrow=a=>a.items.find(i=>i.system.type?.subtype==="arrow")
+    const chosen=await raw(race.id,{...s,preparedQuiver:arrow(blank)._id,specialAmmo:"blind"})
+    const f=importHero(chosen)
+    assert.ok(originRule(f,"special-ammo"))
+    assert.equal(arrow(blank).flags?.["rebreya-gen"]?.originAmmo,undefined)
+    assert.equal(arrow(chosen).flags["rebreya-gen"].originAmmo,"blind")
+    const bow=f.actions.find(a=>a.srd?.ammunition?.[0]?.payload==="blind")
+    assert.ok(bow)
+    assert.equal(f.pools[bow.srd.ammunition[0].key],arrow(blank).system.quantity)
+    assert.ok(readPreset(JSON.stringify({combatants:[f]}),true))
+})
