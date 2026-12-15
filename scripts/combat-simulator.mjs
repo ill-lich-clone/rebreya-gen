@@ -24,6 +24,7 @@ import {empoweredHex,hexDuration,hexEffect,hexPerception,moveHex,moveHexChoice,r
 import {usesStrength} from "./srd/protection.mjs"
 import {acidStrike,consumeMark} from "./origins/element-master.mjs"
 import {tradeSneak} from "./srd/events.mjs"
+import {inkReady,tattooEscape,tattooMove} from "./origins/ink.mjs"
 import {topplingHit} from "./origins/grip.mjs"
 import {brawlBoundary,canCut,tendonHit,treatWound,wildStrike} from "./origins/maneuvers.mjs"
 import {beginRoll,finishRoll,poisedReach,prepareReach,attackPosture,stepAfterAttack} from "./origins/stride.mjs"
@@ -1751,6 +1752,7 @@ class EncounterSimulator {
                     const speed=movement.full(step)
                     return speed ? Math.max(0,speed+(actor.movementBonusFeet||0)-(actor.movementSpent??0)) : 0
                 },
+                ink: !forced && actor.srd?.origins?.rules.ink && (()=>tattooMove(state,actor)),
                 dive: () => !betweenTarget && !forced && spendTurnAction(actor),
                 dash: (step,target,rushAllowed=true) => {
                     if (betweenTarget || !hasActionAvailable(actor)) return false
@@ -2093,7 +2095,12 @@ class EncounterSimulator {
 
     moveTowardTargetRange(state, actor, target, rangeFeet, roller, roundStats, action = null) {
         if(actor.srd?.origins?.rules.charger && !state.world)startCharge(this,state,actor,target,action)
-        const movementCells = getMovementCells(actor,false,undefined,false,pursuit(state,actor,target))
+        const ordinary=getMovementCells(actor,false,undefined,false,pursuit(state,actor,target))
+        const startFeet=actor.movementSpent||0
+        const gap=ordinary>0 && actor.srd?.origins?.rules.ink && inkReady(state,actor) &&
+            state.turn?.actor===actor ? this.distance(state,actor,target)-rangeFeet-ordinary*5:0
+        const approach=gap>0 && gap<=10
+        const movementCells=approach?ordinary+2:ordinary
         if (movementCells <= 0) return false
 
         const oldPosition = actor.position
@@ -2104,6 +2111,8 @@ class EncounterSimulator {
             this.distance(state,{position:oldPosition},{position:actor.position}),target)
 
         spendMovement(actor, oldPosition,state.paceZones)
+        if(approach && actor.movementSpent>startFeet+ordinary*5)
+            tattooMove(state,actor,actor.movementSpent-10)
         if(actor.srd?.origins)actor.originTravel=actor.movementSpent
         if(actor.originWhip)commitWhipMovement(actor)
         this.log(state, `[movement] ${actor.name} moves (${formatCoord(oldPosition.x)}, ${formatCoord(oldPosition.y)}) -> (${formatCoord(actor.position.x)}, ${formatCoord(actor.position.y)}) toward ${target.name}`)
@@ -2504,6 +2513,7 @@ class EncounterSimulator {
             if (!sentinel && ownTurn && voluntary!==false && canSee({sim:this,state},movingActor,enemy)) (known??=[]).push(enemy)
         }
         if (!attacks) return
+        if (ownTurn && voluntary!==false && movingActor.srd?.origins && tattooEscape(state,movingActor,oldPosition,newPosition))return true
         if (known && (this.bonusMovement(movingActor,true) || voluntary && hasActionAvailable(movingActor) &&
             this.shouldDisengage(state,movingActor,known,attacks) && this.useDisengageAction(movingActor))) {
             this.emit(state,"disengage",movingActor)

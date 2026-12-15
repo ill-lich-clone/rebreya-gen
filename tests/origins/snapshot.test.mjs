@@ -1352,3 +1352,93 @@ run("Рыболов передаёт выбор одного освоенног�
     assert.equal(hero.srd.origins.fishingWeapon,id)
     assert.ok(readPreset(JSON.stringify({combatants:[hero]}),true))
 })
+
+const tattooist=(count=0,first="magic-missile",second="healing-word",extra={},level=8)=>{
+    const id=ix=>featByHeading.get(ix).id
+    const key="improvement-4-"+id(1643)
+    return raw(race.id,{"minor-3":id(408),"improvement-4":id(1643),[key+"-formula-1"]:first,[key+"-formula-2"]:second,
+        [key+"-worn"]:String(count),[key+"-tattoo-1"]:first,[key+"-tattoo-2"]:second,...extra},"fighter",level)
+}
+const spellTattoos=a=>a.items.filter(i=>i.flags?.["rebreya-gen"]?.origin?.tattoo)
+run("Рецепты мастера не создают бесплатное заклинание. Два разных заклинания барда или волшебника первого круга",async()=>{
+    const a=await tattooist(0,"magic-missile","magic-missile")
+    assert.equal(spellTattoos(a).length,0)
+    const item=a.items.find(i=>i.flags?.["rebreya-gen"]?.origin?.featId===featByHeading.get(1643).id)
+    const recipes=item.flags["rebreya-gen"].origin.formulas
+    assert.equal(new Set(recipes).size,2)
+    assert.ok(recipes.includes("magic-missile"))
+    assert.ok(!importHero(a).actions.some(a=>a.srd?.tattoo || a.srd?.key==="magic-missile"))
+})
+run("Одноразовая татуировка расходуется один раз без ячейки. Для Лечащего слова сохраняются бонусное действие и +3",async()=>{
+    const d=await tattooist(2)
+    assert.equal(spellTattoos(d).length,2)
+    for(const i of spellTattoos(d)){
+        assert.ok(!i.system.properties.includes("material"))
+        assert.ok(i.system.properties.includes("vocal"))
+        assert.deepEqual(i.system.uses.recovery,[])
+        assert.equal(Number(i.system.uses.max),1)
+    }
+    const a=importHero(d)
+    assert.ok(readPreset(JSON.stringify({combatants:[a]}),true))
+    const c=duel(a)
+    const w=c.actor.actions.find(x=>x.srd?.tattoo && x.srd?.key==="healing-word")
+    assert.equal(w?.actionSlot,"bonus")
+    assert.equal(w.srd.castMod,3)
+    assert.ok(!w.consumesSpellSlot && !w.requiresSpellSlot)
+    c.actor.currentHP=5
+    assert.ok(c.sim.resolveTurnAction(c.state,c.actor,w,c.roller,c.roundStats))
+    assert.equal(c.actor.currentHP,11)
+    assert.equal(c.actor.pools["uses:"+w.sourceId],0)
+    assert.ok(!c.sim.isActionAvailable(w,c.state.options,c.actor))
+    const other=c.actor.actions.find(x=>x.srd?.tattoo && x.srd?.key==="magic-missile")
+    assert.equal(c.actor.pools["uses:"+other.sourceId],1)
+})
+run("Атака татуировкой имеет +5 и Сл 13 независимо от БМ. Загруженный пресет не позволяет изменить стоимость",async()=>{
+    const k="improvement-4-"+featByHeading.get(1643).id
+    const d=await tattooist(2,"magic-missile","burning-hands",{[k+"-tattoo-1"]:"copy",[k+"-copy-1"]:"scorching-ray"})
+    const a=importHero(d),spells=a.actions.filter(x=>x.srd?.tattoo)
+    assert.equal(spells.length,2)
+    const save=spells.find(a=>a.srd.grant==="burning-hands")
+    assert.equal(save?.saveDC,13)
+    const initial=spells.find(a=>a.srd.grant==='scorching-ray')
+    assert.equal(initial.attackBonus,5)
+    assert.equal(initial.srd.castMod,3)
+    assert.ok(readPreset(JSON.stringify({combatants:[a]}),true))
+    for(const change of [v=>v.spellLevel=6,v=>v.srd.castMod=12,v=>v.costs=[],v=>v.consumesSpellSlot=true]){
+        const json=JSON.parse(JSON.stringify(a))
+        change(json.actions.find(x=>x.srd?.tattoo))
+        assert.throws(()=>readPreset(JSON.stringify({combatants:[json]}),true))
+    }
+})
+run("Слоты готовых татуировок не превышают БМ при изменении уровня. Расход учитывается отдельно от татуировок заклинаний",async()=>{
+    const key="minor-3-"+featByHeading.get(408).id+"-ink"
+    const d=await tattooist(2,"magic-missile","healing-word",{[key]:"3"})
+    const ink=d.items.find(i=>i.flags?.["rebreya-gen"]?.origin?.featId===featByHeading.get(408).id)
+    assert.equal(Number(ink.system.uses.max),3)
+    Object.assign(ink.system.uses,{spent:1,value:2})
+    const a=importHero(d)
+    const rule=originRule(a,"ink")
+    assert.equal(a.pools[rule.resource],2)
+    const low=importHero(await tattooist(3,"magic-missile","healing-word",{[key]:"3"},4))
+    assert.ok(!originRule(low,"ink"))
+    assert.ok(!low.actions.some(x=>x.srd?.tattoo))
+})
+
+run("Переписанные формулы требуют явного выбора. Предел круга равен четверти уровня с округлением вверх",async()=>{
+    const k="improvement-4-"+featByHeading.get(1643).id
+    const test=level=>tattooist(1,"magic-missile","healing-word",{[k+"-tattoo-1"]:"copy",[k+"-copy-1"]:"fireball"},level)
+    const low=await test(8)
+    assert.ok(!spellTattoos(low).some(i=>i.system.identifier==="fireball"))
+    const high=await test(9),spell=spellTattoos(high)[0]
+    assert.equal(spell.system.identifier,"fireball")
+    const hero=importHero(high)
+    const a=hero.actions.find(x=>x.srd?.tattoo)
+    assert.equal(a.srd.castMod,4)
+    assert.equal(a.saveDC,15)
+    assert.equal(a.attackBonus,7)
+    assert.ok(!a.consumesSpellSlot)
+    assert.ok(readPreset(JSON.stringify({combatants:[hero]}),true))
+    Object.assign(spell.system.uses,{spent:1,value:0})
+    const exhausted=importHero(high)
+    assert.equal(exhausted.pools["uses:"+spell._id],0)
+})

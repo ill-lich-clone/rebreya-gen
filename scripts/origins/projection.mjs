@@ -1,4 +1,5 @@
 import {linkInvention} from "./inventions.mjs"
+import {tattooStats} from "./spell-tattoos.mjs"
 import {gemStats} from "./spell-gem.mjs"
 import {share} from "./rounding.mjs"
 import {fishingWeapon} from "./fishing.mjs"
@@ -80,6 +81,15 @@ function spellModes(actor,item,action,Action){
         info.expertMark=true
         action={...action,tags:strip(action.tags),effect:{...action.effect,concentration:false,
             tags:[...strip(action.effect.tags),"expertMark"],weaponDamageParts:[{formula:"1d8",type:""}]}}
+    }
+    if(g.tattoo!=null){
+        if(!originRule(actor,"spell-tattoo") || !Number.isInteger(g.tattoo) || g.tattoo<1 ||
+            g.tattoo>actor.proficiencyBonus || !Number.isInteger(level) || level<0 ||
+            level>Math.ceil(actor.level/4) || Number(uses?.max)!==1 || g.gem || g.slots || g.grant!==item.system.identifier)return []
+        const {saveDC,attackBonus,castMod}=tattooStats(level)
+        info.tattoo=g.tattoo
+        info.castMod=castMod
+        action={...action,attackBonus,saveDC,attacks:action.attacks.map(p=>({...p,attackBonus}))}
     }
     if(g.gem){
         if(!originRule(actor,"gem-spell") || !Number.isInteger(g.gem) || g.gem<1 || g.gem>Math.ceil(actor.proficiencyBonus/2) ||

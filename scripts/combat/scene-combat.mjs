@@ -585,6 +585,8 @@ function advance(sim,state,actor,action,roller,stats,movement,range,select) {
                     if (!exit.passageCost) break
                 }
             }
+            if (movement.ink && required>movement.left(step)+EPS &&
+                required<=movement.left(step)+10+EPS && movement.full(step)>0)movement.ink()
             if (required > movement.left(step)+EPS) {
                 if (dashed || required > movement.left(step)+movement.full(step)+EPS || !movement.dash(step,target,rushAllowed)) return moved
                 dashed = true

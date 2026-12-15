@@ -228,6 +228,10 @@ define("partial","star-sign",
     "Действует в выбранную неделю. Один к4 на проваленную проверку или спасбросок, число применений равно БМ.")
 define("partial","brewer",
     "Преимущество на проверки Мудрости и Харизмы. Совместная варка с напарником вне боя.")
+define("partial","ink",
+    "Укажите готовые татуировки на персонаже. Раз в ход ИИ тратит одну на атаку, проверку или 10 футов перемещения.")
+define("partial","spell-tattoo",
+    "Для применения требуется готовая татуировка. Формулы берутся из SRD 2014. Копирование, оплата и нанесение проходят вне боя.")
 
 // Text is generated from the chosen parts only. An option on a different
 // branch must not affect the label on a saved item or preview.

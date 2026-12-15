@@ -1,6 +1,6 @@
 import {projectCurses} from "./curses.mjs"
 import {countGrants} from "./capacity.mjs"
-import {originById,resolveParts} from "./selection.mjs"
+import {originById,resolveParts,proficiency} from "./selection.mjs"
 import {featById} from "./feats.mjs"
 import {mainRaces,mainSource,originReference} from "./registry.mjs"
 import {maximumUses} from "./documents.mjs"
@@ -111,7 +111,7 @@ function fromMain(items,raceDoc,level,fighter){
             if(c.mainOnly && !choice?.[c.id])continue
             const p=c.options.find(p=>p.id===(c.inherited?inherited:choice)?.[c.id] &&
                 (!c.distinctFrom || p.id!==choice?.[c.distinctFrom]))
-            if(p && (p.at??1)<=level && !(p.after>level-(item.flags?.["rebreya-main"]?.level??level)) && !(c.distinct && taken.has(p.id))){
+            if(p && (p.at??1)<=level && !(p.minPB>proficiency(level)) && !(p.after>level-(item.flags?.["rebreya-main"]?.level??level)) && !(c.distinct && taken.has(p.id))){
                 taken.add(p.id)
                 parts.push(...resolveParts(p,p.id,null,level,{replay:choice??{},inherited}))
             }

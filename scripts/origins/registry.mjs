@@ -1,3 +1,4 @@
+import {validTattoo} from "./spell-tattoos.mjs"
 import {validGem} from "./spell-gem.mjs"
 import {originById} from "./selection.mjs"
 import {featById} from "./feats.mjs"
@@ -81,6 +82,7 @@ export function validOrigins(fighter) {
     for(const action of Array.isArray(fighter.actions)?fighter.actions:[]){
         const reach=action?.srd?.turnReach
         if(action?.srd?.gem!==undefined && !validGem(fighter,action))return false
+        if(action?.srd?.tattoo!==undefined && !validTattoo(fighter,action))return false
         if(reach!==undefined && (reach!==origin?.rules?.["long-limbed"]?.[0]?.reach ||
             action.type!=="attack" || !(action.reach>reach)))return false
     }

@@ -6,7 +6,7 @@ export function spellModifiers(hero,item,action,Action){
     const school=item.system?.school
     const dc=originRules(hero,"school-dc").reduce((sum,e)=>sum+(e.school===school?e.bonus:0),0)
     const atk=originRule(hero,"spell-attack")?.bonus||0
-    const priced=dc || atk?new Action({...action,saveDC:action.saveDC+dc,attackBonus:action.attackBonus+atk,
+    const priced=!action.srd?.tattoo && (dc || atk)?new Action({...action,saveDC:action.saveDC+dc,attackBonus:action.attackBonus+atk,
         attacks:action.attacks.map(p=>({...p,attackBonus:p.attackBonus+atk}))}):action
     if(action.actionSlot!=="bonus" || !originRule(hero,"bonus-spell-limit") || action.srd?.follow || action.srd?.metamagic)return [priced]
     return [priced,new Action({...priced,actionSlot:"action",id:priced.id+"-full-action",name:priced.name+" · Действие",

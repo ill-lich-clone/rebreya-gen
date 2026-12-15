@@ -1,3 +1,4 @@
+import {spendInk} from "../origins/ink.mjs"
 import {adviceBonus,vocabulary} from "../origins/preparation.mjs"
 import {share} from "../origins/rounding.mjs"
 import {charmCheck} from "../origins/persuasion.mjs"
@@ -134,6 +135,7 @@ function rollCheck(ctx,actor,ability,opts,dc) {
     }
     if(actor.srd?.origins){
         bonus+=checkExtra(ctx,actor,ability,opts,mode)
+        if(actor.srd.origins.rules.ink && (dc==null || bonus+1<dc) && spendInk(ctx.state,actor,"проверка"))bonus+=ctx.roller.die(4)
         beforeRoll(ctx.state,actor,mode)
     }
     if(actor.historyAdvice)bonus+=adviceBonus(ctx,actor)
