@@ -1,3 +1,4 @@
+import {prepareInvention} from "./inventions.mjs"
 import {chooseAmmo} from "./supplies.mjs"
 import {chooseSharpening} from "./sharpening.mjs"
 import {trainedCapacity,countGrants} from "./capacity.mjs"
@@ -280,6 +281,7 @@ export function grantOriginItems(ctx) {
     spellSource(origin.parts,race)
     for(const [index,entry] of ctx.state.feats.entries()){
         const item=featItem(ctx,entry.parts,race._id,index,entry)
+        if(entry.ix===2165)prepareInvention(ctx,entry,item,newId)
         if(entry.curseAbilities)actor.flags[moduleId].curseAbilities=entry.curseAbilities
         spellSource(entry.parts,item,entry)
     }

@@ -218,3 +218,17 @@ test("Титул и звание дают два разных дара с доб
     assert.deepEqual(kinds.map(x=>x.length),[2,4,2])
     assert.equal(new Set(kinds.flat()).size,8)
 })
+
+test("Инфузии открывают варианты шестого уровня через шесть уровней с момента выбора черты",()=>{
+    const key="improvement-4-"+id(2165)+"-infusion"
+    for(const level of [9,10,20]){
+        const c=make("гоблины",{"improvement-4":id(2165),[key]:"resistance"},level,"wizard")
+        c.state.abilities.int=16
+        chooseFeats(c,4,"asi")
+        const choices=c.pools[key]
+        assert.equal(choices.length,level<10?8:13)
+        assert.equal(choices.includes("resistance"),level>=10)
+        assert.ok(!choices.includes("replicate"))
+        assert.ok(!choices.includes("awareness"))
+    }
+})

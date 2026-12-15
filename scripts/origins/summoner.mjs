@@ -74,7 +74,7 @@ function release(t){
 }
 
 export function bondGroup(source,members,details){
-    if(details.split || details.key==="create-specter" || details.key==="children-of-the-night")return
+    if(details.split || details.key==="infused-servant" || details.key==="create-specter" || details.key==="children-of-the-night")return
     if(source.lastSummon)release(source.lastSummon)
     if(members.length!==1)return
     const b=bondFor(source)

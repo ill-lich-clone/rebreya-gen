@@ -122,6 +122,8 @@ export function improveRoll(ctx,actor,missing,kind,ability,skill){
         if(extra)return extra+improveRoll(ctx,actor,missing-extra,kind,ability,skill)
     }
     if(!actor.srd?.origins)return 0
+    if(ability==="str" && (kind==="check" || kind==="save") && actor.srd.infusion?.mode==="strength" &&
+        actor.abilityMods?.int>=missing && expend(actor,originRule(actor,"infusions")))return actor.abilityMods.int
     let added=kind==="save"?steelHeart(ctx,actor,ability,missing):0
     if(added>=missing)return added
     const face=originRule(actor,"saving-face")

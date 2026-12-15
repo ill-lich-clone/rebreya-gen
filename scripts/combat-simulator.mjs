@@ -1,3 +1,5 @@
+import {placeServant} from "./origins/servant.mjs"
+import {deviceReaction,deviceHit} from "./origins/infusion-powers.mjs"
 import {readGem} from "./srd/checks.mjs"
 import {startRide,leaveRide,mountMoved,mountedMode,shieldPassenger,ownHealth,rideArea,deferArea,previousLoss} from "./origins/mount.mjs"
 import {livingShield,collateral} from "./origins/gladiator.mjs"
@@ -613,6 +615,8 @@ class EncounterSimulator {
         let winner = this.getWinner(state)
         while (!winner && state.round < state.options.maxRounds) {
             state.round += 1
+            if(state.round===1)for(const owner of state.combatants)
+                if(owner.srd?.infusion?.mode==="servant")placeServant(this,state,owner,roller)
             const roundStats = this.createRoundStats(state)
             state.rounds.push(roundStats)
 
@@ -984,6 +988,7 @@ class EncounterSimulator {
     }
 
     moved(state,actor,roller,roundStats,movedFeet,jump=false,quiet=false,previous=null) {
+        if(actor.infusionTrail && state.turn?.actor===actor && actor.position)actor.infusionTrail.push({...actor.position})
         if(actor.passenger || actor.riding)mountMoved({state,sim:this,roller,roundStats},actor)
         if (actor.srdLocatedBy) actor.srdLocatedBy=undefined
         if(actor.originWhip && state.turn?.actor===actor && actor.movementSpent>0)commitWhipMovement(actor)
@@ -3896,6 +3901,7 @@ class EncounterSimulator {
         if (state.world && ranged && result.total>0 && action.tags.includes("rwak") &&
             !action.tags.includes("spell") && !action.consumesSpellSlot && !aim?.origin)
             incomingShot(state,actor,target)
+        if(target.srd?.infusion)deviceHit(ctx,target,ranged)
         if(ctx.payload)payloadHit(ctx,target,attackPart,attackTotal,critical,rolledParts)
         if(ctx.cut)tendonHit(ctx,target)
         if(ctx.smite)finishSmite(ctx,target,result.adjustedParts[damageSource.damageParts.length-extraParts.length+ctx.smite.index])
@@ -3948,7 +3954,7 @@ class EncounterSimulator {
             return false
         }
         if(payload.id==="prone" && target.srd?.origins && !hasCondition(target,"prone") &&
-            (bastion({sim:this,state,actor,action},target) ||
+            (deviceReaction({sim:this,state},target,"strength") || bastion({sim:this,state,actor,action},target) ||
             (target.srd.origins.rules.acrobat || target.srd.origins.rules["recover-flight"]) &&
                 recoverBalance({sim:this,state,actor,action,event:srdEvent,
                     roller:state.turn?.roller ?? state.roller ?? new DiceRoller(state.rng),
@@ -4517,6 +4523,7 @@ class EncounterSimulator {
             target.engaged=false
             this.emit(state,"dismiss",target,{targetId:target.id,sourceId:target.srdFamiliarOf})
         }
+        if(target.infusedServant) dismissSummon(ctx,target.infusedServant)
         if (target.summonedById || target.srdBoundUndeadOf) dismissSummon(ctx,target)
     }
 
@@ -4681,7 +4688,8 @@ class EncounterSimulator {
         const activeBonus = this.rollActiveSaveBonus(state, target, saveAbility, roller)
         const total = d20 + baseBonus + activeBonus.total
         const success = !mode.autoFail && (total >= dc || srdEvent({sim:this,state,actor:target,roller},"saveFailed",
-            {ability:saveAbility,dc,mode,roll:d20,bonus:baseBonus+activeBonus.total}))
+            {ability:saveAbility,dc,mode,roll:d20,bonus:baseBonus+activeBonus.total}) ||
+            deviceReaction({sim:this,state},target,"mind"))
         this.log(state, `[concentration] ${target.name}: con d20 ${d20} + ${baseBonus}${activeBonus.label} = ${total} vs DC ${dc} => ${success ? "success" : "fail"}`)
         if (!success) this.endConcentration(state, target, { reason: "failed save" })
         return success

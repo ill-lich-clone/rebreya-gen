@@ -1,3 +1,4 @@
+import {knownInvention} from "../inventions.mjs"
 import {oaths} from "./devotions.mjs"
 import {effect as e,alternatives,choose} from "./helpers.mjs"
 
@@ -41,7 +42,7 @@ export const multiclassRules={
     2087:e("domain-spells",{domain:"life"}),2093:magic("cleric","wis",0),
     2097:{...choose(1,"his","ins","med","per","rel"),...e("cleric-domain",{stage:1})},
     2102:e("cleric-domain",{stage:6}),2106:e("channel-divinity",{uses:1,recovery:"sr"}),
-    2165:e("infusions"),2170:{expertTools:2,...e("artificer-training")},
+    2165:knownInvention,2170:{expertTools:2,...e("artificer-training")},
     2176:e("flash-of-genius",{uses:"int",recovery:"lr"}),2179:{attunementBonus:2},
     2183:e("invocation"),2190:{effects:[{key:"ki",points:2,uses:2,recovery:"sr"}]},2194:ki(3,"martial-arts","monk-defense"),
     2200:ki(4,"deflect-missiles","slow-fall"),2207:ki(5,"ki-empowered-strikes","evasion"),

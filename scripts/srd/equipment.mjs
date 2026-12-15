@@ -481,7 +481,7 @@ function specialAttack(actor,item,next,Action,document,effect) {
 }
 
 function thrownCost(actor,item,action,srd,npc) {
-    if (item.system.identifier==="dwarven-thrower") return srd
+    if (item.system.identifier==="dwarven-thrower" || property(item,"ret")) return srd
     if (npc) {
         const shared=npcProjectile(actor,"thrown",srd,true)
         // One charged item cannot be thrown again just because the NPC has
@@ -576,7 +576,7 @@ function prepareWeapon(actor, info, item, action, Action) {
         if (patch.srd.thrownPool) patch.costs=(patch.costs ?? action.costs).filter(c=>c.key!==patch.srd.thrownPool)
     } else if (stock) {
         patch.srd=npcProjectile(actor,stock,action.srd ?? {})
-    } else if (ranged && property(item,"amm")) {
+    } else if (ranged && property(item,"amm") && !(item.flags?.["rebreya-gen"]?.infusion?.mode==="repeating" && item.system.attuned)) {
         const ammunition=ammunitionFor(actor,info.items,item,action)
         if (ammunition && (info.character || ammunition.length)) {
             // Ammo is per actual shot. Other authored costs remain per activation.

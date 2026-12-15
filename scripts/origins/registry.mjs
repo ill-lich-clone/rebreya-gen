@@ -74,6 +74,9 @@ function curseProgress(c,rules){
 }
 export function validOrigins(fighter) {
     const origin=fighter.srd?.origins
+    const infusion=fighter.srd?.infusion
+    if(infusion!==undefined && (!plain(infusion) || typeof infusion.id!=="string" || !infusion.id ||
+        infusion.id.length>128 || !infusion.mode || infusion.mode!==origin?.rules?.infusions?.[0]?.mode))return false
     if(fighter.srd?.curseEater!=null && !curseProgress(fighter.srd.curseEater,origin?.rules))return false
     for(const action of Array.isArray(fighter.actions)?fighter.actions:[]){
         const reach=action?.srd?.turnReach

@@ -14,6 +14,7 @@ export function effectiveCover(actor,action,part,cover){
     if(cover!==2 && cover!==5 || !actor.srd?.origins)return cover
     const tags=part?.tags??action.tags
     if(!ranged(tags))return cover
+    if(cover===2 && actor.srd?.infusion?.mode==="focus" && spell(action))return 0
     if(spell(action)?!originRule(actor,"spell-sniper"):!isWeapon(action) || !originRule(actor,"reduce-cover"))return cover
     return cover===5?2:0
 }

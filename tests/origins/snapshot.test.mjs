@@ -1241,3 +1241,80 @@ run("Запись из камня не превращается в беспла�
     const c=duel(importHero(d))
     assert.ok(c.actor.actions.filter(x=>x.srd?.gem).every(x=>!c.sim.isActionAvailable(x,c.state.options,c.actor)))
 })
+
+const artificer=async(mode,level=10,more={},cls="fighter")=>{
+    const f=featByHeading.get(2165).id,k="improvement-4-"+f+"-"
+    const mapped=Object.fromEntries(Object.entries(more).map(([id,v])=>[k+id,v]))
+    return raw(race.id,{"score-order":"custom","score-15":"int","improvement-4":f,
+        "weaponKit":"starting",[k+"infusion"]:mode,...mapped},cls,level)
+}
+const infused=d=>d.items.filter(i=>i.flags?.["rebreya-gen"]?.infusion)
+run("Инфузия кладётся только на один допустимый предмет и не складывается с уровневой магией",async()=>{
+    const base=await artificer("defense",10,{host:"none"})
+    const d=await artificer("defense")
+    assert.equal(infused(d).length,1)
+    assert.equal(infused(base).length,0)
+    assert.equal(importHero(d).AC,importHero(base).AC+1)
+    const pro=await artificer("weapon")
+    const [blade]=infused(pro)
+    assert.ok(blade.system.properties.includes("mgc"))
+    assert.equal(blade.system.magicalBonus,1)
+    const hit=(sheet,id)=>importHero(sheet).actions.find(a=>a.type==="attack" && a.sourceId===id)
+    assert.equal(hit(pro,blade.id).attackBonus,hit(base,blade.id).attackBonus+1)
+    const enchanted=await raw(race.id,{"score-order":"custom","score-15":"int","improvement-4":featByHeading.get(2165).id,
+        ["improvement-4-"+featByHeading.get(2165).id+"-infusion"]:"weapon"},"fighter",11)
+    assert.equal(infused(enchanted).length,0)
+    assert.equal(enchanted.items.find(i=>i.id===blade.id).system.magicalBonus,3)
+})
+run("Возвращение и Повторный выстрел оставляют количество исходного снаряжения и не запрещают следующую атаку",async()=>{
+    for(const mode of ["returning","repeating"]){
+        const d=await artificer(mode)
+        const [gear]=infused(d)
+        assert.ok(gear,mode)
+        const f=importHero(d)
+        const attacks=f.actions.filter(a=>a.sourceId===gear.id && a.tags.includes("ranged") && a.type==="attack")
+        assert.ok(attacks.length,mode)
+        for(const a of attacks){
+            assert.ok(!a.srd?.ammunition,mode)
+            assert.ok(!a.tags.includes("loading"))
+            assert.ok(!a.costs.some(c=>c.key.startsWith("quantity:")))
+        }
+    }
+})
+run("Доспех сопротивления и инфузии с зарядами учитывают выбранный предмет и оставшийся запас",async()=>{
+    const d=await artificer("resistance",10,{element:"lightning"})
+    assert.ok(importHero(d).resistances.includes("lightning"))
+    infused(d)[0].system.equipped=false
+    assert.ok(!importHero(d).resistances.includes("lightning"))
+    const early=await artificer("resistance",9)
+    assert.notEqual(originRule(importHero(early),"infusions").mode,"resistance")
+    for(const [mode,n] of [["strength",6],["mind",4],["repulsion",4],["radiant",4]]){
+        const sheet=await artificer(mode)
+        const a=importHero(sheet),r=originRule(a,"infusions")
+        assert.equal(r.mode,mode)
+        assert.equal(a.pools[r.resource],n)
+        const item=sheet.items.find(i=>i.id===r.owner)
+        item.system.uses.spent=2
+        item.system.uses.value=n-2
+        assert.equal(importHero(sheet).pools[r.resource],n-2)
+        assert.ok(readPreset(JSON.stringify({combatants:[a]}),true))
+    }
+})
+
+run("Подготовленные кольцо, сапоги и палочка остаются отдельными надетыми предметами, новых по умолчанию нет",async()=>{
+    for(const mode of ["ring","boots","focus","servant"]){
+        const blank=await artificer(mode)
+        if(mode!=="focus")assert.equal(infused(blank).length,0)
+        const sheet=await artificer(mode,10,{supply:"ready"})
+        const item=infused(sheet)[0]
+        assert.ok(item,mode)
+        assert.equal(item._id.length,16)
+        if(mode==="servant")assert.equal(item.system.price.value,100)
+        else assert.ok(item.system.equipped && item.system.attuned)
+        const a=importHero(sheet)
+        assert.deepEqual(a.srd.infusion,{mode,id:item.id})
+        assert.ok(readPreset(JSON.stringify({combatants:[a]}),true))
+        a.srd.infusion.mode="mind"
+        assert.throws(()=>readPreset(JSON.stringify({combatants:[a]}),true))
+    }
+})

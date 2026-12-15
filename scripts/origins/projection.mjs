@@ -1,3 +1,4 @@
+import {linkInvention} from "./inventions.mjs"
 import {gemStats} from "./spell-gem.mjs"
 import {share} from "./rounding.mjs"
 import {applySharpening} from "./sharpening.mjs"
@@ -139,6 +140,8 @@ function adjustWeapon(actor,action,Action){
 
 export function projectOrigins(doc,hero,race,items,Action){
     applySheet(doc,hero,race,items)
+    const invention=originRule(hero,"infusions")
+    if(invention)linkInvention(doc,hero,items,invention)
     const gem=originRule(hero,"gem-eyes")
     if(gem)projectGems(doc,hero,gem)
     if(originRule(hero,"infection-control"))hero.movement.climb=Math.max(hero.movement.climb||0,hero.movement.walk)

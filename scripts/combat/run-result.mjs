@@ -1,3 +1,4 @@
+import {servantCard} from "../origins/servant.mjs"
 import {challengeRating} from "../srd/core.mjs"
 import {bondFor} from "../origins/summoner.mjs"
 import {summoningItem} from "../srd/summon-item-sources.mjs"
@@ -25,7 +26,7 @@ export function expectedParticipants({combatants,scene}) {
     for(const fighter of combatants) {
         if(fighter.excluded) continue
         const mandatory=fighter.team==="party" || fighter.team==="enemy" && (!scene || fighter.start)
-        const entry={baseId:fighter.baseId,team:fighter.team,mandatory,
+        const entry={servant:servantCard(fighter),baseId:fighter.baseId,team:fighter.team,mandatory,
             summoning:fighter.actions?.filter(a=>a.executable && !a.disabled && (isCalling(a.srd?.key) || ["ooze-split","children-of-the-night","create-specter","finger-of-death","magic-jar","wand-of-wonder","antimagic-field"].includes(a.srd?.key))),
             ...(fighter.srd?.origins?.rules["summon-boost"] && {bond:bondFor(fighter)}),
             aid:fighter.actions?.filter(a=>a.executable && !a.disabled && a.srd?.key==="aid"),
@@ -190,6 +191,13 @@ function paidGroups(check) {
             if (action.srd.key==="children-of-the-night" || action.srd.key==="create-specter") {
                 if (!monsterReceipt(check,owner,receipt,group)) return false
             } else if (receipt.corpse!=null || receipt.called!=null) return false
+            if(action.srd.key==="infused-servant"){
+                if(i!==0 || count!==1 || slot!==0 || receipt.planned!==1 ||
+                    first.initialHP!==action.hp || first.summonProfile!==action.srd.key ||
+                    first.initiative!==owner.initiative || !Number.isFinite(owner.initiative) ||
+                    owner.dead && controlled || first.firstTurnRound!==receipt.round)return false
+                continue
+            }
             const item=summoningItem(action.srd.key)
             if (item?.shared && count && first.initiative!==owner.initiative) return false
             if (item && (item.horn ? receipt.planned<item.horn*2 || receipt.planned>item.horn*5 :
@@ -304,6 +312,9 @@ function participants(list,team,check,category="") {
                 const card=owner.summoning?.find(a=>a.id===row.summonAction && a.srd.key===row.summonSource)
                 if (!profile || row.suppressed || row.summonedById!==row.createdById || profile.hp!==row.initialHP ||
                     (profile.key==="specter")!==(row.summonSource==="create-specter") || !groupMember(check,row,card)) return false
+            } else if (row.summonSource==="infused-servant") {
+                if(row.summonedById!==row.createdById || owner.servant?.id!==row.summonAction ||
+                    !groupMember(check,row,owner.servant))return false
             } else if (row.summonSource==="ooze-split") {
                 const split=owner.summoning?.find(a=>a.id===row.summonAction && a.srd.key==="ooze-split")
                 if (!groupMember(check,row,split)) return false

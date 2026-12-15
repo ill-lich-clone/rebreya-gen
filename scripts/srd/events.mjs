@@ -744,6 +744,7 @@ function boundary(ctx, phase) {
     const { actor, state, roller } = ctx
     if (phase==="start") {
         state.srdTurn=(state.srdTurn || 0)+1
+        if(actor.srd?.infusion?.mode==="boots")actor.infusionTrail=actor.position?[{...actor.position}]:[]
         if(actor.oathCover || actor.originGrowth?.mode==="heroism")oathStart(ctx)
         if(actor.srdAbsorbNext){
             actor.srdAbsorbReady=actor.srdAbsorbNext
