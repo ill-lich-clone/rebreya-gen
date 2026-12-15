@@ -1,3 +1,4 @@
+import { studyInvocations } from "../origins/invocations.mjs";
 import { grantPactSpells } from "./spells.mjs";
 import { raceGrants, raceTraits } from "./ancestry.mjs";
 import { advanceOrigin, applyOrigin, standardScores } from "../origins/documents.mjs";
@@ -300,6 +301,7 @@ export function prepareFeatures(ctx) {
       }
     }
   }
+  studyInvocations(ctx, has, eligible);
   if (has("beguiling-influence")) {
     for (const skill of ["dec", "per"]) actor.system.skills[skill].value ||= 1;
   }

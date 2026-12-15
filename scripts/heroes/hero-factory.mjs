@@ -34,7 +34,7 @@ export async function loadHeroCatalog() {
   const races = new Map();
   const subclasses = new Map();
   const lists = new Map();
-  const classes = [];
+  const classes = [], invocations = [];
   for (const name of ["classes", "subclasses", "classfeatures", "spells", "races"]) {
     for (const item of await documents(name)) {
       if (item.system.source?.rules === "2024") continue;
@@ -43,6 +43,7 @@ export async function loadHeroCatalog() {
       sources.set(uuid, item);
       if (item.type === "race") races.set(item.system.identifier, item);
       if (item.type === "spell") spells.set(item.system.identifier, item);
+      if (name === "classfeatures" && item.system.type?.subtype === "eldritchInvocation") invocations.push(item);
       if (item.type === "subclass") subclasses.set(item.system.classIdentifier, item);
     }
   }
@@ -74,7 +75,7 @@ export async function loadHeroCatalog() {
   }
   const allowFeats = globalThis.game.settings?.get?.("dnd5e", "allowFeats") === true;
   const equipWeapons = weaponKitLoader(globalThis.game.packs.get("dnd5e.items"));
-  return { classes, heroes, subclasses, spells, lists, get, allowFeats, equipWeapons, races: raceOptions(races) };
+  return { classes, heroes, subclasses, spells, lists, invocations, get, allowFeats, equipWeapons, races: raceOptions(races) };
 }
 
 // A preview is always rebuilt from the level-one template. Use the installed class's

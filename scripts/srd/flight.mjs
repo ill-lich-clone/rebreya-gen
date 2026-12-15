@@ -41,7 +41,7 @@ export function setAirborne(t,floor) {
 
 export function checkFlight(ctx,target) {
     if (target.srdClimbing && !target.srdIsolated) {
-        if (target.currentHP>0 && (spiderShoes(target) || effect(target,"spider-climb")) && !has(target,"prone") &&
+        if (target.currentHP>0 && (target.monkStride || spiderShoes(target) || effect(target,"spider-climb")) && !has(target,"prone") &&
             !has(target,"unconscious") && !has(target,"paralyzed") && ctx.state.world.clinging(target)) return
         delete target.srdClimbing
         ctx.state.srdClimbers?.delete(target)

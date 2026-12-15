@@ -97,3 +97,16 @@ export function freeFromRestraints(ctx,detach) {
         actor.movementSpent=(actor.movementSpent || 0)+5
     }
 }
+
+export function strideTurn(actor,phase){
+    if(phase==="end"){
+        if(!actor.monkStride)return false
+        delete actor.monkStride
+        return !!actor.srdClimbing
+    }
+    const srd=actor.srd
+    if((srd?.origins?.rules["monk-movement"] ||
+        srd?.classes?.monk>=9 && srd.features?.["unarmored-movement"]) &&
+        !srd.armored && !srd.carriesShield && !srd.shieldBonus && !srd.origins?.armor)actor.monkStride=true
+    return false
+}

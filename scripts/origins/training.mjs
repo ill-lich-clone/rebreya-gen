@@ -115,6 +115,10 @@ function installMonk(actor){
     if(keys["slow-fall"])srd.features["slow-fall"]=true
     if(keys["deflect-missiles"])srd.features["deflect-attacks"]=true
     if(keys["ki-empowered-strikes"])srd.features["empowered-strikes"]=true
+    if(keys["monk-movement"]){
+        srd.features["disciplined-survivor"]=true
+        srd.features["tongue-of-the-sun-and-moon"]=true
+    }
     if(!srd.armored && !srd.carriesShield && !srd.shieldBonus && !srd.origins.armor){
         if(keys["martial-arts"])srd.martialArts=true
         if(keys["monk-defense"])actor.AC=Math.max(actor.AC,10+actor.abilityMods.dex+actor.abilityMods.wis+(srd.itemAC||0))

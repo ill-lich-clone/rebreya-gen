@@ -84,7 +84,7 @@ import { bandContact } from "./wall-effects.mjs"
 import { zoneTrigger } from "./actions.mjs"
 import {duergarSave,poisonEffect} from "./save-traits.mjs"
 import { addsRadiance, drainsLife, equipmentEvent, ringDamage } from "./equipment.mjs"
-import { freeFromRestraints, magicalCondition } from "./movement-effects.mjs"
+import { freeFromRestraints, magicalCondition, strideTurn } from "./movement-effects.mjs"
 import { blockReactions, confusionTurn, directiveFor, escapeHold, lockReactions } from "./compulsion.mjs"
 import { raiseSlain } from "./animation.mjs"
 import { checkBonds, mitigate, shareDamage, transferHalf } from "./protection.mjs"
@@ -848,6 +848,7 @@ export function srdEvent(ctx, phase, details = {}) {
         return adjacentReaction(ctx,target,action,false,details.attackPart)
     }
     if (phase === "start" || phase === "end" || phase === "move") {
+        if(phase!=="move" && strideTurn(actor,phase))checkFlight({...ctx,event:srdEvent},actor)
         if(actor.srd?.origins){
             movementBoundary(ctx,phase)
             if(phase==="move" && actor.disengaged)firePassage({...ctx,event:srdEvent})

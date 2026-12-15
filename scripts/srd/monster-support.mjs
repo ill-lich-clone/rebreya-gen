@@ -10,6 +10,7 @@ export function understands(speaker,listener) {
     if (a?.languages && !a.languages.length && !a.otherLanguages ||
         b?.languages && !b.languages.length && !b.otherLanguages) return false
     return !a?.languages || !b?.languages || a.otherLanguages || b.otherLanguages ||
+        a.features?.["tongue-of-the-sun-and-moon"] || b.features?.["tongue-of-the-sun-and-moon"] ||
         a.languages.some(l=>b.languages.includes(l) || l==="all") || b.languages.includes("all")
 }
 

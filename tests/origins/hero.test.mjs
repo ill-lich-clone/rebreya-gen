@@ -251,3 +251,28 @@ run("Распределение стандартного массива откр
     assert.deepEqual(prior.system.abilities,saved)
     assert.deepEqual((await build("bard",3,choices("гоблины",{...input,"score-order":"class"}))).system.abilities,saved)
 })
+
+run("Таинственный адепт берёт настоящие воззвания SRD, без повторов и без классовых требований у посторонних классов",async()=>{
+    const opt={"score-order":"custom","score-15":"cha","minor-3":id(2183),"minor-6":id(2183)}
+    const first="minor-3-"+id(2183)+"-invocation",second="minor-6-"+id(2183)+"-invocation"
+    const input=choices("гоблины",{...opt,[first]:"devils-sight",[second]:"devils-sight"})
+    const question=(classId,level,n)=>heroChoices(catalog,{classId,level,choices:input}).find(d=>d.id===n)
+    const pool=question("fighter",6,first)
+    assert.ok(pool)
+    assert.equal(pool.options.length,11)
+    assert.equal(pool.options.find(o=>o.id==="devils-sight").label,"Дьявольский взгляд")
+    assert.ok(!pool.options.some(o=>["agonizing-blast","thirsting-blade","chains-of-carceri"].includes(o.id)))
+    assert.equal(question("fighter",6,second).options.length,10)
+    const actor=await build("fighter",6,input)
+    const grants=actor.items.filter(i=>i.system.type?.subtype==="eldritchInvocation")
+    assert.equal(grants.length,2)
+    assert.equal(new Set(grants.map(key)).size,2)
+    assert.ok(grants.every(i=>i.flags.dnd5e.sourceId.startsWith("Compendium.dnd5e.classfeatures.")))
+    const warlock=await build("warlock",6,input)
+    const all=warlock.items.filter(i=>i.system.type?.subtype==="eldritchInvocation")
+    assert.equal(all.length,5)
+    assert.equal(new Set(all.map(key)).size,all.length)
+    const early=question("warlock",6,first),later=question("warlock",6,second)
+    assert.ok(!early.options.some(o=>o.id==="mire-the-mind"))
+    assert.ok(later.options.some(o=>o.id==="mire-the-mind") || all.some(o=>key(o)==="mire-the-mind"))
+})

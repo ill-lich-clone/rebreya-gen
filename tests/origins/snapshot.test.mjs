@@ -856,3 +856,17 @@ run("Клятвы на листе. Закон раз за отдых, Аркан
         assert.ok(readPreset(JSON.stringify({combatants:[f]}),true))
     }
 })
+
+run("Взгляд и Мощь исчадия действуют на бойца без ячеек и уровней колдуна",async()=>{
+    const k=featByHeading.get(2183).id
+    const f=importHero(await raw(race.id,{...oathStats,"minor-3":k,["minor-3-"+k+"-invocation"]:"devils-sight",
+        "minor-6":k,["minor-6-"+k+"-invocation"]:"fiendish-vigor"},"fighter",6))
+    assert.equal(f.srd.classes.warlock,undefined)
+    assert.ok(f.srd.features["devils-sight"])
+    const c=duel(f)
+    const power=c.actor.actions.find(a=>a.srd?.key==="fiendish-vigor")
+    assert.ok(power && !power.consumesSpellSlot)
+    c.sim.resolveTurnAction(c.state,c.actor,power,c.roller,c.roundStats)
+    assert.equal(c.actor.tempHP,7)
+    assert.ok(readPreset(JSON.stringify({combatants:[f]}),true))
+})

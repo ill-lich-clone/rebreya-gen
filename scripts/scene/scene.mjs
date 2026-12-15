@@ -801,7 +801,7 @@ export function createSceneRuntime(snapshot) {
     }
     function clinging(t) {
         const p=footprint(t)
-        return handholdAt(p,null,true) &&
+        return handholdAt(p,null,true,t.monkStride && !spiderShoes(t) && !enchanted(t,"spider-climb")) &&
             (!spiderShoes(t) || enchanted(t,"spider-climb") || !slippery(p,null))
     }
 
@@ -966,15 +966,16 @@ export function createSceneRuntime(snapshot) {
         const ignored=terrainExceptions(actor,source)
         const disposition = actor.disposition ?? source?.disposition
         const webWalker=!!actor.srd?.webWalker
-        const climber = !!(actor.srd?.features?.["second-story-work"] || actor.srd?.webWalker || actor.srd?.wards?.climbingGloves || actor.movement?.climb)
+        const climber = !!(actor.monkStride || actor.srd?.features?.["second-story-work"] || actor.srd?.webWalker || actor.srd?.wards?.climbingGloves || actor.movement?.climb)
         const levitating=!!enchanted(actor,"levitate")
         const air = !!(actor.flying || enchanted(actor, "fly") || levitating)
         const gas = !!enchanted(actor, "gaseous-form"), ether = ethereal(actor)
         const alive = living(actor)
-        const waterRing=!!actor.srd?.wards?.waterRing && !actor.srdMobilityBlocked
+        const waterRing=!!actor.monkStride || !!actor.srd?.wards?.waterRing && !actor.srdMobilityBlocked
         const spellGrip=enchanted(actor,"spider-climb")
         const slippers=!spellGrip && spiderShoes(actor)
-        const spider=!air && !gas && !ether && (spellGrip || slippers)
+        const wallOnly=!!actor.monkStride && !spellGrip && !slippers
+        const spider=!air && !gas && !ether && (spellGrip || slippers || wallOnly)
         const floor=spider ? actor.srdFlightFloor ?? actor.position?.elevation ?? 0 : null
         const sphere=!!actor.srdSphere
         const jump=sphere ? {long:10+grid.feet,standing:10+grid.feet,runUp:0,high:0,vertical:0,key:"sphere"} :
@@ -986,9 +987,9 @@ export function createSceneRuntime(snapshot) {
         const smallFlyer=air && (actor.srd?.sizeRank!=null ? actor.srd.sizeRank<=1 : actor.size?.width<1)
         const swarm=!!actor.srd?.monster?.swarm
         const noDoors=!!actor.controlledObject
-        const key = [actor.id, disposition, !!actor.srdHold, swarm, noDoors, sphere, climber, webWalker, air, smallFlyer, gas, ether, alive, jump?.key, levitating, swim, floor, slippers, waterRing, aquaticOnly, ...ignored].join(":")
+        const key = [actor.id, disposition, !!actor.srdHold, swarm, noDoors, sphere, climber, webWalker, air, smallFlyer, gas, ether, alive, jump?.key, levitating, swim, floor, slippers, wallOnly, waterRing, aquaticOnly, ...ignored].join(":")
         const guards=actor.srdGuards && interpositions(grid,actor)
-        return { id: actor.id, ignored, guards, sphere, swarm, noDoors, smallFlyer, disposition, climber, webWalker, swim, spider, slippers, waterRing, floor, aquaticOnly, air, gas, ether, alive, jump, levitating, key }
+        return { id: actor.id, ignored, guards, sphere, swarm, noDoors, smallFlyer, disposition, climber, webWalker, swim, spider, slippers, wallOnly, waterRing, floor, aquaticOnly, air, gas, ether, alive, jump, levitating, key }
     }
 
     // A swarm retains its full footprint against tokens. An individual
@@ -1004,8 +1005,8 @@ export function createSceneRuntime(snapshot) {
                 if (profile.slippers && (slippery(a,proposed) || slippery(b,proposed))) return null
                 if (a.elevation!==b.elevation) {
                     if (!handholdAt(a,proposed,true,true)) return null
-                } else if (!handholdAt(b,proposed,true) ||
-                    !handholdAt({...a,x:(a.x+b.x)/2,y:(a.y+b.y)/2},proposed,true)) return null
+                } else if (!handholdAt(b,proposed,true,profile.wallOnly) ||
+                    !handholdAt({...a,x:(a.x+b.x)/2,y:(a.y+b.y)/2},proposed,true,profile.wallOnly)) return null
             }
             if (interact && profile.levitating && (!handholdAt(a,proposed) || !handholdAt(b,proposed))) return null
             const x = Math.min(a.x, b.x) - a.w, y = Math.min(a.y, b.y) - a.h

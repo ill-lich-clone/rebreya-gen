@@ -247,3 +247,25 @@ test("Поглощение стихий хранит тип и ранг ячей
         assert.deepEqual(parts(),[])
     }
 })
+
+test("Эпический монах понимает чужую речь и может повторить провал за одно ци",()=>{
+    const c=trained(16,rule("ki",{uses:6,points:6}),rule("monk-movement"))
+    c.roll(.9)
+    const retry=()=>c.event(c,"saveFailed",{mode:{},ability:"dex",roll:1,bonus:0,dc:15})
+    assert.ok(retry())
+    assert.equal(c.actor.pools["origin:ki"],5)
+    c.actor.pools["origin:ki"]=0
+    assert.ok(!retry())
+    assert.ok(c.actor.srd.features["tongue-of-the-sun-and-moon"])
+})
+
+import {understands} from "../../scripts/srd/monster-support.mjs"
+test("Язык Солнца и Луны работает с чужой речью, у существа должен быть хотя бы один язык",()=>{
+    const {actor,target}=trained(17,rule("monk-movement"))
+    actor.srd.languages=["common"]
+    target.srd.languages=["giant"]
+    assert.ok(understands(actor,target) && understands(target,actor))
+    target.srd.languages=[]
+    target.srd.otherLanguages=false
+    assert.ok(!understands(actor,target) && !understands(target,actor))
+})
