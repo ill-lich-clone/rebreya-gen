@@ -1,3 +1,4 @@
+import {takeSaveMargin} from "./core.mjs"
 import {doesNotBreathe} from "../scene/water.mjs"
 import {whisperSave,fleeWhispers,lifeChannel} from "../origins/moons.mjs"
 import {beforeCast} from "../origins/casters.mjs"
@@ -194,7 +195,8 @@ function resolveSave(ctx, targets) {
             if (key === "harm") amount = Math.min(amount, target.tempHP + Math.max(0, target.currentHP - 1))
             const before=target.currentHP+target.tempHP
             const alive=!target.dead
-            sim.applyDamage(state, actor, target, action, amount, ctx.roundStats, { adjusted: true, roller, parts:result.adjustedParts })
+            sim.applyDamage(state, actor, target, action, amount, ctx.roundStats, { adjusted: true, roller, parts:result.adjustedParts,
+                saveMargin:success?0:takeSaveMargin(ctx,target,action) })
             if (key==="harm" && !success && !immuneToDisease(target) && !preservesLife(target)) {
                 const loss=before-target.currentHP-target.tempHP
                 if (loss>0 && loss>=(effect(target,key)?.hpLoss ?? 0)) {

@@ -1,3 +1,4 @@
+import {acidStrike,consumeMark} from "./origins/element-master.mjs"
 import {tradeSneak} from "./srd/events.mjs"
 import {brawlBoundary,canCut,tendonHit,treatWound,wildStrike} from "./origins/maneuvers.mjs"
 import {beginRoll,finishRoll,poisedReach,prepareReach,attackPosture,stepAfterAttack} from "./origins/stride.mjs"
@@ -3141,7 +3142,7 @@ class EncounterSimulator {
             if (target.srdEffects?.length) interruptMemory({sim:this,state,action},target)
             if (!canRegainHP(target)) continue
             const healing = roller.roll(action.healingFormula || "1d6")
-            const applied = Math.max(0, Math.min(healing, healableHP(target)))
+            const applied = Math.max(0, Math.min(target.fadedLife?Math.floor(healing/2):healing, healableHP(target)))
             if(target.awakeAtZero && redirectHealing({sim:this,state,actor},target,applied))continue
             target.currentHP += applied
             if(applied>0 && target.tendonWound)detach({sim:this,state,actor},target.tendonWound)
@@ -3459,6 +3460,10 @@ class EncounterSimulator {
             state.turn.attackAttempted=true
         }
         const ctx = {sim:this,state,actor,action,roller,roundStats,event:srdEvent}
+        if(actor.acidBrand){
+            acidStrike(ctx)
+            if(!this.canAct(actor))return false
+        }
         if(actor.originChallenge && actor.originChallenge.target!==target)
             this.endConcentration(state,actor,{reason:actor.originChallenge.action.name})
         const intended=target
@@ -3640,6 +3645,7 @@ class EncounterSimulator {
 
         if(action.srd?.mastery==="axe" && !ranged)wideHit(ctx,target,attackPart,attackTotal,d20,threshold)
         if (!hit) {
+            if(target.fireBrand)consumeMark(ctx,target,"fireBrand")
             if(quietHit && !quietMiss)this.reveal(state,actor)
             srdEvent(ctx,"miss",{target,action,attackPart,attackTotal})
             if(action.srd?.mastery)masteryMiss(ctx,target,attackPart)
@@ -3951,8 +3957,9 @@ class EncounterSimulator {
         const d20 = saveMode.autoFail ? 0 : roller.d20(saveMode)
         const activeBonus = saveMode.autoFail ? {total:0,label:""} : this.rollActiveSaveBonus(state, target, ability, roller)
         const saveRoll = d20 + saveBonus + activeBonus.total
+        const measured=actor.srd?.origins?.rules["element-master"]?{total:saveRoll}:undefined
         const failed = (saveMode.autoFail || saveRoll < action.saveDC) &&
-            !srdEvent(ctx,"saveFailed",{ability,action,dc:action.saveDC,mode:saveMode,roll:d20,bonus:saveBonus+activeBonus.total})
+            !srdEvent(ctx,"saveFailed",{ability,action,dc:action.saveDC,mode:saveMode,roll:d20,bonus:saveBonus+activeBonus.total,result:measured})
         const multiplier = evasion ? (failed ? .5 : 0) : failed ? 1 : .5
         const damageResult = failed || action.tags.includes("saveHalf")
             ? this.finalizeRolledTypedDamage(state, target,
@@ -3980,7 +3987,8 @@ class EncounterSimulator {
         }
 
         this.applyDamage(state, actor, target, action, damage, roundStats,
-            { adjusted: true, roller, parts:combineAdjustedParts(damageResult,riderResult) })
+            { adjusted: true, roller, parts:combineAdjustedParts(damageResult,riderResult),
+                saveMargin:failed && measured && !saveMode.autoFail?action.saveDC-measured.total:0 })
     }
 
     rollTypedDamage(state, roller, source, fallback, target, { critical = false, multiplier = 1 } = {}) {
@@ -4023,6 +4031,10 @@ class EncounterSimulator {
             fractions.set(type,combined-amount)
             return {...part,amount}
         })
+        if(target.fireWeakness){
+            const fire=scaledParts.find(p=>p.amount>0 && p.type==="fire")
+            if(fire)fire.amount+=target.fireWeakness.bonus
+        }
         if (state.options.useResistances!==false) this.tryAbsorbElements(state,target,scaledParts)
         return applyDamageTraits(scaledParts,target,state.options.useResistances!==false,ward)
     }
@@ -4091,7 +4103,8 @@ class EncounterSimulator {
     }
 
     applyDamage(state, actor, target, action, damage, roundStats,
-        {adjusted=false,pure=false,roller=null,critical=false,parts=null,mitigated=false,aim=null,physicalHit=false,immune=false}={}) {
+        {adjusted=false,pure=false,roller=null,critical=false,saveMargin=0,parts=null,mitigated=false,aim=null,physicalHit=false,immune=false}={}) {
+        if(!adjusted && !pure && damage>0 && target.fireWeakness && action.damageType==="fire")damage+=target.fireWeakness.bonus
         let adjustedDamage = !adjusted && state.options.useResistances
             ? adjustDamageForTraits(damage, action.damageType, target, magicalAttack(action), attackMaterial(action))
             : damage
@@ -4173,7 +4186,7 @@ class EncounterSimulator {
         const drained=applied>0 && (action.srd?.drain || action.srd?.clayDC) &&
             drainLife({...ctx,event:srdEvent},target,action,parts,applied)
         if (applied>0 && target.srd?.monster?.fireAversion) scareWithFire(ctx,target,action,parts)
-        if (applied > 0) srdEvent(ctx,"afterDamage",{target,action,damage:applied,critical,parts})
+        if (applied > 0) srdEvent(ctx,"afterDamage",{target,action,damage:applied,critical,parts,saveMargin})
         else if (action.type==="attack") srdEvent(ctx,"hitWithoutDamage",{target,action})
         else if (target.srdFeyCharm) srdEvent(ctx,"hostile",{target,action})
         if (applied>0 && target.srd?.berserkerAxe && target.currentHP>0)

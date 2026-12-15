@@ -301,7 +301,7 @@ export const healableHP=target=>target.srdMummyRot ? 0 : Math.max(0,target.maxHP
 export const canRegainHP=target=>!target.dead && !target.srdMummyRot && (!target.srdIncurable || healableHP(target)>0) && !target.srd?.monster?.swarm && !drowning(target) && !target.srdEffects?.some(e=>e.key==="chill-touch" || e.key==="channel-negative-energy")
 export function heal(ctx, target, value) {
     if (!canRegainHP(target)) return
-    const applied = Math.max(0, Math.min(healableHP(target), Math.floor(value)))
+    const applied = Math.max(0, Math.min(healableHP(target), Math.floor(target.fadedLife?value/2:value)))
     if (!applied || target.awakeAtZero && redirectHealing(ctx,target,applied)) return
     target.currentHP += applied
     if(target.tendonWound)detach(ctx,target.tendonWound)
@@ -332,10 +332,18 @@ export function spellParts(actor,target,action,parts,roller) {
 export function damage(ctx, target, amount, type, multiplier = 1, action = ctx.action) {
     const { sim, state, actor, roller, roundStats } = ctx
     const magical=!!(action.tags?.includes("spell") || action.srd?.follow)
+    const saveMargin=takeSaveMargin(ctx,target,action)
     const result = sim.finalizeRolledTypedDamage(state, target, spellParts(actor,target,action,[{type,amount,magical}],roller), { multiplier })
     if (result.total > 0 || target.srd?.monster?.absorb===type || target.srd?.split && (type==="slashing" || type==="lightning")) sim.applyDamage(state, actor, target, { ...action, damageType: type }, result.total, roundStats,
-        { adjusted:true, roller, parts:result.adjustedParts })
+        { adjusted:true, roller, parts:result.adjustedParts, saveMargin })
     return result.total
+}
+
+export function takeSaveMargin(ctx,target,action){
+    const check=ctx.elementSave
+    if(!check)return 0
+    delete ctx.elementSave
+    return check.target===target && check.action===action?check.margin:0
 }
 
 export function automaticFailure(target,ability) {
@@ -343,6 +351,7 @@ export function automaticFailure(target,ability) {
 }
 
 export function save(ctx, target, ability, dc = ctx.action?.saveDC, options = {}) {
+    if(ctx.elementSave)delete ctx.elementSave
     if (!ability) return false
     const { sim, state, actor, roller, action } = ctx
     const mode = sim.saveRollMode(target,ability,state,target.srd?.monster?.sureFooted && !options.action ?
@@ -365,8 +374,11 @@ export function save(ctx, target, ability, dc = ctx.action?.saveDC, options = {}
     const bonus = base + sim.rollActiveSaveBonus(state, target, ability, roller).total + closeDefense(sim,state,actor,target)
         + (cover && state.oathArchers?exposeCover(ctx,target,cover):cover)
     const roll = roller.d20(mode)
-    if (options.result) options.result.total=roll+bonus
-    const success = !mode.autoFail && (roll + bonus >= dc || event("saveFailed", { roll, bonus, result:options.result }))
+    const element=actor.srd?.origins?.rules["element-master"]
+    const result=options.result??(element?{}:undefined)
+    if (result) result.total=roll+bonus
+    const success = !mode.autoFail && (roll + bonus >= dc || event("saveFailed", { roll, bonus, result }))
+    if(element && !success && result.total<dc)ctx.elementSave={target,action,margin:dc-result.total}
     if(target.srd?.origins?.rules.courage || target.encouraged)heart(ctx,target,success,options.repeatCondition)
     sim.log(state, target.name + " — " + ability + " " + roll + " + " + bonus + " / " + dc + (success ? " ✓" : " ×"))
     return success

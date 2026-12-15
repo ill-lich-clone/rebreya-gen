@@ -1,3 +1,4 @@
+import {consumeMark,elementalHit} from "../origins/element-master.mjs"
 import {brawlBoundary} from "../origins/maneuvers.mjs"
 import {flankBoundary} from "../origins/flanking.mjs"
 import {clearPosture} from "../origins/stride.mjs"
@@ -297,6 +298,7 @@ function hitParts(ctx, details) {
     const add = (formula, type = attackPart.damageType || action.damageType) => result.push({ formula: String(formula), type })
     const tags = [...(action.tags || []), ...(attackPart.tags || [])]
     const ranged = tags.some(tag => ["ranged", "rwak"].includes(tag))
+    if(target.fireBrand)add(consumeMark(ctx,target,"fireBrand"),"fire")
     if(!ranged && actor.conditions?.length && isWeapon(action)){
         const brave=facesFear(actor,target)
         if(brave)add(brave)
@@ -416,10 +418,12 @@ function beforeDamage(ctx, details) {
     return value
 }
 
-function afterDamage(ctx, { target, damage: value, action, parts }) {
+function afterDamage(ctx, { target, damage: value, action, parts, critical, saveMargin }) {
     if (ctx.actor?.srdSwallowed && !action?.environmental) insideDamage(ctx,target,value)
     if(ctx.state.turn?.actor===target && target.srd?.origins?.rules["combat-hardening"])rally({...ctx,actor:target})
     const { actor, state, roller } = ctx
+    if(value>0 && (actor.srd?.origins?.rules["element-master"] || target.radiantBrand))
+        elementalHit(ctx,{target,action,parts,critical,saveMargin})
     const environmental=action?.environmental
     if (!environmental && actor!==target && value>0 && actor.srdEffects?.length) {
         // Damage from an existing spell need not include a new attack or cast.
@@ -489,6 +493,7 @@ function savingThrow(ctx, phase, details) {
     const { actor, roller } = ctx
     if (phase === "save") {
         let value = ctx.state.originSongs?.size ? -deathSong(ctx) : 0
+        if(actor.shockBrand && roller)value-=consumeMark(ctx,actor,"shockBrand")
         if(actor.originSwipe)value+=testAdjustment(ctx,actor)
         if((actor.originOpen || actor.flankPenalty) && ability==="dex")value-=2
         if(actor.cornered)value+=actor.cornered.bonus
@@ -951,6 +956,7 @@ export function srdEvent(ctx, phase, details = {}) {
     if (phase === "attackBonus") {
         let bonus = effect(actor, "bane") ? -roller.die(4) : 0
         if(actor.provoked)bonus+=tauntBonus(actor,target)
+        if(actor.psychicBrand)bonus-=consumeMark(ctx,actor,"psychicBrand")
         if(actor.originSwipe)bonus+=testAdjustment(ctx,actor)
         if(actor.cornered)bonus+=actor.cornered.bonus
         if(actor.roseVoice)bonus+=roller.die(4)
