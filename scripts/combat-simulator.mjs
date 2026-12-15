@@ -1,3 +1,8 @@
+import {normalDistance,effectiveCover,closeDefense,powerAttack as originPowerAttack,fixedSpellRoll,coatStrike,contactStrike} from "./origins/strikes.mjs"
+import {elementFloor,damageRules} from "./origins/damage.mjs"
+import {useControlAttack,finishSpite} from "./origins/influence.mjs"
+import {adrenaline,canBurst,feline,canTransfer,isOriginTransfer,transferEffect} from "./origins/movement.mjs"
+import {naturalHit} from "./origins/physical.mjs"
 import {beforeRoll,saveAdvantage,mobileAttack} from "./origins/rolls.mjs"
 import {cancelCritical,endure} from "./origins/defenses.mjs"
 import {originRule,furyBonus} from "./origins/rules.mjs"
@@ -493,8 +498,8 @@ class DiceRoller {
         return Math.floor(this.rng() * sides) + 1
     }
 
-    roll(formula, { critical = false } = {}) {
-        const total = formulaValue(formula, { critical, die: sides => this.die(sides) })
+    roll(formula, { critical = false, minimum = 0 } = {}) {
+        const total = formulaValue(formula, { critical, die: sides => Math.max(minimum,this.die(sides)) })
         if (!Number.isFinite(total)) throw new Error(`Не поддерживается формула ${formula}`)
         return Math.max(0, Math.floor(total))
     }
@@ -1289,21 +1294,31 @@ class EncounterSimulator {
     teleport(state,actor,point,action) {
         const position = {...actor.position,...point}
         const destination = {position,size:actor.size}
-        if (state.world && (!state.world.canPlace(actor,position,state.combatants) || !state.world.canSee(actor,destination)
+        const power=isOriginTransfer(action)
+        if(power){
+            if(!canTransfer({sim:this,state,actor,action},position,getMovementCells(actor,true)))return false
+        }else if (state.world && (!state.world.canPlace(actor,position,state.combatants) || !state.world.canSee(actor,destination)
             || this.distance(state,actor,destination)>action.range)) return false
         if (actor.bonusSpent || !this.canAct(actor) || !this.isActionAvailable(action,state.options,actor)) return false
         const roller=state.roller ?? new DiceRoller(state.rng)
         const roundStats=state.turn?.roundStats ?? state.rounds.at(-1) ?? this.createRoundStats(state)
         const slot=this.consumeAction(actor,action) || action.srd?.level || action.spellLevel
-        this.observeSpell(state,actor,action)
-        if (srdEvent({sim:this,state,actor,action,roller,roundStats},"counter",{action,slot})) {
+        if(!power)this.observeSpell(state,actor,action)
+        if (!power && srdEvent({sim:this,state,actor,action,roller,roundStats},"counter",{action,slot})) {
             this.emit(state,"counter",actor,{name:action.name})
             return false
         }
         if (!this.canAct(actor) || this.getWinner(state)) return false
-        if (!srdEvent({sim:this,state,actor,action,roller,roundStats},"teleport",{position})) return false
+        const ctx={sim:this,state,actor,action,roller,roundStats,event:srdEvent}
+        const jump=action.srd?.originKey==="rabbit-hop"
+        if (!jump && !srdEvent(ctx,"teleport",{position})) return false
+        if(power){
+            transferEffect(ctx,true)
+            this.emit(state,"action",actor,{actionId:action.id,name:action.name})
+        }
         actor.position = position
-        this.moved(state,actor,roller,roundStats,0)
+        this.moved(state,actor,roller,roundStats,0,jump)
+        if(power && this.canAct(actor))transferEffect(ctx,false)
         return true
     }
 
@@ -1524,8 +1539,11 @@ class EncounterSimulator {
         const cunning=!actor.bonusSpent && (knows(actor,"cunning-action") || disengage && actor.srd?.monster?.nimbleEscape)
         if (!cunning && hasHasteAction(actor)) actor.hasteSpent=true
         else {
-            if(actor.bonusSpent || !cunning && !(knows(actor,"step-of-the-wind") && usePool(actor,actor.srd.poolKeys?.["monks-focus"]))) return false
-            if (!cunning) actor.srdWindStep=true
+            if(actor.bonusSpent)return false
+            if(!cunning && (disengage || !adrenaline(actor))){
+                if(!(knows(actor,"step-of-the-wind") && usePool(actor,actor.srd.poolKeys?.["monks-focus"])))return false
+                actor.srdWindStep=true
+            }
             actor.bonusSpent=true
         }
         actor.endShadows?.()
@@ -1575,6 +1593,11 @@ class EncounterSimulator {
                 },
                 dash: (step,target,rushAllowed=true) => {
                     if (betweenTarget || !hasActionAvailable(actor)) return false
+                    if(actor.srd?.origins && feline(actor)){
+                        actor.movementBonusFeet=(actor.movementBonusFeet||0)+movement.full(step)
+                        this.emit(state,"move",actor,{name:"Кошачье проворство"})
+                        return true
+                    }
                     if (rushAllowed && this.aggressive(state,actor,target,step)) {
                         rushTarget=target
                         actor.movementBonusFeet=initialBonus+movement.full(step)
@@ -1586,6 +1609,7 @@ class EncounterSimulator {
                         spendTurnAction(actor)
                     }
                     actor.movementBonusFeet = (actor.movementBonusFeet || 0) + movement.full(step)
+                    if(actor.srd?.origins)actor.originDashed=true
                     actor.actionUses.Dash = (actor.actionUses.Dash ?? 0)+1
                     this.emit(state,"dash",actor)
                     this.log(state,`[dash] ${actor.name} — Рывок`)
@@ -1882,8 +1906,10 @@ class EncounterSimulator {
         if (actor.srd?.monster?.charge) chargeStep(state,actor,oldPosition,actor.position,
             this.distance(state,{position:oldPosition},{position:actor.position}),target)
 
-        const aggressive=this.aggressive(state,actor,target,actor.position,oldPosition)
-        if (!aggressive) {
+        const agile=actor.srd?.origins && feline(actor)
+        const aggressive=!agile && this.aggressive(state,actor,target,actor.position,oldPosition)
+        if (!aggressive && !agile) {
+            if(actor.srd?.origins)actor.originDashed=true
             if (!this.bonusMovement(actor)) spendTurnAction(actor)
             actor.actionUses.Dash = (actor.actionUses.Dash ?? 0) + 1
             this.emit(state,"dash",actor)
@@ -1892,7 +1918,7 @@ class EncounterSimulator {
         this.resolveOpportunityAttacks(state, actor, oldPosition, actor.position, roller, roundStats)
         if (state.srdHands?.size && positionsDiffer(oldPosition,actor.position))
             srdEvent({sim:this,state,actor,roller,roundStats},"move")
-        if(positionsDiffer(oldPosition,actor.position)) this.emit(state,"move",actor,{name:aggressive?"Агрессивность":"Рывок"})
+        if(positionsDiffer(oldPosition,actor.position)) this.emit(state,"move",actor,{name:agile?"Кошачье проворство":aggressive?"Агрессивность":"Рывок"})
         return true
     }
 
@@ -1907,6 +1933,7 @@ class EncounterSimulator {
             this.distance(state,{position:oldPosition},{position:actor.position}),target)
 
         spendMovement(actor, oldPosition)
+        if(actor.srd?.origins)actor.originTravel=actor.movementSpent
         this.log(state, `[movement] ${actor.name} moves (${formatCoord(oldPosition.x)}, ${formatCoord(oldPosition.y)}) -> (${formatCoord(actor.position.x)}, ${formatCoord(actor.position.y)}) toward ${target.name}`)
         this.resolveOpportunityAttacks(state, actor, oldPosition, actor.position, roller, roundStats)
         if (state.srdHands?.size && positionsDiffer(oldPosition,actor.position))
@@ -2393,7 +2420,7 @@ class EncounterSimulator {
         if (action.type!=="attack" || !isMeleeAction(action)) return false
         if (decision.approach==null) {
             const speed=getMovementCells(actor,true)*5
-            const extra=actor.srd?.monster?.aggressive && !actor.bonusSpent && !limitedActions(actor) ? speed : 0
+            const extra=(actor.srd?.monster?.aggressive && !actor.bonusSpent || canBurst(actor)) && !limitedActions(actor) ? speed : 0
             const feet=Math.max(0,speed+(actor.movementBonusFeet||0)-(actor.movementSpent||0))+extra
             let gap=Infinity
             if (feet>0) for (const t of enemies) {
@@ -3194,7 +3221,7 @@ class EncounterSimulator {
 
         if (action.tags.includes("spell")) for (const target of targets) interruptMemory({sim:this,state,action},target)
         if (action.type === "save") {
-            const rolledParts=reduceDamageRoll({sim:this,state,actor,roller},targets,this.rollDamageParts(roller,action,action))
+            const rolledParts=reduceDamageRoll({sim:this,state,actor,roller},targets,this.rollDamageParts(roller,action,action,{actor}))
             this.logDamageRoll(state, actor, action, rolledParts, targets)
             for (const target of targets) this.resolveSaveDamage(state, actor, target, action, roller, roundStats, rolledParts)
             if (action.srd?.wingAttack) wingLift({sim:this,state,actor,roller,roundStats},getMovementCells,allowedFearStep)
@@ -3204,7 +3231,7 @@ class EncounterSimulator {
         for (const target of targets) {
             if (action.type === "damage") {
                 const damageResult = this.finalizeRolledTypedDamage(state, target,
-                    spellParts(actor,target,action,reduceDamageRoll({sim:this,state,actor,roller},target,this.rollDamageParts(roller,action,action)),roller))
+                    spellParts(actor,target,action,reduceDamageRoll({sim:this,state,actor,roller},target,this.rollDamageParts(roller,action,action,{actor})),roller))
                 const riderResult = damageResult.total > 0
                     ? this.rollOnHitRiderDamage(state, actor, target, action, roller)
                     : { total: 0 }
@@ -3277,10 +3304,10 @@ class EncounterSimulator {
             if (aim && chosen!==target) aim.intercepted=target
             target=chosen
         }
-        const obstacle=attackCover(coverBetween(state,aim?.origin || actor,target),wand)
+        const obstacle=effectiveCover(actor,action,attackPart,attackCover(coverBetween(state,aim?.origin || actor,target),wand))
         if (!Number.isFinite(obstacle)) return false
         const sworn=ranged && action.srd?.weaponEffect?.key==="oathbow" && oathTarget(state,actor,action,target)
-        const cover=(sworn ? 0 : obstacle)+(ranged ? rangedArmor(state,target) : 0)
+        const cover=(sworn ? 0 : obstacle)+(ranged ? rangedArmor(state,target) : 0)+closeDefense(this,state,actor,target)
         if (aim?.landedProjectile) {
             ctx.landedProjectile=aim.landedProjectile
             ctx.landedProjectile.position={...target.position}
@@ -3320,6 +3347,7 @@ class EncounterSimulator {
         }
         if (actor.srd?.berserkerAxe) axeMode(ctx,action,rollMode)
         srdEvent(ctx,"attackMode",{target,action,attackPart,mode:rollMode,sight})
+        if(actor.srdEffects?.length)useControlAttack(ctx,target)
         // Keep the benefit on the first roll, including misses and reactions.
         if (actor.hidden || actor.sneaking) this.reveal(state,actor)
         const effectParts = this.collectActiveDamageParts(actor, action, attackPart, target)
@@ -3337,9 +3365,15 @@ class EncounterSimulator {
         }
 
         const noRoll=action.srd?.automaticTail && actor.srdHold?.target===target
-        if(actor.srd?.origins)mobileAttack(state,actor,target,ranged)
-        if(!noRoll && (actor.srd?.origins || target.srd?.origins))beforeRoll(state,actor,rollMode,target,action,attackPart)
-        const attackRoll = noRoll ? null : roller.d20Result(rollMode)
+        let fixed
+        if(actor.srd?.origins){
+            mobileAttack(state,actor,target,ranged)
+            ctx.coating=coatStrike(actor,target,action,attackPart)
+            if(!noRoll && actor.srd.origins.rules["spell-sniper"])
+                fixed=fixedSpellRoll(actor,action,attackBonus,getArmorClass(target,cover),rollMode)
+        }
+        if(!noRoll && !fixed && (actor.srd?.origins || target.srd?.origins))beforeRoll(state,actor,rollMode,target,action,attackPart)
+        const attackRoll = noRoll ? null : fixed??roller.d20Result(rollMode)
         let d20 = noRoll ? 0 : attackRoll.value
         let d20Label = noRoll ? "без броска" : describeD20Result(attackRoll)
         const activeAttackBonus = noRoll ? {total:0,label:""} : this.rollActiveAttackBonus(state, actor, roller)
@@ -3366,6 +3400,7 @@ class EncounterSimulator {
         const rescued=!hit && knows(actor,"stroke-of-luck") && usePool(actor,actor.srd.poolKeys?.["stroke-of-luck"])
         if (rescued) hit=true
         if (hit && srdEvent(ctx,"preventHit",{target,action,attackPart,attackTotal,d20,cover,automatic:noRoll || rescued || automatic()})) hit=false
+        if(actor.pendingSpite)finishSpite(ctx,target,hit)
         const critical = hit && canCrit && (automatic() || rollMode.criticalOnHit === true) &&
             !(target.srd?.origins && cancelCritical(ctx,target))
         const rollModeLabel = rollMode.reasons?.length
@@ -3376,6 +3411,7 @@ class EncounterSimulator {
 
         if (!hit) {
             srdEvent(ctx,"miss",{target,action,attackPart,attackTotal})
+            if(target.srd?.origins)contactStrike(ctx,target,attackPart,ranged,false)
             this.log(state, `${actor.name} промахивается по ${target.name} (${attackPart.name ?? action.name})`)
             return false
         }
@@ -3401,7 +3437,7 @@ class EncounterSimulator {
         const damageSource = extraParts.length
             ? mergeDamageSourceWithRiders(attackPart, action, extraParts)
             : attackPart
-        const rolledParts = this.rollDamageParts(roller, damageSource, action, { critical, firstPart, enchanted:hitDetails.magical })
+        const rolledParts = this.rollDamageParts(roller, damageSource, action, { actor, critical, firstPart, enchanted:hitDetails.magical })
         const fate=attackPart.vorpal && weapon.formula && d20===20 && vorpalFate(target)
         if (attackPart.vorpal && rolledParts[0]?.type==="slashing") rolledParts[0].ignoreResistance=true
         if (d20===20 && action.srd?.weaponEffect) {
@@ -3430,6 +3466,7 @@ class EncounterSimulator {
         if (state.world && ranged && result.total>0 && action.tags.includes("rwak") &&
             !action.tags.includes("spell") && !action.consumesSpellSlot && !aim?.origin)
             incomingShot(state,actor,target)
+        if(action.srd?.originKey)naturalHit(ctx,target,action,result,rolledParts)
         if (struckBody && struckBody===target.abilityMods && !target.dead) drainStrength(ctx,target)
         this.applyCondition(state, actor, target, action)
         if (poison) poisonTarget(ctx,target,poison)
@@ -3447,6 +3484,7 @@ class EncounterSimulator {
         if (action.srd?.constrictDC && !target.dead) constrain(ctx,target)
         if (action.srd?.burn) igniteCreature(ctx,target,action.srd.burn)
         if (heat && !actor.dead) heatedBody(ctx,target,heat)
+        if(target.srd?.origins)contactStrike(ctx,target,attackPart,ranged,true)
         if (charge) finishCharge(ctx,target,charge)
         return true
     }
@@ -3560,7 +3598,7 @@ class EncounterSimulator {
             damageType: damagePartsTypeLabel(riderParts),
             damageParts: riderParts
         }
-        const rolledParts = this.rollDamageParts(roller, source, action, { critical })
+        const rolledParts = this.rollDamageParts(roller, source, action, { actor,critical })
         this.logDamageRoll(state, actor, source, rolledParts, [target], { critical })
         return this.finalizeRolledTypedDamage(state, target, rolledParts)
     }
@@ -3617,7 +3655,7 @@ class EncounterSimulator {
         const ctx = {sim:this,state,actor:target,action,roller,roundStats}
         const ability = action.saveAbility
         const cover = ability==="dex" ? coverBetween(state,actor,target) : 0
-        const saveBonus = toNumber(target.saveBonuses[ability], toNumber(target.abilityMods[ability], 0)) + (Number.isFinite(cover)?cover:0)
+        const saveBonus = toNumber(target.saveBonuses[ability], toNumber(target.abilityMods[ability], 0)) + (Number.isFinite(cover)?cover:0) + closeDefense(this,state,actor,target)
         const saveMode = getSaveRollMode(target, ability, state.options)
         srdEvent(ctx,"saveMode",{ability,mode:saveMode,action,caster:actor})
         const d20 = saveMode.autoFail ? 0 : roller.d20(saveMode)
@@ -3629,7 +3667,7 @@ class EncounterSimulator {
         const multiplier = evasion ? (failed ? .5 : 0) : failed ? 1 : .5
         const damageResult = failed || action.tags.includes("saveHalf")
             ? this.finalizeRolledTypedDamage(state, target,
-                spellParts(actor,target,action,rolledParts ?? this.rollDamageParts(roller,action,action),roller),{multiplier})
+                spellParts(actor,target,action,rolledParts ?? this.rollDamageParts(roller,action,action,{actor}),roller),{multiplier})
             : { total: 0, adjustedParts: [] }
         const riderResult = damageResult.total > 0
             ? this.rollOnHitRiderDamage(state, actor, target, action, roller)
@@ -3660,7 +3698,7 @@ class EncounterSimulator {
         return this.finalizeRolledTypedDamage(state, target, this.rollDamageParts(roller, source, fallback, { critical }), { multiplier }).total
     }
 
-    rollDamageParts(roller, source, fallback, { critical = false, firstPart = null, enchanted = false } = {}) {
+    rollDamageParts(roller, source, fallback, { actor, critical = false, firstPart = null, enchanted = false } = {}) {
         const conditionOnly = Boolean(source?.conditionPayload || fallback?.conditionPayload || fallback?.srd?.gripStrike)
         const parts = normalizeDamageParts(source?.damageParts, {
             formula: source?.damageFormula || fallback?.damageFormula || (conditionOnly ? "" : "1d6"),
@@ -3669,13 +3707,16 @@ class EncounterSimulator {
 
         const magical = enchanted || !source?.suppressedWeapon && (magicalAttack(fallback) || magicalAttack(source))
         const material = attackMaterial(source) || attackMaterial(fallback)
-        return parts.map((part,index) => ({
+        const spell=actor?.srd?.origins && fallback?.tags?.includes("spell")
+        const rolled=parts.map((part,index) => ({
             type: part.type,
             formula: part.formula,
             magical:part.magical ?? magical, ...(part.material || material ? {material:part.material || material} : {}),
             amount: Math.floor(!index && firstPart ? firstPart(part.formula, critical) : !index && fallback?.tags?.includes("rerollWeaponDice") ?
-                equipmentDamageRoll(roller,part.formula,critical) : roller.roll(part.formula, { critical }))
+                equipmentDamageRoll(roller,part.formula,critical) : roller.roll(part.formula, { critical,
+                    minimum:spell?elementFloor(actor,part.type):0 }))
         }))
+        return actor?.srd?.origins?damageRules(actor,rolled,spell):rolled
     }
 
     finalizeRolledTypedDamage(state, target, rolledParts, { multiplier = 1, reduction = 0 } = {}) {
@@ -4058,7 +4099,8 @@ class EncounterSimulator {
         if (actor.srd?.monster?.packTactics && state.options.useAdvantage!==false &&
             packAdvantage({sim:this,state,actor},target)) mode.advantage=true
         const wand=actor.srd?.warWands && spellAim(state,actor,action,action,ranged)
-        const cover=attackCover(coverBetween(state,actor,target),wand)+(ranged ? rangedArmor(state,target) : 0)
+        const cover=effectiveCover(actor,action,action,attackCover(coverBetween(state,actor,target),wand))+
+            (ranged ? rangedArmor(state,target) : 0)+closeDefense(this,state,actor,target)
         if (!Number.isFinite(cover)) return 0
         return d20Chance(getArmorClass(target,cover)+shield-toNumber(action.attackBonus,0)-(wand?.bonus ?? 0),mode,true)
     }
@@ -5244,9 +5286,10 @@ function getSaveRollMode(actor, ability, options = {}) {
 }
 
 function chooseGreatWeaponMaster(actor, target, action, attackPart, { advantage = false, disadvantage = false, options = {}, extraParts = [] } = {}) {
-    const passive = normalizePassiveEffects(actor?.passiveEffects).find(effect => effect.kind === "great-weapon-master")
+    const custom=actor?.srd?.origins?.rules["power-attack"] && originPowerAttack(actor,action,attackPart)
+    const passive = custom || normalizePassiveEffects(actor?.passiveEffects).find(effect => effect.kind === "great-weapon-master")
     if (!passive) return null
-    if (!isGreatWeaponMasterEligibleAttack(action, attackPart, passive)) return null
+    if (!custom && !isGreatWeaponMasterEligibleAttack(action, attackPart, passive)) return null
 
     const attackPenalty = passive.attackPenalty || -Math.max(1, toNumber(actor?.proficiencyBonus, 0))
     const damageBonus = passive.damageBonus || Math.max(1, toNumber(actor?.proficiencyBonus, 0)) * 2
@@ -5652,7 +5695,7 @@ function predictedAttackMode(actor,target,action,attack,options,decision) {
     if (options.useAdvantage!==false && (mode.sworn || actor?.srdOath))
         oathMode(decision?.aimState,actor,action,mode,mode.sworn)
     if (ranged && !mode.sworn && options.useAdvantage!==false) {
-        const normal=normalRangeFeet(action)
+        const normal=normalDistance(actor,action,normalRangeFeet(action))
         if (normal && !isWithinFeet(actor,target,normal)) mode.disadvantage=true
     }
     return mode
@@ -5688,7 +5731,7 @@ function scoreTargetChoice(action, round, target, options = {}, actor = null, st
     const rollMode = actor && action.type==="attack" ? predictedAttackMode(actor,target,action,attackPart,options,decision) : null
     if (rollMode) {
         const wand=actor.srd?.warWands && spellAim(state,actor,action,attackPart)
-        const obstacle=attackCover(coverBetween(state,actor,target),wand)
+        const obstacle=effectiveCover(actor,action,attackPart,attackCover(coverBetween(state,actor,target),wand))
         const cover=rollMode.sworn && Number.isFinite(obstacle) ? 0 : obstacle
         const bonus=toNumber(attackPart?.attackBonus ?? action?.attackBonus,0)+(wand?.bonus ?? 0)
         const normalChance=attackHitChance(projected ? bonus : attackPart?.attackBonus ?? action?.attackBonus,target,projected && rollMode)
@@ -6080,7 +6123,7 @@ function canUseActionInTurnSlot(action, slot = "action", { afterAction = null, p
     if (action?.type === "heal") return !isTemporaryHpAction(action)
     if (action?.type === "effect") return phase === "preAction"
     if (action?.type !== "attack") return false
-    if (action.tags.includes("speedAttack")) return true
+    if (action.srd?.originKey==="hungry-jaws" || action.tags.includes("speedAttack")) return true
     if (phase !== "postAction") return false
     if (!afterAction) return false
     return isImmediateBonusAttack(action, afterAction)

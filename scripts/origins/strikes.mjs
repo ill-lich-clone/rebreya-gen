@@ -1,0 +1,96 @@
+import {active,canReact,canSee,damage,detach,effect,has,isWeapon,mod,nearby,save} from "../srd/core.mjs"
+import {originRule,originRules,charged,expend,originAmount} from "./rules.mjs"
+import {control,difficulty,signed} from "./active-common.mjs"
+
+const ranged=tags=>tags?.some(k=>k==="rwak" || k==="rsak" || k==="ranged")
+const spell=a=>a.tags?.includes("spell") || a.tags?.includes("spellAttack")
+export function normalDistance(actor,action,normal){
+    return normal && action.tags.includes("rwak") && originRule(actor,"long-range")?0:normal
+}
+export function effectiveCover(actor,action,part,cover){
+    if(cover!==2 && cover!==5 || !actor.srd?.origins)return cover
+    const tags=part?.tags??action.tags
+    if(!ranged(tags))return cover
+    if(spell(action)?!originRule(actor,"spell-sniper"):!isWeapon(action) || !originRule(actor,"reduce-cover"))return cover
+    return cover===5?2:0
+}
+export function closeDefense(sim,state,actor,target){
+    const r=originRule(target,"close-defense")
+    return r && actor && actor!==target && actor.position && target.position && sim.distance(state,actor,target)<=r.range?r.bonus:0
+}
+export function powerAttack(actor,action,part){
+    if(!isWeapon(action) || action.tags.includes("unarmed") || action.srd?.untrained)return
+    const tags=part.tags??action.tags
+    for(const r of originRules(actor,"power-attack")){
+        const valid=r.mode==="heavy"?tags.includes("heavy") && !ranged(tags):tags.includes("rwak") && !tags.includes("thrown")
+        if(valid)return {name:r.mode==="heavy"?"Мастер большого оружия":"Меткий стрелок",
+            attackPenalty:-originAmount(actor,r.penalty,r),damageBonus:originAmount(actor,r.damage,r)}
+    }
+}
+export function fixedSpellRoll(actor,action,bonus,armor,mode){
+    const r=originRule(actor,"spell-sniper")
+    if(!charged(actor,r) || !spell(action) || mode.advantage && !mode.disadvantage || 10+bonus<armor || !expend(actor,r))return
+    return {value:10,rolls:[10],mode:"fixed"}
+}
+
+export function coatStrike(actor,t,action,part){
+    const toxin=originRule(actor,"poison-skin")
+    if(charged(actor,toxin) && isWeapon(action) && !action.tags.includes("unarmed") &&
+        (part.damageType??action.damageType)==="piercing" && !t.immunities?.includes("poison") && expend(actor,toxin))return toxin
+}
+export function hitTraits(ctx,d,tags,add){
+    const {actor,state}=ctx,{target:t,action,attackPart:p}=d
+    const turn=state.srdTurn??0
+    const archer=originRule(actor,"archer")
+    if(ranged(tags) && expend(actor,archer))add(originAmount(actor,archer.amount,archer))
+    if(!isWeapon(action))return
+    if(!tags.includes("unarmed")){
+        const spark=originRule(actor,"astral-spark")
+        if(charged(actor,spark) && actor.sparkTurn!==turn && !t.immunities?.includes("force") && expend(actor,spark)){
+            actor.sparkTurn=turn
+            add(originAmount(actor,spark.amount,spark),"force")
+        }
+        const toxin=ctx.coating
+        if(toxin && (!toxin.dc || !save(ctx,t,"con",toxin.dc,{ignoreCover:true}))){
+            // Separate damage from the toxin's save is not a second weapon die on a crit.
+            add(toxin.dc?ctx.roller.roll(toxin.damage):toxin.damage,"poison")
+        }
+        if(tags.includes("finesse") && (p?.opportunity || state.turn && state.turn.actor!==actor) && originRule(actor,"parry"))
+            add(mod(actor,"dex"))
+    }
+    if(!ranged(tags) && tags.includes("str") && originRule(actor,"goliath-hit") && expend(actor,originRule(actor,"stone-endurance")))
+        add("1d12"+signed(mod(actor,"con")))
+}
+const contactAction=(name,tag)=>({name,id:"origin-"+tag,type:"srd",tags:[],srd:{key:"origin-"+tag}})
+export function touchPoison(ctx,owner,t,held=false){
+    const r=originRule(owner,"poison-skin")
+    if(!r || !t.currentHP || !ctx.roller || t.conditionImmunities?.includes("poisoned") || has(t,"poisoned"))return
+    const action={...contactAction("Ядовитая кожа","poison-skin"),saveAbility:"con",saveDC:difficulty(owner,r)}
+    const next={...ctx,actor:owner,action}
+    if(!save(next,t,"con"))control(next,t,"poisoned",r.dc?
+        {key:"origin-contact",remaining:10,expireOnTarget:true,contact:true}:
+        {key:"origin-contact",remaining:1,expireOnTarget:true})
+}
+export function repeatPoison(ctx,actor){
+    const entry=effect(actor,"origin-contact")
+    if(!entry?.contact || actor.srdHold?.target===entry.actor || entry.actor.srdHold?.target===actor)return
+    if(save({...ctx,actor:entry.actor,action:entry.action},actor,"con"))detach(ctx,entry)
+}
+export function contactStrike(ctx,t,part,rangedAttack,hit){
+    if(rangedAttack || !t.srd?.origins || ctx.actor===t)return
+    const r=originRule(t,"fire-retaliation")
+    if(r && ctx.actor.currentHP>0){
+        const next={...ctx,actor:t,action:contactAction("Пирогений","fire-retaliation")}
+        damage(next,ctx.actor,originAmount(t,r.amount,r),"fire")
+    }
+    if(hit && part.tags?.includes("unarmed"))touchPoison(ctx,t,ctx.actor)
+}
+export function counterStrike(ctx,defender,t,trait,label,options={}){
+    const {state,sim,roller,roundStats}=ctx
+    if(!roller || !charged(defender,trait) || !t.currentHP || t.dead || !active(ctx,defender) || !canReact(defender) ||
+        !canSee(ctx,defender,t))return false
+    const strike=sim.reactionAttack(state,defender,t,null,true)
+    if(!strike || strike.action.tags.includes("unarmed") && !options.allowUnarmed ||
+        !sim.consumeAttackReaction(defender,strike.action,label) || !expend(defender,trait))return false
+    return sim.resolveAttackDamage(state,defender,t,strike.action,roller,roundStats,strike.attack,null,{candidates:()=>[]})
+}

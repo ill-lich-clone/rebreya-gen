@@ -44,9 +44,10 @@ const bonus=(entry,amount)=>Math.min(2,(entry?.value||0)+amount)
 export function applyGrants(ctx,part,path,entry) {
     const {actor,pick,skillLabels}=ctx
     const {traits,tools,skills,abilities}=actor.system
-    function choose(kind,label,keys,labels,amount,canTake,accept) {
+    function choose(kind,label,keys,labels,amount,canTake,accept,alternatives) {
         for(let i=0;i<amount;i++){
-            const available=keys.filter(canTake)
+            let available=keys.filter(canTake)
+            if(!available.length && alternatives)available=alternatives.filter(canTake)
             if(!available.length){
                 ctx.origin.notes.add(part.name+" · нет доступного выбора («"+label+"»)")
                 break
@@ -57,9 +58,9 @@ export function applyGrants(ctx,part,path,entry) {
     }
     const skillKeys=Object.keys(skills)
     const skill=(kind,filter,count=1,expert=false)=>{
-        const pool=filter?.some(id=>skills[id]?.value===0)?filter:skillKeys
+        const pool=filter??skillKeys
         choose(kind,expert?"Компетентность":"Навык",pool,skillLabels,count,id=>skills[id]?.value===(expert?1:0),
-            id=>skills[id].value=expert?2:1)
+            id=>skills[id].value=expert?2:1,expert?null:skillKeys)
     }
     for(const id of part.skills??[]){
         if(!skills[id])continue

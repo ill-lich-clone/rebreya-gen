@@ -1,3 +1,4 @@
+import {originScore,originTargets} from "../origins/actions.mjs"
 import {monsterFieldTargets,fieldScore} from "./monster-fields.mjs"
 import {supportScore,supportTargets} from "./monster-support.mjs"
 import {gripTargets} from "./monster-grips.mjs"
@@ -266,6 +267,7 @@ function legalTarget(ctx, rule, key, target) {
 }
 
 export function srdTargets(ctx, { ignoreRange = false, deciding = false } = {}) {
+    if(ctx.action.srd?.key==="origin")return originTargets(ctx,ignoreRange)
     const { sim, state, actor, action } = ctx
     const key = keyOf(action)
     const rule = srdRule(key)
@@ -634,6 +636,7 @@ function emergencyFormReady(ctx) {
 }
 
 export function srdActionScore(ctx, { rescueOnly=false } = {}) {
+    if(ctx.action.srd?.key==="origin")return originScore(ctx,rescueOnly)
     const { actor, action } = ctx
     const key = keyOf(action)
     const rule = srdRule(key)

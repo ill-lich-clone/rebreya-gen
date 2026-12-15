@@ -1,3 +1,4 @@
+import {runOrigin} from "../origins/actions.mjs"
 import {explainOpponent} from "../combat/master-tactics.mjs"
 import {targetedRule} from "./tactical-value.mjs"
 import {trueSight} from "./vision-items.mjs"
@@ -468,6 +469,7 @@ function recordAction(ctx,candidates,slot,placement) {
 }
 
 export function runSrdAction(input, event) {
+    if(input.action.srd?.key==="origin")return runOrigin(input,event)
     const { actor, action, sim, state, roller } = input
     const key = keyOf(action)
     const rule = srdRule(key)

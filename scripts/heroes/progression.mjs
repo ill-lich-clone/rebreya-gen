@@ -94,7 +94,7 @@ function improve({ actor, classId, cls, add, catalog, pick, sourceId, origin }, 
   a.value = { type: "asi", assignments };
 }
 
-function applyTrait({ actor, pick }, a) {
+function applyTrait({ actor, pick, origin }, a) {
   const { skills, tools, traits, abilities } = actor.system;
   const expertise = a.configuration.mode === "expertise";
   const prior = a.value?.chosen ?? [];
@@ -114,7 +114,17 @@ function applyTrait({ actor, pick }, a) {
       return [id];
     });
     for (let i = 0; i < count; i++) {
-      const legal = expanded.filter(id => (bag(id)[keyOf(id)]?.value ?? 0) === (expertise ? 1 : 0));
+      let legal = expanded.filter(id => (bag(id)[keyOf(id)]?.value ?? 0) === (expertise ? 1 : 0));
+      // The starter may already own the whole class list after the species grants.
+      // Only then replace a duplicate proficiency with another of the same kind.
+      if (!legal.length && origin.source !== "srd" && expanded.every(id => id.startsWith("skills:"))) {
+        legal = Object.keys(skills).filter(k => (skills[k].value ?? 0) === (expertise ? 1 : 0))
+          .map(k => "skills:" + k);
+        if (!legal.length) {
+          origin.notes.add("Все доступные навыки уже выбраны · уровень " + a.level);
+          break;
+        }
+      }
       const title = expertise ? "Компетентность" : isTool(pool[0]) ? "Инструмент" : "Навык";
       const id = pick(`trait-${a._id}-${i}`, `${title} · ур. ${a.level} · ${i + 1}`,
         legal.map(id => ({ id, label: SKILLS[keyOf(id)] ?? keyOf(id) })), prior[i]);

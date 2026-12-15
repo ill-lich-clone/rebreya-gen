@@ -6,7 +6,7 @@ const changes=new Set(["slow","slowing-breath","stone-golem-slow","ray-of-frost"
 // restrictions with the spell but has no AC penalty or casting delay.
 export const spellSlow=t=>t.srdSlowed && (!t.srdEffects?.some(e=>e.key==="slowing-breath" || e.key==="stone-golem-slow") ||
     t.srdEffects.some(e=>e.key==="slow"))
-export const changesMovement=entry=>entry.form || changes.has(entry.key)
+export const changesMovement=entry=>entry.form || entry.speedChange || changes.has(entry.key)
 
 export function resetMovement(actor) {
     const base=actor.srdMovementBase
@@ -17,7 +17,11 @@ export function resetMovement(actor) {
 
 export function refreshMovement(actor) {
     const keys=new Set()
-    for (const e of actor.srdEffects ?? []) if (changes.has(e.key)) keys.add(e.key)
+    let bonus=0
+    for (const e of actor.srdEffects ?? []) {
+        if(changes.has(e.key) || e.speedChange)keys.add(e.key)
+        if(e.speedChange)bonus+=e.speedChange
+    }
     const wards=actor.srdMobilityBlocked ? null : actor.srd?.wards
     const shoes=wards?.spiderShoes
     if (!shoes && !wards?.wingedBoots && !keys.size && !actor.srdSuspended?.size && !actor.srd?.wards?.mantaUp) return resetMovement(actor)
@@ -34,7 +38,7 @@ export function refreshMovement(actor) {
     if (!gas && keys.has("alter-self") && actor.srdEffects.some(e=>e.aquatic)) modes.swim=Math.max(modes.swim || 0,modes.walk)
     if (!gas && actor.srd?.wards?.mantaUp) modes.swim=Math.max(modes.swim || 0,60)
     const free=actor.srd?.wards?.freeAction || keys.has("freedom-of-movement")
-    const delta=(keys.has("longstrider") ? 10 : 0) - (!free && keys.has("ray-of-frost") ? 10 : 0)
+    const delta=bonus+(keys.has("longstrider") ? 10 : 0) - (!free && keys.has("ray-of-frost") ? 10 : 0)
     const divisor=keys.has("slowing-breath") || !free && (keys.has("slow") || keys.has("stone-golem-slow")) ? 2 : 1
     const stopped=(!free && keys.has("irresistible-dance")) || (actor.srdSuspended?.size &&
         (!free || [...actor.srdSuspended].some(e=>e.key!=="control-water")))

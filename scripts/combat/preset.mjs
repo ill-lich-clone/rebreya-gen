@@ -1,3 +1,4 @@
+import {validOriginAction} from "../origins/actions.mjs"
 import {toggledGear,validMobility} from "../srd/mobility-gear.mjs"
 import {validOrigins} from "../origins/registry.mjs"
 import {validHandSelection} from "../srd/hand-source.mjs"
@@ -74,6 +75,7 @@ export function readPreset(raw,isGM) {
             validKnown(entry.srd?.seenBeasts) && validPassword(entry.srd?.spokenPassword) && records(entry.actions??[]) && (entry.position==null || point(entry.position)))
         for(const action of entry.actions??[]) {
             requireData(records(action.attacks??[]) && validFixedSummon(action) && validItemSummon(action))
+            requireData(validOriginAction(entry,action))
             if (action.srd?.key==="monster-teleport") requireData(validMonsterTransfer(action))
             if (action.srd?.key==="adjust-hood") requireData(validHood(entry,action))
             if (toggledGear(action.srd?.key)) requireData(validMobility(entry,action))

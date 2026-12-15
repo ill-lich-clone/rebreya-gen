@@ -1,3 +1,4 @@
+import {originActions} from "./actions.mjs"
 import {makeAction,changePart} from "../srd/equipment.mjs"
 import {originRule,originRules,originAmount} from "./rules.mjs"
 import {extraSpellRule} from "./additional-spells.mjs"
@@ -104,7 +105,7 @@ export function projectOrigins(doc,hero,race,items,Action){
         if(rule.skills.includes("prc"))hero.passivePerception=(hero.passivePerception??10+hero.abilityMods.wis)+bonus
         if(rule.skills.includes("inv"))hero.srd.passiveInvestigation=10+(hero.srd.investigation||0)+bonus
     }
-    for(const [key,field] of [["pack-tactics","packTactics"],["sunlight","sunlight"]])
+    for(const [key,field] of [["pack-tactics","packTactics"],["sunlight","sunlight"],["aggressive","aggressive"],["immutable","immutableForm"]])
         if(originRule(hero,key))(hero.srd.monster??={})[field]=true
     if(!Action)return
     const spells=new Map(items.filter(i=>i.type==="spell" && flag(i)).map(i=>[itemId(i),i]))
@@ -112,4 +113,9 @@ export function projectOrigins(doc,hero,race,items,Action){
         const item=spells.get(action.sourceId)
         return item?spellModes(hero,item,action,Action):[adjustWeapon(hero,action,Action)]
     })
+    if(originRule(hero,"spell-sniper"))hero.actions=hero.actions.map(a=>{
+        if(!a.tags.includes("spell") || a.isAoE || a.range<=5 || a.srd?.selfOnly || a.tags.includes("self"))return a
+        return new Action({...a,range:a.range*2,attacks:a.attacks.map(p=>({...p,range:p.range*2}))})
+    })
+    originActions(hero,Action)
 }

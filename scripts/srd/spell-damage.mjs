@@ -1,3 +1,4 @@
+import {elementFloor,damageRules} from "../origins/damage.mjs"
 import { reduceSpellRoll } from "./checks.mjs"
 import { formulaValue } from "../combat/formula.mjs"
 import { resistsDamage } from "../combat/damage-traits.mjs"
@@ -74,14 +75,14 @@ function resistElement(ctx,type) {
 // reusable CombatActionModel.
 export function rollSpellDamage(ctx,parts,critical=false) {
     const {roller,actor,castDamage:cast}=ctx
-    if (!cast) return parts.map(p=>({...p,amount:roller.roll(p.formula,{critical})}))
+    if (!cast) return damageRules(actor,parts.map(p=>({...p,amount:roller.roll(p.formula,{critical,minimum:elementFloor(actor,p.type)})})),true)
     const low=[]
     const rolled=parts.map((p,i)=>{
         let amount
         if (cast.maximum) amount=formulaValue(p.formula,{critical,die:sides=>sides})
-        else if (!cast.empower) amount=roller.roll(p.formula,{critical})
+        else if (!cast.empower) amount=roller.roll(p.formula,{critical,minimum:elementFloor(actor,p.type)})
         else amount=formulaValue(p.formula,{critical,die:sides=>{
-            const value=roller.die(sides)
+            const value=Math.max(elementFloor(actor,p.type),roller.die(sides))
             const gain=(sides+1)/2-value
             if (gain>0) low.push({i,sides,value,gain})
             return value
@@ -91,7 +92,7 @@ export function rollSpellDamage(ctx,parts,critical=false) {
     if (low.length && usePool(actor,cast.empower)) {
         cast.empower=null
         low.sort((a,b)=>b.gain-a.gain)
-        for (const {i,sides,value} of low.slice(0,Math.max(1,mod(actor,"cha")))) rolled[i].amount+=roller.die(sides)-value
+        for (const {i,sides,value} of low.slice(0,Math.max(1,mod(actor,"cha")))) rolled[i].amount+=Math.max(elementFloor(actor,rolled[i].type),roller.die(sides))-value
     }
     if (cast.evocation && rolled.length) {
         rolled[0].amount+=Math.max(0,mod(actor,"int"))
@@ -105,11 +106,11 @@ export function rollSpellDamage(ctx,parts,critical=false) {
             cast.affinity=null
         }
     }
-    return rolled
+    return damageRules(actor,rolled,true)
 }
 
 export function spellAmount(ctx,formula,type,targets) {
-    const amount=ctx.castDamage ? rollSpellDamage(ctx,[{formula,type}])[0].amount : ctx.roller.roll(formula)
+    const amount=ctx.castDamage ? rollSpellDamage(ctx,[{formula,type}])[0].amount : ctx.roller.roll(formula,{minimum:elementFloor(ctx.actor,type)})
     return reduceSpellRoll(ctx,targets,formula,type,amount)
 }
 

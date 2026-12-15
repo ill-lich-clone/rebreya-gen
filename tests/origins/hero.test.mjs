@@ -222,3 +222,14 @@ run("campaign languages and attribute penalties have a real source on the charac
     const mythic=await build("fighter",3,choices("нефилимы",{mythic:"yes"}))
     assert.ok(Object.values(find(mythic,"race").system.advancement.genOriginStat001.value.assignments).includes(-2))
 })
+
+run("lizardfolk druid can choose both natural skills despite overlapping starter proficiencies",async()=>{
+    const doc=await build("druid",1,choices("dndsu-179",{"dndsu-179-0-skill-0":"nat","dndsu-179-0-skill-1":"prc"}))
+    const skills=doc.system.skills
+    assert.equal(skills.nat.value,1)
+    assert.equal(skills.prc.value,1)
+    const cls=find(doc,"class")
+    const chosen=Object.values(cls.system.advancement).flatMap(a=>a.value?.chosen??[]).filter(id=>id.startsWith("skills:"))
+    assert.equal(new Set(["skills:nat","skills:prc",...chosen]).size,4)
+    assert.ok(chosen.includes("skills:arc"))
+})

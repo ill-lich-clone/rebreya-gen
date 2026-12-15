@@ -49,7 +49,7 @@ export const elfBase={...sight,features:[fey,trance,perception]}
 export function eladrin(modern=false){
     return {choices:[choice("season","Время года",[["winter","Зима"],["spring","Весна"],["summer","Лето"],["autumn","Осень"]]
         .map(([id,name])=>f(id,name,{features:[r("teleport","Фейский шаг",{effect:id,range:30,uses:modern?"pb":1,
-            ability:modern?"choose":"cha",recovery:modern?"lr":"sr",damage:modern?"pb":"cha"})]})))]}
+            ability:"cha",recovery:modern?"lr":"sr",damage:modern?"pb":"cha"})]})))]}
 }
 export const raven=(modern=false)=>({resist:["necrotic"],features:[
     r("teleport","Благословение Королевы воронов",{effect:"raven",range:30,uses:modern?"pb":1,recovery:"lr"})]})

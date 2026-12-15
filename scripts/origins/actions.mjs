@@ -1,0 +1,92 @@
+import {influence} from "./influence.mjs"
+import {movementPowers} from "./movement.mjs"
+import {active,srdAllowed} from "../srd/core.mjs"
+import {originRules} from "./rules.mjs"
+import {physical} from "./physical.mjs"
+import {emitUse} from "./active-common.mjs"
+
+let handlers
+const powers=()=>handlers??={...physical,...influence,...movementPowers}
+export const originPowerKeys=()=>Object.keys(powers())
+const variants=(p,r)=>p.variants?.(r)??[""]
+function entry(actor,key,index){
+    return originRules(actor,key)[index]
+}
+function dataFor(actor,power,r,index,variant){
+    const payload=power.data(actor,r,variant)
+    if(!payload)return
+    const {key}=r
+    const bonus=r.slot==="bonus"
+    const resource=power.unlimited?undefined:power.resource?power.resource(actor,r):r.resource
+    const costs=resource?[{key:resource,cost:1,remaining:actor.pools[resource]??0,label:payload.name}]:[]
+    return {id:"origin-"+key+"-"+index+(variant?"-"+variant:""),type:"srd",
+        sourceId:r.owner,actionSlot:bonus?"bonus":"action",costs,...payload,
+        srd:{...payload.srd,...(!payload.type && {key:"origin"}),originKey:key,originIndex:index,originVariant:variant}}
+}
+export function originActions(actor,Action){
+    if(!Action || !actor.srd?.origins)return
+    const ids=new Set(actor.actions.map(a=>a.id))
+    for(const [key,entries] of Object.entries(actor.srd.origins.rules)){
+        if(!Object.hasOwn(powers(),key))continue
+        const power=powers()[key]
+        for(const [index,r] of entries.entries())for(const mode of variants(power,r)){
+            const data=dataFor(actor,power,r,index,mode)
+            if(data && !ids.has(data.id)){
+                actor.actions.push(new Action(data))
+                ids.add(data.id)
+            }
+        }
+    }
+}
+
+export function validOriginAction(actor,a){
+    const s=a.srd
+    if(!s || s.originKey===undefined)return s?.key!=="origin"
+    if(!Object.hasOwn(powers(),s.originKey) || !Number.isInteger(s.originIndex))return false
+    const p=powers()[s.originKey],r=entry(actor,s.originKey,s.originIndex)
+    if(!r || !variants(p,r).includes(s.originVariant))return false
+    const expected=dataFor(actor,p,r,s.originIndex,s.originVariant)
+    if(!expected || a.type!==expected.type || a.actionSlot!==expected.actionSlot || s.key!==expected.srd.key ||
+        a.sourceId!==r.owner || !Array.isArray(a.costs) || a.costs.length!==expected.costs.length)return false
+    for(const field of ["range","saveDC","saveAbility","areaSize","areaWidth","aoeShape","isAoE","healingFormula","damageFormula","damageType"])
+        if(expected[field]!==undefined && a[field]!==expected[field])return false
+    return expected.costs.every((x,i)=>x.key===a.costs[i]?.key && x.cost===a.costs[i].cost)
+}
+
+function ready(ctx,p,r){
+    const {actor,action}=ctx
+    if(!r || !p?.targets || !srdAllowed(actor,action))return false
+    if(action.actionSlot==="bonus"?actor.bonusSpent:(actor.actionSlotsRemaining??(actor.turnActionSpent?0:1))<1)return false
+    return !p.allowed || p.allowed(ctx,r)
+}
+export function originTargets(ctx,ignoreRange=false){
+    const {originKey:k,originIndex:i}=ctx.action.srd
+    const p=powers()[k],r=entry(ctx.actor,k,i)
+    return ready(ctx,p,r)?p.targets(ctx,ignoreRange,r):[]
+}
+export function originScore(ctx,rescueOnly=false){
+    const {originKey:k,originIndex:i}=ctx.action.srd
+    const p=powers()[k],r=entry(ctx.actor,k,i)
+    if(rescueOnly && !p?.aid || !ready(ctx,p,r))return 0
+    const targets=p.targets(ctx,false,r)
+    if(!targets.length)return 0
+    if(rescueOnly){
+        if(targets[0].currentHP>0 || targets[0]===ctx.actor)return 0
+        ctx.rescueTarget=targets[0]
+    }
+    return Math.max(0,p.score(ctx,targets,r))
+}
+export function runOrigin(input,event){
+    const {sim,state,actor,action}=input
+    if(!active(input,actor) || !sim.isActionAvailable(action,state.options,actor))return false
+    const ctx={...input,event}
+    const targets=originTargets(ctx)
+    if(!targets.length)return false
+    const {originKey:k,originIndex:i}=action.srd
+    const p=powers()[k],r=entry(actor,k,i)
+    if(!p?.run || !r)return false
+    if(!p.payOnHit)sim.consumeAction(actor,action)
+    emitUse(ctx,targets[0])
+    p.run(ctx,targets,r)
+    return true
+}

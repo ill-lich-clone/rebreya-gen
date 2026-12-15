@@ -1,3 +1,7 @@
+import {normalDistance,hitTraits,counterStrike,repeatPoison} from "../origins/strikes.mjs"
+import {originRule} from "../origins/rules.mjs"
+import {controlAttackMode,removeFear,breakHidden} from "../origins/influence.mjs"
+import {movementBoundary} from "../origins/movement.mjs"
 import {beforeRoll,saveAdvantage,improveRoll,surpriseDamage,criticalDice} from "../origins/rolls.mjs"
 import {originReduction,witnessDeath} from "../origins/defenses.mjs"
 import {repeatMelody} from "./harpy-song.mjs"
@@ -109,6 +113,7 @@ function mode(ctx, phase, { target, action, mode, ability, caster, repeatConditi
         if(ctx.roller && actor.srd?.origins)beforeRoll(state,actor,mode)
         return
     }
+    if(actor.srdEffects?.length || target?.srdEffects?.length)controlAttackMode(ctx,target,mode)
     if (actor.srd?.monster?.fireAversion && effect(actor,"fire-aversion")) mode.disadvantage=true
     if (actor.srd?.monster?.packTactics && packAdvantage(ctx,target)) {
         mode.advantage=true
@@ -118,7 +123,7 @@ function mode(ctx, phase, { target, action, mode, ability, caster, repeatConditi
     const curse=effect(actor,"bestow-curse")
     if (curse?.vsCaster && curse.actor===target || effect(actor,"eyebite")?.sickened) mode.disadvantage=true
     if (keyOf(action)==="shocking-grasp" && target.srd?.metalArmor) mode.advantage=true
-    const normalRange=normalRangeFeet(action)
+    const normalRange=normalDistance(actor,action,normalRangeFeet(action))
     if (ctx.sworn || actor.srdOath) oathMode(state,actor,action,mode,ctx.sworn)
     if (!ctx.sworn && normalRange && ctx.sim.distance(state,actor,target)>normalRange) {
         mode.disadvantage=true
@@ -233,7 +238,10 @@ function hitParts(ctx, details) {
         if (rite && !antimagicAt(state,actor) && !antimagicAt(state,target)) add(rite.formula,"radiant")
     }
     const turn = state.srdTurn ?? 0
-    if(actor.srd?.origins)surpriseDamage(ctx,target,add)
+    if(actor.srd?.origins){
+        surpriseDamage(ctx,target,add)
+        hitTraits(ctx,details,tags,add)
+    }
     if (curseDamage(actor,target)) add("1d8","necrotic")
     const slayer=foeSlayer(ctx,target)
     if (slayer) add(slayer)
@@ -346,12 +354,15 @@ function afterDamage(ctx, { target, damage: value, action, parts }) {
     for (const entry of target.srdEffects || []) {
         if (entry.wakeOnDamage || entry.key==="eyebite" && entry.condition==="unconscious" ||
             ["sleep", "modify-memory", "hypnotic-pattern", "channel-divinity-turn-undead", "channel-divinity-turn-the-unholy"].includes(entry.key) ||
-            !environmental && entry.key === "charm-person" && actor.team === entry.actor.team) detach(ctx, entry)
+            !environmental && (entry.key==="charm-person" || entry.key==="autumn-step") && actor.team===entry.actor.team) detach(ctx, entry)
+        if(entry.key==="origin-dragon-fear" && save({...ctx,actor:entry.actor,action:entry.action},target,"wis"))detach(ctx,entry)
         if (entry.key === "hideous-laughter" || entry.key.startsWith("dominate-")) {
             if (save({ ...ctx, actor: entry.actor, action: entry.action }, target, "wis", entry.action.saveDC, { advantage: entry.key === "hideous-laughter" })) detach(ctx, entry)
         }
     }
     if (environmental || actor.houndOwner || actor === target || actor.team===target.team || !roller) return
+    if(target.srd?.origins?.rules["vengeful-assault"])
+        counterStrike(ctx,target,actor,originRule(target,"vengeful-assault"),"Мстительное нападение")
     if (action.type === "attack") adjacentReaction(ctx,target,action,false)
     if (!target.currentHP) return
     if (knows(target, "hellish-rebuke") && canReact(target) && active(ctx, target) && nearby(ctx, target, actor, 60) && canSee(ctx, target, actor)) {
@@ -390,6 +401,7 @@ function savingThrow(ctx, phase, details) {
         return value
     }
     if (mode?.autoFail) return legendarySave(ctx)
+    if(actor.srd?.origins?.rules["overcome-fear"] && removeFear(ctx,details))return true
     const inspiration = effect(actor,"bardic-inspiration")
     const bardMax = inspiration ? bardDie(inspiration.actor) : 0
     const luck = actor.srd?.poolKeys?.["dark-ones-own-luck"]
@@ -722,6 +734,8 @@ export function srdEvent(ctx, phase, details = {}) {
         return adjacentReaction(ctx,target,action,false,details.attackPart)
     }
     if (phase === "start" || phase === "end" || phase === "move") {
+        if(actor.srd?.origins)movementBoundary(ctx,phase)
+        if(phase==="end" && actor.srdEffects?.length)repeatPoison({...ctx,event:srdEvent},actor)
         if (phase==="end" && (actor.srdRaging || actor.srdRageActivity)) ctx.sim.finishRageTurn(state,actor)
         syncControl(state)
         equipmentEvent(ctx, phase, details)
@@ -735,6 +749,7 @@ export function srdEvent(ctx, phase, details = {}) {
         endConcealment(ctx,true)
         equipmentEvent(ctx, phase, details)
     }
+    if(phase==="saveMode" && details.caster?.srdEffects?.length && ctx.roller)breakHidden(ctx,details.caster)
     if (phase === "attackMode" || phase === "saveMode") return mode(ctx, phase, details)
     if (phase === "save" || phase === "saveFailed") return savingThrow(ctx, phase, details)
     if (phase === "attackMitigation") return mitigate(ctx,details)

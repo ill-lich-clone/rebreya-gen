@@ -10,7 +10,7 @@ export function originReduction(ctx,details,value){
         const matches=type=>!r.damage || (Array.isArray(r.damage)?r.damage.includes(type):r.damage===type)
         let typed=0
         if(parts?.length){
-            for(const part of parts)if(matches(part.type))typed+=part.adjusted??part.amount
+            for(const part of parts)if(!part.ignoreAbsorption && matches(part.type))typed+=part.adjusted??part.amount
         }else if(matches(action?.damageType))typed=value
         value-=Math.min(typed,value,originAmount(target,r.amount,r))
     }

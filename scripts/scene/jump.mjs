@@ -12,6 +12,14 @@ export function jumpProfile(actor,enchanted) {
     const max=Math.max(0,(actor.speed ?? 30)*2)
     const limits={runUp,long:Math.min(max,Math.max(0,strength+dex+athlete)*scale),
         standing:Math.min(max,strength*scale/2),high:Math.min(max,(high+dex)*scale),vertical:Math.min(max,high*scale/2)}
+    const grants=actor.srd?.origins?.rules
+    if(grants?.jump){
+        limits.standing=limits.long=Math.min(max,grants.jump[0].distance*scale)
+        limits.vertical=limits.high=Math.min(max,15*scale)
+    }else if(grants?.["rise-safe"]?.[0]?.cost===5){
+        limits.standing=limits.long
+        limits.vertical=limits.high
+    }
     limits.key=[runUp,limits.long,limits.standing,limits.high,limits.vertical].join("/")
     return limits
 }

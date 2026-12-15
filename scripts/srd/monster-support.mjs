@@ -4,7 +4,7 @@ import {getArmorClass} from "./armor.mjs"
 import {active,canReact,takeReaction,heal,attach,canHear,canSee,canSpeakCommand,effect,has,nearby,save} from "./core.mjs"
 import {antimagicAt,ethereal} from "../scene/space-guards.mjs"
 
-function understands(speaker,listener) {
+export function understands(speaker,listener) {
     if (speaker===listener) return true
     const a=speaker.srd,b=listener.srd
     if (a?.languages && !a.languages.length && !a.otherLanguages ||

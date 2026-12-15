@@ -1,3 +1,5 @@
+import {damageRules} from "../origins/damage.mjs"
+import {closeDefense} from "../origins/strikes.mjs"
 import {armorPenalty} from "../combat/equipped.mjs"
 import {syncPower} from "./staff-power.mjs"
 import {plateDistance} from "./reaction-items.mjs"
@@ -296,6 +298,7 @@ export function curseDamage(actor,target) {
 }
 
 export function spellParts(actor,target,action,parts,roller) {
+    if(actor?.srd?.origins)parts=damageRules(actor,parts,action.tags?.includes("spell") || action.srd?.follow)
     if (!target.srdEffects?.length || !(action.tags?.includes("spell") || action.srd?.follow) || !curseDamage(actor,target))
         return parts
     return [...parts,{amount:roller.die(8),type:"necrotic",formula:"1d8",magical:true}]
@@ -330,7 +333,7 @@ export function save(ctx, target, ability, dc = ctx.action?.saveDC, options = {}
     event("saveMode")
     const base = target.saveBonuses[ability] ?? mod(target, ability)
     const origin=ctx.saveOrigin ?? (ctx.areaCenter ? {position:ctx.areaCenter,etherealPlane:ethereal(actor)} : actor)
-    const bonus = base + sim.rollActiveSaveBonus(state, target, ability, roller).total
+    const bonus = base + sim.rollActiveSaveBonus(state, target, ability, roller).total + closeDefense(sim,state,actor,target)
         + (ability === "dex" && !options.ignoreCover && !["sacred-flame","fireball","meteor-swarm"].includes(keyOf(action)) ?
             coverBetween(state,origin, target) : 0)
     const roll = roller.d20(mode)
