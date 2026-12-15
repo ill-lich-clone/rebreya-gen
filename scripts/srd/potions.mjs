@@ -1,3 +1,4 @@
+import {maySwallow,resistancePotion} from "../origins/alchemy.mjs"
 import {resize,weaponBlows} from "./size-change.mjs"
 import {raiseStrength,strengthSource,strengthBeforeLoss,strengthValue} from "./giant-strength.mjs"
 import {resistsDamage} from "../combat/damage-traits.mjs"
@@ -44,6 +45,7 @@ export function importDose(item,id,add) {
 }
 
 export function canDrink(actor,action) {
+    if(action.srd.alchemy && !maySwallow(actor,action))return false
     const dose=action.srd.dose
     if (dose?.kind==="growth" || dose?.kind==="diminution") return !actor.srdTight && !effect(actor,"enlarge-reduce")
     if (dose?.strength) return dose.strength>strengthBeforeLoss(actor)
@@ -106,13 +108,14 @@ export function drinkScore(ctx) {
 }
 
 export function drinkPotion(ctx) {
+    if(ctx.action.srd.alchemy)ctx={...ctx,action:resistancePotion(ctx.action,ctx.roller)}
     const {actor,action}=ctx
     const {kind,element,rounds:remaining}=action.srd.dose
     if (kind==="growth" || kind==="diminution") {
         const entry=attach(ctx,actor,{key:"enlarge-reduce",remaining:ctx.roller.die(4)*600})
         return resize(ctx,entry,kind==="diminution")
     }
-    const data={key:kind,remaining}
+    const data={key:kind,remaining,...action.srd.alchemy && {reagents:action.srd.reagents}}
     if (element) data.activeEffect={resistances:[element]}
     if (kind==="bless") {
         // The temporary HP belong to the potion, independently of any other Bless.

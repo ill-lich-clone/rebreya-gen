@@ -1,3 +1,5 @@
+import {importArea} from "../origins/alchemical-area.mjs"
+import {mainProduct,importPotion} from "../origins/alchemy.mjs"
 import {choke,rebreyaPin} from "../origins/grip.mjs"
 import {stabilizeWithKit} from "../origins/aid.mjs"
 import {guardTarget} from "./guards.mjs"
@@ -186,7 +188,7 @@ function importDefenses(actor,document,item,id) {
     }
 }
 
-function importDevices(actor, document, items, Action, origins) {
+function importDevices(actor, document, items, Action, origins,originKeys) {
     let defenses,strength=0
     // The default Intelligence fallback in a snapshot is not a spellcasting
     // ability. A thief with no such ability still adds proficiency (DMG 2014).
@@ -215,6 +217,12 @@ function importDevices(actor, document, items, Action, origins) {
         const s = item.system
         if (!s || s.identified === false || !inStock(item)) continue
         const id = origins.get(item)
+        const product=item.type==="consumable" && mainProduct(item)
+        if(product){
+            const activities=rows(s.activities)
+            if(importPotion(item,product,activities,add,potionAction) || importArea(item,product,activities,add,
+                originKeys?.has("expert-alchemy")?saveDC:0))continue
+        }
         if (mundane.has(id)) {
             ordinaryObject(actor,item,mundane.get(id),add)
             continue
@@ -754,7 +762,7 @@ export function applyEquipment(actor, document, known, Action, origins, proficie
         if (info.npc || ordinary) srd.archerShield={bonus:srd.shieldBonus,metal:srd.metalShield,
             ...(ordinary && {fallbackOnly:true})}
     }
-    importDevices(actor, document, items, Action, origins)
+    importDevices(actor, document, items, Action, origins,originKeys)
     if (info.hammer) holdHammer(actor,info.hammer,document)
 }
 

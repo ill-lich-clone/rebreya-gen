@@ -1,3 +1,4 @@
+import {glueSave,fadingDamage} from "../origins/alchemical-area.mjs"
 import {moveHex} from "../origins/hex.mjs"
 import {consumeMark,elementalHit} from "../origins/element-master.mjs"
 import {brawlBoundary} from "../origins/maneuvers.mjs"
@@ -496,6 +497,7 @@ function savingThrow(ctx, phase, details) {
     const { actor, roller } = ctx
     if (phase === "save") {
         let value = ctx.state.originSongs?.size ? -deathSong(ctx) : 0
+        if(actor.nausea)value-=actor.nausea
         if(actor.shockBrand && roller)value-=consumeMark(ctx,actor,"shockBrand")
         if(actor.originSwipe)value+=testAdjustment(ctx,actor)
         if((actor.originOpen || actor.flankPenalty) && ability==="dex")value-=2
@@ -590,6 +592,7 @@ function escape(ctx) {
         }
         return
     }
+    if(entry===actor.glued){detach(ctx,entry);return entry}
     if (entry.wind) return escapeWind(ctx,entry)
     if (entry.webHP && cutWeb(ctx,entry)) return entry
     const dc=entry.action.saveDC
@@ -634,6 +637,7 @@ function triggerZones(ctx, phase) {
         const onEntry = phase === "move" && entered && !["flaming-sphere","dust-devil","stinking-cloud"].includes(key)
         if (onEntry && key==="web" && state.turn && state.turn.actor!==actor) continue
         if (rule.when !== phase && !onEntry) continue
+        if(entry.glue){glueSave(ctx,entry);continue}
         if (entry.overlaps && entry.overlaps.find(e=>!e.removed && !e.zone.exempt?.includes(actor.id) &&
             (e===entry || inside(state,e,actor)))!==entry) continue
         if (rule.when!=="move") {
@@ -924,6 +928,7 @@ export function srdEvent(ctx, phase, details = {}) {
         if(phase==="start" && actor.srd?.origins && (actor.srdHold || actor.seizable || actor.brawled))gripTurn({...ctx,event:srdEvent})
         if(phase==="start" && state.originMagma?.size)lavaTurn({...ctx,event:srdEvent})
         if(phase==="start" && actor.srdEffects?.length)sear({...ctx,event:srdEvent})
+        if(phase==="end" && actor.fadingFlame)fadingDamage({...ctx,event:srdEvent})
         if(phase==="end" && actor.returningAxes)returnAxes(actor)
         if(phase==="end" && actor.srd?.origins?.rules["stone-guard"])defensiveLayer(ctx)
         if(phase==="end" && actor.srd?.origins?.rules.revelation)formEnd({...ctx,event:srdEvent})
@@ -963,6 +968,7 @@ export function srdEvent(ctx, phase, details = {}) {
     if (phase === "attackBonus") {
         let bonus = effect(actor, "bane") ? -roller.die(4) : 0
         if(actor.provoked)bonus+=tauntBonus(actor,target)
+        if(actor.nausea)bonus-=actor.nausea
         if(actor.psychicBrand)bonus-=consumeMark(ctx,actor,"psychicBrand")
         if(actor.originSwipe)bonus+=testAdjustment(ctx,actor)
         if(actor.cornered)bonus+=actor.cornered.bonus

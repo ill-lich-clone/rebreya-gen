@@ -23,7 +23,7 @@ export function numericFear(ctx,a){
     let penalty=0
     for(const c of a.conditions){
         if(!c.fearValue || c.calmId || c.fearValue<=penalty)continue
-        const source=ctx.state.combatants.find(t=>t.id===c.sourceCombatantId)
+        const source=c.fearPoint??ctx.state.combatants.find(t=>t.id===c.sourceCombatantId)
         if(source && canSee(ctx,a,source))penalty=c.fearValue
     }
     return penalty

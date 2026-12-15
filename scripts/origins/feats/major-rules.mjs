@@ -14,7 +14,7 @@ export const majorRules={
     1316:alternatives("school","Школа магии",Object.entries(schools).map(([id,label])=>[id,label,e("school-dc",{school:id,bonus:1})])),
     1322:moon(["abj","div"],"white-moon"),1328:moon(["ill","trs"],"red-moon"),1334:moon(["enc","nec"],"black-moon"),
     1340:e("quick-thrust"),1356:e("luck-points",{timing:"before",...pb}),1362:e("mounted-combat"),
-    1377:e("field-command"),1389:e("drone"),1401:e("life-offering"),1408:e("faith-defense"),1416:e("joint-spells"),
+    1369:e("expert-alchemy"),1377:e("field-command"),1389:e("drone"),1401:e("life-offering"),1408:e("faith-defense"),1416:e("joint-spells"),
     1430:alternatives("tough","Крепкий",[
         ["fixed","Два хита за уровень",{hpPerLevel:2}],
         ["twice","Один хит и лучшая из двух костей",{hpPerLevel:1,hitDieRolls:2}],

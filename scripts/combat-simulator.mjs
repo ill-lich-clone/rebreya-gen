@@ -1,3 +1,5 @@
+import {areaEffect,glueField,recoverFromMixture,weakness} from "./origins/alchemical-area.mjs"
+import {maySwallow} from "./origins/alchemy.mjs"
 import {counterPair,quietAttack,withoutReactions} from "./origins/tempo.mjs"
 import {empoweredHex,hexDuration,hexEffect,hexPerception,moveHex,moveHexChoice,releaseHex,startHex} from "./origins/hex.mjs"
 import {usesStrength} from "./srd/protection.mjs"
@@ -1115,6 +1117,7 @@ class EncounterSimulator {
             return true
         }
 
+        if(combatant.nausea || combatant.fadingFlame)recoverFromMixture({sim:this,state,actor:combatant,roller,roundStats})
         const delayed=state.turn?.delayed
         if (delayed && hasActionAvailable(combatant)) {
             this.completeDelayedSpell(state,combatant,delayed,roller,roundStats)
@@ -3398,15 +3401,22 @@ class EncounterSimulator {
             return
         }
 
-        const selected = this.chooseTargets(state, actor, action)
-        const targets = guardSpell({sim:this,state,actor,action,roller,roundStats,event:srdEvent},selected)
+        let center
+        const selected = this.chooseTargets(state, actor, action,action.srd?.bomb?{onPlacement:p=>{
+            if(p.center)center=pointPosition(p.center,state.world?.grid??{type:1,feet:5})
+        }}:undefined)
+        const targets = action.srd?.bomb?selected:guardSpell({sim:this,state,actor,action,roller,roundStats,event:srdEvent},selected)
         if (!targets.length) return
 
         if (action.tags.includes("spell")) for (const target of targets) interruptMemory({sim:this,state,action},target)
         if (action.type === "save") {
             const rolledParts=reduceDamageRoll({sim:this,state,actor,roller},targets,this.rollDamageParts(roller,action,action,{actor}))
             this.logDamageRoll(state, actor, action, rolledParts, targets)
-            for (const target of targets) this.resolveSaveDamage(state, actor, target, action, roller, roundStats, rolledParts)
+            const bomb=action.srd?.bomb
+            const ctx=bomb && {sim:this,state,actor,action,roller,roundStats,event:srdEvent}
+            if(bomb?.group===4)glueField(ctx,center??targets[0].position)
+            for (const target of targets) this.resolveSaveDamage(state, actor, target, action, roller, roundStats, rolledParts,center)
+            if(bomb)this.finishAttackAction(ctx,targets.find(t=>t.team!==actor.team && !t.dead && t.currentHP>0))
             if (action.srd?.wingAttack) wingLift({sim:this,state,actor,roller,roundStats},getMovementCells,allowedFearStep)
             return
         }
@@ -3988,10 +3998,11 @@ class EncounterSimulator {
         return true
     }
 
-    resolveSaveDamage(state, actor, target, action, roller, roundStats, rolledParts = null) {
+    resolveSaveDamage(state, actor, target, action, roller, roundStats, rolledParts = null,center=null) {
+        if(actor.nausea && action.tags.includes("spell"))action={...action,saveDC:action.saveDC-actor.nausea}
         const ctx = {sim:this,state,actor:target,action,roller,roundStats}
         const ability = action.saveAbility
-        let cover = ability==="dex" ? coverBetween(state,actor,target) : 0
+        let cover = ability==="dex" ? coverBetween(state,center?{position:center}:actor,target) : 0
         if(cover && state.oathArchers)cover=exposeCover({...ctx,actor},target,cover)
         const saveBonus = toNumber(target.saveBonuses[ability], toNumber(target.abilityMods[ability], 0)) + (Number.isFinite(cover)?cover:0) + closeDefense(this,state,actor,target)
         const saveMode = getSaveRollMode(target, ability, state.options)
@@ -4015,6 +4026,7 @@ class EncounterSimulator {
         const damage = damageResult.total + riderResult.total
         this.log(state, `[save] ${target.name} vs ${action.name}: ${action.saveAbility} d20 ${d20} + ${saveBonus}${activeBonus.label} = ${saveRoll} vs DC ${action.saveDC} => ${failed ? "fail" : "success"}${damage > 0 ? `; x${multiplier}; damage ${describeAdjustedDamage(damageResult.adjustedParts)} = ${damage}` : ""}`)
         const conditionApplied = failed ? this.applyCondition(state, actor, target, action) : false
+        if(action.srd?.bomb)areaEffect({...ctx,actor,event:srdEvent},target,failed,center)
 
         if (damage<=0 && target.srd?.split) splitOoze(ctx,target,damageResult.adjustedParts)
         if (damage<=0 && target.srd?.monster?.absorb)
@@ -4075,9 +4087,8 @@ class EncounterSimulator {
             fractions.set(type,combined-amount)
             return {...part,amount}
         })
-        if(target.fireWeakness){
-            const fire=scaledParts.find(p=>p.amount>0 && p.type==="fire")
-            if(fire)fire.amount+=target.fireWeakness.bonus
+        if(target.fireWeakness || target.shocked){
+            weakness(target,scaledParts)
         }
         if (state.options.useResistances!==false) this.tryAbsorbElements(state,target,scaledParts)
         return applyDamageTraits(scaledParts,target,state.options.useResistances!==false,ward)
@@ -4148,7 +4159,10 @@ class EncounterSimulator {
 
     applyDamage(state, actor, target, action, damage, roundStats,
         {adjusted=false,pure=false,roller=null,critical=false,saveMargin=0,parts=null,mitigated=false,aim=null,physicalHit=false,immune=false}={}) {
-        if(!adjusted && !pure && damage>0 && target.fireWeakness && action.damageType==="fire")damage+=target.fireWeakness.bonus
+        if(!adjusted && !pure && damage>0){
+            if(target.fireWeakness && action.damageType==="fire")damage+=target.fireWeakness.bonus
+            if(target.shocked && action.damageType==="lightning")damage+=target.shocked.value
+        }
         let adjustedDamage = !adjusted && state.options.useResistances
             ? adjustDamageForTraits(damage, action.damageType, target, magicalAttack(action), attackMaterial(action))
             : damage
@@ -6805,6 +6819,7 @@ function chooseHealingTargets(state, actor, action) {
 }
 
 function getHealingTargetCandidates(state, actor, action) {
+    if(action?.srd?.alchemy && !maySwallow(actor,action))return []
     if (action?.targetMode==="self") return fighting(actor) && actor.currentHP<actor.maxHP &&
         canRegainHP(actor) && srdCanTarget(actor,actor,action) ? [actor] : []
     const fallen = (state?.combatants ?? [])
@@ -7561,7 +7576,7 @@ function causedBy(actor,id,target) {
     if (!actor?.conditions?.length) return false
     return actor.conditions.some(row=>{
         const origin=row.sourceCombatantId
-        return origin && !row.calmId && conditionId(row)===id && (origin===target.id || origin===target.baseId ||
+        return origin && !row.fearPoint && !row.calmId && conditionId(row)===id && (origin===target.id || origin===target.baseId ||
             row.sourceKind==="actor" && origin===target.actorId || row.sourceKind==="token" && origin===target.tokenId)
     }) && !suppressed(actor,id)
 }
@@ -7572,6 +7587,7 @@ function canTargetUnderConditions(actor, target) {
 
 function allowedFearStep(state,actor,position,from) {
     if (!hasCondition(actor,"frightened")) return true
+    if(actor.conditions.some(c=>c.fearPoint && !c.calmId && !keepsDistance(actor,c.fearPoint,position,from)))return false
     for (const source of state.combatants) {
         if (!source.engaged || source.dead || !causedBy(actor,"frightened",source) || facesFear(actor,source)) continue
         const seen=visible(state,actor,source)
@@ -7590,6 +7606,8 @@ function keepsDistance(actor, target, nextPosition, origin) {
 }
 
 function canMoveCloserUnderConditions(actor, target, nextPosition, origin=actor?.position) {
+    if(origin && nextPosition && actor?.conditions?.length && hasCondition(actor,"frightened") &&
+        actor.conditions.some(c=>c.fearPoint && !c.calmId && !keepsDistance(actor,c.fearPoint,nextPosition,origin)))return false
     return !origin || !target?.position || !nextPosition || !causedBy(actor,"frightened",target) || facesFear(actor,target)>0 ||
         keepsDistance(actor,target,nextPosition,origin)
 }
@@ -7662,7 +7680,7 @@ function spendMovement(actor, start) {
 }
 
 function getMovementCells(actor, full = false, position, standing=false,approachBonus=0) {
-    if (!full && actor.originStepped || actor.originPin || actor.originGrounded || actor.originWhip && !actor.originWhip.moving && (actor.turnActionSpent || actor.bonusSpent) || actor.originShell && !standing || actor.srdGlobe || actor.srdSwallowed && !actor.srdSwallowed.actor.dead) return 0
+    if (actor.glued || !full && actor.originStepped || actor.originPin || actor.originGrounded || actor.originWhip && !actor.originWhip.moving && (actor.turnActionSpent || actor.bonusSpent) || actor.originShell && !standing || actor.srdGlobe || actor.srdSwallowed && !actor.srdSwallowed.actor.dead) return 0
     const exhaustion = getExhaustionLevel(actor)
     if (exhaustion >= 5 || hasCondition(actor, "grappled") || hasCondition(actor, "restrained") || hasCondition(actor, "stunned") || hasCondition(actor, "paralyzed") || hasCondition(actor, "petrified") || hasCondition(actor, "unconscious")) return 0
     let base = Math.max(0, toNumber(waterSpeed(actor,position), 0) / 5)
