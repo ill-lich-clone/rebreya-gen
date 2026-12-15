@@ -1,3 +1,4 @@
+import {gruumshPowers} from "./gruumsh.mjs"
 import {augmentationPowers} from "./augmentation.mjs"
 import {orderPowers} from "./order.mjs"
 import {shovePowers} from "./shove.mjs"
@@ -26,7 +27,7 @@ import {physical} from "./physical.mjs"
 import {emitUse} from "./active-common.mjs"
 
 let handlers
-const powers=()=>handlers??={...physical,...augmentationPowers,...orderPowers,...shovePowers,...huntPowers,...aidPowers,...giantPowers,...infusionPowers,...genasiPowers,...lineagePowers,...precisionPowers,...weaponPowers,...heritagePowers,...resolvePowers,...learnedPowers,...dosePowers,...growth,...senses,...shellActions,...songs,...forms,...influence,...movementPowers}
+const powers=()=>handlers??={...physical,...gruumshPowers,...augmentationPowers,...orderPowers,...shovePowers,...huntPowers,...aidPowers,...giantPowers,...infusionPowers,...genasiPowers,...lineagePowers,...precisionPowers,...weaponPowers,...heritagePowers,...resolvePowers,...learnedPowers,...dosePowers,...growth,...senses,...shellActions,...songs,...forms,...influence,...movementPowers}
 export const originPowerKeys=()=>Object.keys(powers())
 const variants=(p,r,actor)=>p.variants?.(r,actor)??[""]
 function entry(actor,key,index){

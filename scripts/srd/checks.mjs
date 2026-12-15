@@ -96,6 +96,8 @@ function rollCheck(ctx,actor,ability,opts) {
     let bonus=opts.total ?? skill?.total ?? ((opts.mod ?? mod(actor,ability))+untrainedBonus(actor,ability))
     if (opts.skill==="ath" && ability==="str" && actor.srd?.wards?.climbingGloves &&
         (opts.activity==="swim" || opts.activity==="climb")) bonus+=5
+    if(actor.gruumsh?.blessing===4 && (opts.activity==="grapple" || opts.activity==="shove"))
+        bonus+=1+Math.floor(actor.proficiencyBonus/2)
     const mode=checkMode(ctx,actor,ability,opts)
     if(actor.srd?.origins){
         bonus+=checkExtra(ctx,actor,ability,opts,mode)

@@ -1,3 +1,4 @@
+import {gruumshTurn} from "./origins/gruumsh.mjs"
 import {applyOrder,initialSwap,swiftBlow} from "./origins/order.mjs"
 import {dimPenalty} from "./origins/shade.mjs"
 import {guardOthers,halt} from "./origins/sentinel.mjs"
@@ -1072,6 +1073,8 @@ class EncounterSimulator {
             }
         }
         if (directive && this.obeyDirective(state,combatant,roller,roundStats,directive) ||
+            combatant.gruumsh?.curse===1 && hasActionAvailable(combatant) &&
+            gruumshTurn({sim:this,state,actor:combatant,roller,roundStats,event:srdEvent}) ||
             combatant.srdBerserk && hasActionAvailable(combatant) && frenzyTurn({sim:this,state,actor:combatant,roller,roundStats})) {
             if (state.turn) state.turn.compelled=true
             combatant.actionSlotsRemaining=0
@@ -1570,7 +1573,7 @@ class EncounterSimulator {
     }
 
     bonusMovement(actor,disengage=false) {
-        if(!this.canAct(actor)) return false
+        if(!this.canAct(actor) || disengage && actor.gruumsh?.curse===3) return false
         if(disengage && !actor.disengaged && originRule(actor,"cat-disengage") && feline(actor)){
             actor.disengaged=true
             return true
@@ -1901,7 +1904,7 @@ class EncounterSimulator {
     }
 
     useDisengageAction(actor) {
-        if (!hasActionAvailable(actor)) return false
+        if (actor.gruumsh?.curse===3 || !hasActionAvailable(actor)) return false
         spendTurnAction(actor)
         actor.disengaged=true
         actor.actionUses.Disengage=(actor.actionUses.Disengage??0)+1
@@ -2284,7 +2287,7 @@ class EncounterSimulator {
     }
 
     reactionAttack(state,actor,target,destination=null,weaponOnly=false) {
-        if(target.mobileTargets && target.mobileTurn===(state.srdTurn??0) &&
+        if(target.mobileTargets && target.gruumsh?.curse!==3 && target.mobileTurn===(state.srdTurn??0) &&
             target.mobileTargets.get(actor)===target.id && !originRule(actor,"sentinel"))return null
         if (!canReact(actor))return null
         return this.meleeStrike(state,actor,target,destination,weaponOnly)
@@ -2317,7 +2320,7 @@ class EncounterSimulator {
 
     getReachThreats(state, actor, attacks) {
         const threats=[]
-        const flyby=actor.flying && actor.srd?.monster?.flyby
+        const flyby=actor.flying && actor.srd?.monster?.flyby && actor.gruumsh?.curse!==3
         if (flyby && !state.sentries) return threats
         for(const enemy of this.aliveTeam(state,opposingTeam(actor.team))) {
             if(flyby && !originRule(enemy,"sentinel"))continue
@@ -2338,7 +2341,7 @@ class EncounterSimulator {
 
     resolveOpportunityAttacks(state, movingActor, oldPosition, newPosition, roller, roundStats, voluntary) {
         const ownTurn=!state.turn?.actor || state.turn.actor===movingActor
-        const avoids=ownTurn && movingActor.disengaged || movingActor.flying && movingActor.srd?.monster?.flyby
+        const avoids=movingActor.gruumsh?.curse!==3 && (ownTurn && movingActor.disengaged || movingActor.flying && movingActor.srd?.monster?.flyby)
         if (avoids && !state.sentries) return
         const enemies = this.aliveTeam(state, opposingTeam(movingActor.team))
         const before=movingActor.position===oldPosition?movingActor:{...movingActor,position:oldPosition}
@@ -7378,6 +7381,7 @@ function getMovementCells(actor, full = false, position, standing=false,approach
     if (exhaustion >= 5 || hasCondition(actor, "grappled") || hasCondition(actor, "restrained") || hasCondition(actor, "stunned") || hasCondition(actor, "paralyzed") || hasCondition(actor, "petrified") || hasCondition(actor, "unconscious")) return 0
     let base = Math.max(0, toNumber(waterSpeed(actor,position), 0) / 5)
     if(base>0 && actor.srd?.origins)base+=(approachBonus+terrainSpeed(actor,worldFor(actor),position))/5
+    if(base>0 && actor.gruumsh?.blessing===3)base+=3
     if (actor.activeEffects?.some(e=>e.kind==="haste")) base*=2
     if (worldFor(actor)?.guardianSlow?.(actor,position)) base/=2
     if (actor.srdHold && (sizeRank(actor)-sizeRank(actor.srdHold.target)<2 ||

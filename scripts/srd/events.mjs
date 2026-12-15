@@ -1,3 +1,4 @@
+import {gruumshBoundary,gruumshMiss} from "../origins/gruumsh.mjs"
 import {swiftStart} from "../origins/order.mjs"
 import {shieldBonus} from "../origins/shields.mjs"
 import {hunterHit,hunterTurn,expertHit} from "../origins/hunt.mjs"
@@ -140,6 +141,8 @@ function mode(ctx, phase, { target, action, attackPart, mode, ability, caster, r
     if(actor.srdEffects?.length || target?.srdEffects?.length)controlAttackMode(ctx,target,mode)
     if(state.originVortices?.size && effect(target,"origin-vortex") && active(ctx,target))mode.disadvantage=true
     if(actor.originDuel && actor.originDuel.actor!==target)mode.disadvantage=true
+    if(target?.gruumsh?.blessing===2)mode.disadvantage=true
+    if(target?.gruumsh?.curse===3 && attackPart?.opportunity)mode.advantage=true
     if((state.spellAuras?.size || state.waterWalls?.size) && (isWeapon(action) || isWeapon(attackPart)) &&
         (attackPart?.tags ?? action?.tags)?.some(t=>t==="rwak" || t==="ranged") &&
         (inWardingWind(actor) || inWardingWind(target) || crossesWaterWall(state,actor,target)))mode.disadvantage=true
@@ -729,6 +732,7 @@ function boundary(ctx, phase) {
             expireEntry(ctx,entry)
         }
     }
+    if(actor.gruumsh)gruumshBoundary(ctx,phase)
     if(phase==="start" && state.originVortices?.size)vortexTurn(ctx)
     triggerZones(ctx, phase)
 }
@@ -807,6 +811,7 @@ export function srdEvent(ctx, phase, details = {}) {
     if ((phase==="miss" && keyOf(action)!=="acid-arrow" || phase==="hitWithoutDamage" || phase==="hostile") &&
         target?.srdFeyCharm && !action?.environmental)
         feyHarm({...ctx,event:srdEvent},target)
+    if(phase==="miss" && actor.gruumsh?.curse===5)gruumshMiss(ctx)
     if (phase === "miss") return adjacentReaction(ctx,target,action,true,details.attackPart)
     if (phase === "hitWithoutDamage") {
         recordDefense(state,target,actor)
@@ -855,6 +860,7 @@ export function srdEvent(ctx, phase, details = {}) {
     }
     if (phase === "attackBonus") {
         let bonus = effect(actor, "bane") ? -roller.die(4) : 0
+        if(actor.gruumsh?.blessing===1)bonus+=2
         if (isWeapon(action)) bonus += (actor.originBeat?.attack||0) + (enchantment(actor,action,"magic-weapon")?.bonus || 0) +
             (enchantment(actor,action,"channel-divinity-sacred-weapon")?.bonus || 0) + (enchantment(actor,action,"elemental-weapon")?.bonus || 0)
         if (target.srdDefense && target.srdDefense.turn===state.srdTurn && target.srdDefense.sources.has(actor.id)) bonus-=4

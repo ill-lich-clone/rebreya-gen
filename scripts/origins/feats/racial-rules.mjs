@@ -62,7 +62,7 @@ export const racialRules={
     2399:e("bountiful-luck"),2404:{tools:["tinker"],upgradeTools:["tinker"]},2410:e("human-determination",pb),
     2415:{...choose(),toolChoice:1,languageChoice:1,expertiseChoice:1},
     2420:{languages:["sylvan"],spells:[spell("misty-step","int",1,"pb")]},
-    2426:{resist:["fire"],...e("gruumsh")},2453:e("orc-fury",{...pb,dice:2}),
+    2426:{resist:["fire"],...e("gruumsh",{uses:1,recovery:"manual"})},2453:e("orc-fury",{...pb,dice:2}),
     2459:{spells:[spell("sacred-flame","choose")],choices:[gods]},
     2485:{removeEffects:["revelation"],...e("renounce",{range:30,save:"wis",ability:"class",...pb})},
     2493:{tools:["disg"]},2501:e("improvise"),2508:e("goliath-hit"),2517:e("goliath-endurance"),

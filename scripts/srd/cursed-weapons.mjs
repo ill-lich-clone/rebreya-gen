@@ -104,7 +104,7 @@ export function axeMode(ctx,action,mode) {
     mode.reasons.push(axe.name)
 }
 
-function nearest(ctx) {
+export function nearest(ctx) {
     const {sim,state,actor,roller}=ctx
     let distance=Infinity
     const choices=[]
@@ -131,15 +131,20 @@ export function frenzyTurn(ctx) {
     if (!weapon) return true
     const action=slam && actor.actions.find(a=>a.components.length===2 &&
         a.components.every(c=>c.sourceId===slam) && available(a)) || weapon
-    if (!action) return true
-    let target,spent=false
+    return forcedStrikes(ctx,weapon,action,slam ? "Неистовство" : axe.name)
+}
+
+export function forcedStrikes(ctx,weapon,action,label,target){
+    const {sim,state,actor,roller,roundStats}=ctx
+    const gruumsh=!!target
+    let spent=false
     const aim={candidates:()=>[]}
     for (const part of action.components.length ? action.components : sim.weaponStrikes(actor,action)) {
-        if (!sim.canAct(actor) || !actor.srdBerserk) break
+        if (!sim.canAct(actor) || !(gruumsh?actor.gruumsh?.curse===1:actor.srdBerserk)) break
         if (!target || target.currentHP<=0 || target.dead) target=nearest(ctx)
         if (!target) break
-        sim.involveTarget(state,actor,target,slam ? "Неистовство" : axe.name)
-        const range=part.reach || action.reach || 5
+        sim.involveTarget(state,actor,target,label)
+        const range=part.tags?.includes("ranged") ? part.range || action.range : part.reach || action.reach || 5
         if (sim.distance(state,actor,target)>range || !sim.canTarget(state,actor,target,action)) {
             if (state.world) sim.prepareMovementForAction(state,actor,action,roller,roundStats,null,target,true)
             else sim.moveTowardTargetRange(state,actor,target,range,roller,roundStats,action)
