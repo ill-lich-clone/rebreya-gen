@@ -33,3 +33,24 @@ export function serve(ctx,give){
         give(t,records[index],index)
     }
 }
+
+// A single portion was eaten at the last long rest. Only the decision is
+// stored in the preset. The beneficiary is resolved on the run's own roster.
+const conSave=t=>t.saveBonuses?.con??t.abilityMods?.con??0
+export function serveMeal(ctx){
+    const {actor:a,state,sim}=ctx
+    if(a.level<4)return
+    const prep=originRule(a,"gourmet")
+    let diner
+    if(prep?.recipient==="self")diner=a
+    else if(prep?.recipient==="ally"){
+        for(const t of state.combatants){
+            if(t===a || t.team!==a.team || t.gourmet || t.hidden || t.srdIsolated || !active(ctx,t) ||
+                t.srd?.monster?.swarm || t.summonedById)continue
+            if(!diner || conSave(t)<conSave(diner))diner=t
+        }
+    }
+    if(!diner)return
+    diner.gourmet=true
+    sim.logSetup(state,"Гурман · "+a.name+" · преимущество на спасброски Телосложения у "+diner.name)
+}

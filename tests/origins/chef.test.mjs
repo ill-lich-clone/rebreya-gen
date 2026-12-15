@@ -67,3 +67,40 @@ test("Отмеченная готовая партия на листе Main со
     assert.equal(dessert(a).costs[0].remaining,2)
     assert.equal(f.system.uses.spent,2)
 })
+
+test("Гурман начиная с четвёртого уровня отдаёт ровно одно приготовленное блюдо союзнику без расхода действий",()=>{
+    const c=battle(rule("gourmet",{recipient:"ally"})),ally=c.ally("ally"),other=c.ally("other")
+    c.state.options.useInitiative=false
+    ally.saveBonuses.con=5
+    other.saveBonuses.con=-1
+    const summoned=c.ally("summoned",{saveBonuses:{con:-3}})
+    summoned.summonedById=ally.id
+    c.sim.rollInitiative(c.state,c.roller)
+    const advantage=(actor,ability)=>{
+        const mode={}
+        c.event({...c,actor},"saveMode",{mode,ability,action:{},caster:c.target})
+        const model=c.sim.saveRollMode(actor,ability,c.state)
+        assert.equal(!!model.advantage,!!mode.advantage)
+        return !!mode.advantage
+    }
+    assert.equal([c.actor,c.target,ally,other].filter(t=>advantage(t,"con")).length,1)
+    assert.equal(advantage(c.actor,"con"),false)
+    assert.equal(advantage(c.target,"con"),false)
+    assert.ok(!advantage(summoned,"con"))
+    assert.ok(advantage(other,"con"))
+    const fed=other
+    assert.equal(advantage(fed,"str"),false)
+    assert.ok(!fed.bonusSpent && !fed.turnActionSpent)
+    c.state.options.useAdvantage=false
+    assert.equal(advantage(fed,"con"),false)
+})
+test("Трапеза требует подготовки. У Гурмана бонус не переходит на следующее существо при отсутствии союзников",()=>{
+    for(const [level,meal,expected] of [[4,"self",true],[3,"self",false],[5,"ally",false],[5,undefined,false]]){
+        const c=equipped([weapon(),feat(163,meal?{meal}:{})],level)
+        const data=JSON.stringify({combatants:[c.actor]})
+        const copy=readPreset(data,true).combatants[0]
+        c.sim.rollInitiative(c.state,c.roller)
+        assert.equal(!!c.sim.saveRollMode(c.actor,"con",c.state).advantage,expected,level+" "+meal)
+        assert.equal(!!c.sim.saveRollMode(copy,"con",c.state).advantage,false)
+    }
+})

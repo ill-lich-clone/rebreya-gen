@@ -32,7 +32,7 @@ export function resolveParts(root,prefix,pick,level,{cost,elapsed=0,finalLevel=l
         let closed=false
         for(const choice of current.choices??[]){
             if(choice.mainOnly && !["human","asi"].includes(cost) || closed && choice.optional)continue
-            if(choice.at>level)continue
+            if(choice.at>finalLevel)continue
             const key=path+"-"+choice.id
             if(defer && choice.id==="gift" && choice.options.some(o=>o.id==="grappler")){
                 defer.push({key,choice})

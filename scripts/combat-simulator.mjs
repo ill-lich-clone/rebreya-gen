@@ -10,6 +10,7 @@ import {tamedBy,endTaming} from "./origins/animals.mjs"
 import {deceivedBy,falseWeakness} from "./origins/persuasion.mjs"
 import {attackConstruction} from "./origins/construction.mjs"
 import {spendBurn} from "./origins/burn.mjs"
+import {serveMeal} from "./origins/chef.mjs"
 import {giveTreats} from "./origins/actions.mjs"
 import {payloadHit,wildRound} from "./origins/payload.mjs"
 import {bannerBurden,intimidateBonus} from "./origins/banner.mjs"
@@ -756,6 +757,7 @@ class EncounterSimulator {
                 this.logSetup(state, `[initiative] ${combatant.name}: fixed 10 + ${bonus} = ${combatant.initiative}`)
             }
             const powers=combatant.srd?.origins?.rules
+            if(powers?.gourmet)serveMeal({sim:this,state,actor:combatant})
             if(powers?.["root-magic"])distributePouches({sim:this,state,actor:combatant,roller})
             if(powers && (powers.commander || powers["field-command"] || powers["inspire-prep"] || powers.chef))(leaders??=[]).push(combatant)
             if(combatant.srd?.origins?.rules["initiative-swap"] && state.options.useInitiative)(swappers??=[]).push(combatant)
@@ -4677,7 +4679,7 @@ class EncounterSimulator {
         if (state?.options?.useAdvantage!==false) {
             const traits=target.srd?.monster
             mode.advantage ||= !!options.advantage || wardSave(target,options.action) ||
-                !!(target.srd?.origins && saveAdvantage(target,ability,options.action,options.repeatCondition)) ||
+                !!((target.gourmet || target.srd?.origins) && saveAdvantage(target,ability,options.action,options.repeatCondition)) ||
                 !!(traits?.magicResistance && magicalCondition(options.action)) ||
                 !!(traits?.duergarResilience && duergarSave(options.action)) ||
                 !!(traits?.sureFooted && (ability==="str" || ability==="dex") &&

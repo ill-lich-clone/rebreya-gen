@@ -109,6 +109,7 @@ function fromMain(items,raceDoc,level,fighter){
         const choice=item.flags?.["rebreya-main"]?.choices
         const taken=new Set()
         for(const c of row.choices??[]){
+            if(c.at>level)continue
             if(c.optional && (!choice?.[c.id] || choice[c.id]==="none"))break
             if(c.mainOnly && !choice?.[c.id])continue
             const p=c.options.find(p=>p.id===(c.inherited?inherited:choice)?.[c.id] &&

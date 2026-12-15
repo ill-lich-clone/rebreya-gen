@@ -12,6 +12,7 @@ const controls={fear:"frightened","hypnotic-pattern":"charmed","modify-memory":"
     "phantasmal-killer":"frightened",weird:"frightened","intimidating-presence":"frightened",sleep:"sleep"}
 
 export function saveAdvantage(actor,ability,action,repeat){
+    if(actor.gourmet && ability==="con")return true
     if(!actor.srd?.origins)return false
     const key=action?.srd?.key || action?.srd?.origin
     const spell=action?.tags?.includes("spell") || action?.srd?.spellEffect

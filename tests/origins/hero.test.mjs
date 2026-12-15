@@ -434,3 +434,12 @@ run("Крепкий фиксирует лучшую из двух или трё�
     assert.equal(rollTable(start)[1],"max")
     assert.ok(Number.isInteger(rollTable(start)[2]))
 })
+
+run("Гурман из предыстории на четвёртом уровне открывает одно блюдо без автоматической раздачи",async()=>{
+    const field="background-feat-"+id(163)+"-meal"
+    const get=level=>heroChoices(catalog,{classId:"fighter",level,choices:choices("гоблины",{
+        "background-feat":id(163)})}).find(d=>d.id===field)
+    assert.equal(get(3),undefined)
+    assert.equal(get(4)?.value,"no")
+    assert.deepEqual(get(4).options.map(o=>o.id),["no","self","ally"])
+})

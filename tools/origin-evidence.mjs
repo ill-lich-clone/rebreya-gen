@@ -19,7 +19,7 @@ const suites=[
     ["bonus","bonus-limit"],
     ["burn","burn-body"],
     ["casters","mage-slayer war-caster"],
-    ["chef","chef"],
+    ["chef","chef gourmet"],
     ["constructs","barricade drone turret-master turrets"],
     ["contact","contact-damage poison-skin trunk"],
     ["context","adventurous archive-spell aristocratic-charm astronomy book-check brewer calm-mind"],

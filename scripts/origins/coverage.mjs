@@ -234,6 +234,8 @@ define("partial","ink",
     "Укажите готовые татуировки на персонаже. Раз в ход ИИ тратит одну на атаку, проверку или 10 футов перемещения.")
 define("partial","spell-tattoo",
     "Для применения требуется готовая татуировка. Формулы берутся из SRD 2014. Копирование, оплата и нанесение проходят вне боя.")
+define("partial","gourmet",
+    "С 4-го уровня укажите, кто съел особое блюдо. При выборе союзника его получает один участник группы. Восстановление костей хитов на отдыхе вне боя.")
 
 // Text is generated from the chosen parts only. An option on a different
 // branch must not affect the label on a saved item or preview.

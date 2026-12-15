@@ -88,7 +88,10 @@ export const minorRules={
     123:{walkBonus:5},126:e("crawl"),129:e("passive",{skills:["prc","inv"],bonus:"pb"}),
     134:{upgradeSkills:["ani"],vehicleChoice:1},139:{...e("perceptive"),note:"Подсказка после провала остаётся за мастером"},
     151:{spells:[spell("alarm","wis",1,1)],note:"Сбор припасов и знание карт решает мастер"},
-    163:{tools:["cook"]},187:skills("per"),
+    163:{tools:["cook"],choices:[choice("meal","Гурман · блюдо после отдыха",[
+        feature("no","Без особого блюда"),feature("self","Съел сам",e("gourmet",{recipient:"self"})),
+        feature("ally","Отдал одному союзнику",e("gourmet",{recipient:"ally"}))
+    ],4)]},187:skills("per"),
     193:{effects:[{key:"natural-attack",die:4,type:"bludgeoning",brawl:true},{key:"brawler"}],weapons:["improvised"]},
     200:trained("ani",e("command-beast")),206:e("steady-athlete"),212:{modificationPoints:"pb"},
     218:e("covering-fire"),223:{weaponChoice:1},230:e("stone-history"),235:{...e("lawyer"),note:"Знание местного права определяет мастер"},

@@ -132,7 +132,7 @@ function mode(ctx, phase, { target, action, attackPart, mode, ability, caster, r
         }
         if(state.spellAuras?.size && puritySave(actor,repeatCondition ?? action?.conditionPayload?.id ??
             action?.srd?.control ?? srdRule(keyOf(action))?.condition))mode.advantage=true
-        if(actor.srd?.origins && saveAdvantage(actor,ability,action,repeatCondition))mode.advantage=true
+        if((actor.gourmet || actor.srd?.origins) && saveAdvantage(actor,ability,action,repeatCondition))mode.advantage=true
         if (actor.srd?.monster?.duergarResilience && duergarSave(action,repeatCondition)) mode.advantage=true
         if (wardSave(actor,action) || keyOf(action)==="entangle" && knows(actor,"lands-stride")) mode.advantage=true
         if ((actor.srd?.monster?.magicResistance || knows(actor,"gnome-cunning") &&
