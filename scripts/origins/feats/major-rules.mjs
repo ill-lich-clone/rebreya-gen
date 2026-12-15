@@ -1,0 +1,37 @@
+import {effect as e,one,pb,alternatives} from "./helpers.mjs"
+
+const schools={abj:"Ограждение",con:"Вызов",div:"Прорицание",enc:"Очарование",evo:"Воплощение",ill:"Иллюзия",nec:"Некромантия",trs:"Преобразование"}
+const power=(mode)=>({key:"power-attack",mode,penalty:"pb",damage:"2pb"})
+const master=(name,key,labels)=>alternatives("technique",name,labels.map(([mode,label])=>[mode,label,e(key,{mode})]))
+const moon=(schools,bonus)=>({spellChoice:{schools,level:2},...e(bonus,pb)})
+export const majorRules={
+    1316:alternatives("school","Школа магии",Object.entries(schools).map(([id,label])=>[id,label,e("school-dc",{school:id,bonus:1})])),
+    1322:moon(["abj","div"],"white-moon"),1328:moon(["ill","trs"],"red-moon"),1334:moon(["enc","nec"],"black-moon"),
+    1340:e("quick-thrust"),1356:e("luck-points",{timing:"before",...pb}),1362:e("mounted-combat"),
+    1377:e("field-command"),1389:e("drone"),1401:e("life-offering"),1408:e("faith-defense"),1416:e("joint-spells"),
+    1430:alternatives("tough","Крепкий",[
+        ["fixed","Два хита за уровень",{hpPerLevel:2}],
+        ["twice","Один хит и лучшая из двух костей",{hpPerLevel:1,hitDieRolls:2}],
+        ["thrice","Лучшая из трёх костей",{hitDieRolls:3}]]),
+    1436:e("bonus-spell-limit",pb),1441:e("rogue-weapon"),
+    1453:{effects:[power("heavy"),{key:"great-weapon-bonus"}]},1458:e("bulky-weapon"),1464:e("brute-weapon"),
+    1472:master("Два оружия","dual-wielder",[["attack","Атакующий"],["defense","Защитный"]]),
+    1480:master("Древковое оружие","polearm-master",[["butt","Дополнительная атака"],["guard","Контроль досягаемости"]]),
+    1490:e("blade-master"),1501:e("whirlwind"),1511:e("hunter-master"),1517:e("attunement"),1520:e("hammer-master"),
+    1532:e("force-strike"),1538:alternatives("necromancy","Маг смерти",[
+        ["attack","Атаки заклинаниями",e("spell-attack",{bonus:1})],
+        ["dc","Сложность некромантии",e("school-dc",{school:"nec",bonus:1})]]),
+    1548:e("summon-master",{physical:4,flat:20}),1554:e("natural-mastery"),1560:e("rare-poison"),
+    1655:e("telekinesis"),1662:e("axe-master"),1672:e("chain"),1678:e("chain-master"),
+    1687:e("shield-master"),1696:e("parry"),
+    1701:{effects:[power("ranged"),{key:"long-range"},{key:"reduce-cover",steps:1}]},
+    1707:e("multishot"),1713:{militaryImplant:1},1718:e("sidearm"),1724:e("precise-critical"),1729:e("readied"),
+    1736:e("courage"),1743:e("fire-stream"),1749:e("curse-eater"),1763:e("propaganda"),
+    1770:e("cornered",{bonus:1,uses:1,recovery:"10m"}),1773:e("sweep"),1782:e("bonus-limit",{uses:1,recovery:"10m"}),
+    1787:e("reactive-shove"),1796:e("rituals"),1802:{mana:[2,3,5,6,7,9,10,11,13],...e("expanded-source")},
+    1817:e("demoralize",pb),1824:e("order-attack",{range:30,...pb}),1831:e("supporting-cry",{range:30,...pb}),
+    1838:e("burn-body"),1869:e("sentinel"),1875:e("choke"),1882:e("fear-master"),1889:e("infection-control",one),
+    1898:e("strong-magic",pb),1905:e("fusilier"),1911:e("extra-attack"),1917:e("crossbow-expert"),
+    1924:e("extended-hit"),1929:e("scatter"),1934:e("overheat"),1940:e("backswing"),1947:e("versatile"),
+    1953:e("turret-master"),1960:e("elven-accuracy",{abilities:["dex","int","wis","cha"]}),1965:e("titan")
+}

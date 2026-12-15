@@ -1,0 +1,45 @@
+import {effect as e, skills, trained, choose, one, abilityCheck, alternatives} from "./helpers.mjs"
+
+const incognito={skills:["dec","prf"],circumstance:"impersonation"}
+const titles=[
+    ["polished-etiquette","Отточенный этикет",e("etiquette")],
+    ["aristocratic-charm","Обаяние аристократов",e("aristocratic-charm",{ability:"cha",range:30,...one})],
+    ["aristocratic-language","Язык аристократов",{languageChoice:1}],
+    ["privilege","Привилегированность",{note:"Социальный статус учитывает мастер"}],
+    ["servants","Слуги",{note:"Обслуживающий персонал остаётся вне боя"}],
+    ["aristocratic-intrigue","Аристократические интриги",{note:"Требуется решение мастера о связях"}],
+    ["secular-education","Светское образование",skills("his")],
+    ["historical-references","Исторические справки",e("social-history")]
+]
+const armor=[["lgt","Лёгкие доспехи"],["med","Средние доспехи"],["hvy","Тяжёлые доспехи"]]
+export const minorRules={
+    36:e("provoke",{slot:"bonus-or-attack"}),
+    41:alternatives("climate","Адаптация",[["cold","Холод",{climate:"cold"}],["heat","Жара",{climate:"heat"}]]),
+    54:trained("acr",e("acrobat",{dc:15})),
+    64:{tools:["alchemist"]},
+    71:{...alternatives("benefits","Преимущества титула",titles.map(([id,...args])=>["aristokratichnost-"+id,...args])),titleBenefits:true},
+    83:e("skill-advantage",incognito),88:e("rise-safe",{cost:5}),95:e("hide-components"),
+    100:e("grappler"),111:e("grapple-size",{steps:2}),117:e("quick-prepare"),
+    123:{walkBonus:5},126:e("crawl"),129:e("passive",{skills:["prc","inv"],bonus:"pb"}),
+    134:trained("ani",{vehicleChoice:1}),163:{tools:["cook"]},187:skills("per"),
+    193:{effects:[{key:"natural-attack",die:4,type:"bludgeoning"},{key:"brawler"}],weapons:["improvised"]},
+    200:trained("ani",e("command-beast")),206:e("steady-athlete"),212:{modificationPoints:"pb"},
+    218:e("covering-fire"),223:{weaponChoice:1},230:e("stone-history"),235:{note:"Знание местного права определяет мастер"},
+    241:{...alternatives("armor","Следующее владение",armor.map(([id,label])=>["znatok-dospehov-"+id,label,{armor:[id]}])),nextArmor:true},
+    248:e("legend"),255:{armor:["shl"]},259:e("banner"),271:e("initiative-swap",{distance:3}),
+    277:e("dungeon"),284:e("perform"),290:e("historic-help"),295:e("book-check",{bonus:2}),
+    306:e("combat-hardening",{amount:"cond4",...one}),313:e("steal"),317:e("lunge",{reach:5}),
+    321:{tools:["disg"]},330:{weaponChoice:4},334:e("round-up"),337:e("rest-medic"),
+    371:e("barricade"),388:e("command"),399:{craftIncome:1},416:{trainingMultiplier:1.5},
+    428:{...choose(),toolChoice:2,languageChoice:1},431:e("memory"),436:e("tandem-help",{range:10}),
+    442:e("sweet-lie"),447:{hpBonus:-1},455:e("criminal-benefits"),469:e("defer-concentration"),
+    473:e("recover-flight",{ac:-2}),478:e("religious-social"),485:e("air-jump"),
+    491:trained("inv",e("quick-search")),502:e("conscious-dying"),516:e("lethal",{amount:"pb"}),
+    519:e("wall-jump"),525:e("shove",{distance:10}),531:e("stealth-move",{distance:15}),
+    536:e("sweet-words"),547:e("hit-die-floor"),556:e("safe-attack"),560:e("tool-dabbler"),
+    564:e("telepathy"),570:skills("rel"),582:e("convince"),586:e("strength-intimidation"),
+    592:e("interactions",{count:2}),595:e("shoot-prone"),598:e("chemistry"),
+    604:e("silver-speech"),607:e("calm-mind"),
+    612:{senseBonus:{darkvision:30},...e("mental-discipline",{conditions:["blinded"]})},
+    618:{expertiseChoice:1},623:e("quick-attune"),628:trained("ins",e("empathy")),633:{languageChoice:3}
+}

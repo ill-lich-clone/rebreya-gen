@@ -1,0 +1,34 @@
+import {effect as e} from "./helpers.mjs"
+
+const grant=(...keys)=>({effects:keys.map(key=>({key}))})
+const magic=(id,ability,...levels)=>({spellChoices:levels.map(level=>({classes:[id],level,ability}))})
+const ki=(points,...keys)=>({effects:[{key:"ki",points},...grant(...keys).effects]})
+const hunt=uses=>({key:"hunter-mark",uses,recovery:"lr"})
+
+export const multiclassRules={
+    1984:e("bardic-inspiration",{uses:1,die:6,recovery:"lr",shortAt:5}),
+    1989:{expertiseChoice:1,extraExpertiseAt:10,...grant("jack-of-all-trades","inspiration-plus")},
+    1995:grant("countercharm","inspiration-plus"),2000:{secrets:2},
+    2004:e("reckless-attack",{uses:2,recovery:"minute"}),2009:{effects:[{key:"initiative-advantage"},
+        {key:"armor-speed-bonus",bonus:10,except:["heavy"]}]},
+    2015:e("critical-dice",{count:1,stages:[16,20]}),2021:e("fighter-resolve"),
+    2026:grant("iron-will","reb-second-wind"),2031:grant("steel-heart"),
+    2037:{...magic("wizard","int",0,0,1),toolChoice:1},2042:magic("wizard","int",2,3),
+    2046:e("arcane-recovery"),2050:magic("wizard","int",4,5),
+    2055:magic("druid","wis",0,1),2060:e("wild-shape",{uses:1,recovery:"sr"}),
+    2065:{effects:[hunt(1)]},2070:{effects:[hunt(2),{key:"hunter-mastery"}]},
+    2076:{effects:[hunt(3),{key:"tireless"}]},2081:{effects:[hunt(4),{key:"respite"}]},
+    2087:e("domain-spells"),2093:magic("cleric","wis",0),2097:e("cleric-domain",{stage:1}),
+    2102:e("cleric-domain",{stage:6}),2106:e("channel-divinity",{uses:1,recovery:"sr"}),
+    2165:e("infusions"),2170:e("artificer-training"),2176:e("flash-of-genius"),2179:{attunementBonus:2},
+    2183:e("invocation"),2190:ki(2),2194:ki(3,"martial-arts","monk-defense"),
+    2200:ki(4,"deflect-missiles","slow-fall"),2207:ki(5,"ki-empowered-strikes","evasion"),
+    2212:ki(6,"monk-movement"),2220:e("divine-smite"),2225:e("divine-sense"),
+    2230:e("lay-on-hands",{uses:"5pb",recovery:"lr"}),2235:e("divine-health"),
+    2240:e("oath"),2246:e("oath-channel"),2250:e("aura-of-protection",{max:"half-pb",range:10}),
+    2254:e("oath-feature"),2258:e("improved-divine-smite"),2262:e("aura-of-protection",{max:"pb",range:30}),
+    2267:e("sneak-attack",{die:6,interval:4}),2271:{expertiseChoice:1,extraExpertiseAt:10,...e("cunning-action")},
+    2276:grant("uncanny-dodge","evasion","sneak-plus"),2282:{senses:{blindsight:10},...e("reliable-talent")},
+    2288:e("metamagic",{points:2}),2293:{effects:[{key:"metamagic",points:4},{key:"magical-guidance"}]},
+    2300:e("gunslinger"),2306:e("critical-shot")
+}
