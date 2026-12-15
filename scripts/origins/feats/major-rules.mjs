@@ -43,7 +43,7 @@ export const majorRules={
         ]).choices
     ]},
     1490:styles("Мечи","blade-master",[["finesse","Фехтовальное"],["riposte","Ответ после повышения КД"]],
-        [["opportunity","Провоцированные атаки"],["step","Инициатива и шаг"]],e("blade-master",{mode:"cut"})),
+        [["opportunity","Провоцированные атаки · МУ 1"],["hinder","Провоцированные атаки · Сдержанный 15"],["step","Инициатива и шаг"]],e("blade-master",{mode:"cut"})),
     1501:styles("Круговые атаки","whirlwind",[["careful","Аккуратные атаки"],["single","Одиночный удар"]],
         [["wide","Широкий круговой удар"],["mobile","Мобильный круговой удар"]],e("whirlwind",{mode:"confined"})),1511:e("hunter-master"),1517:{attunementBonus:1},
     1520:styles("Молоты","hammer-master",[["graze","Урон при промахе"],["stagger","Замешательство"]],

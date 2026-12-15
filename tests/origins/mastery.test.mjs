@@ -256,3 +256,19 @@ test("разбойничье оружие даёт проверку скрытн
         assert.equal(c.actor.sneaking,active)
     }
 })
+
+test("Выбор для провоцированного удара мечом. Можно заменить МУ 1 на Сдержанный 15 с тем же преимуществом",()=>{
+    const c=equipped([sword(),blade("finesse","hinder")])
+    c.target.speed=30
+    c.start(c.target)
+    const modes=[]
+    const base=c.roller.d20Result.bind(c.roller)
+    c.roller.d20Result=m=>{modes.push(m);return base(m)}
+    roll(c,"longsword",12,{opportunity:true})
+    assert.ok(modes[0].advantage)
+    assert.equal(c.target.currentHP,114)
+    assert.equal(c.target.speed,15)
+    c.state.srdTurn++
+    c.event({...c,actor:c.target},"end")
+    assert.equal(c.target.speed,30)
+})

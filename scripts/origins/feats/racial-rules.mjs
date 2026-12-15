@@ -65,7 +65,9 @@ export const racialRules={
     2426:{resist:["fire"],...e("gruumsh",{uses:1,recovery:"manual"})},2453:e("orc-fury",{...pb,dice:2}),
     2459:{spells:[spell("sacred-flame","choose")],choices:[gods]},
     2485:{removeEffects:["revelation"],...e("renounce",{range:30,save:"wis",ability:"class",...pb})},
-    2493:{tools:["disg"]},2501:e("improvise"),2508:e("goliath-hit"),2517:e("goliath-endurance"),
+    2493:{tools:["disg"]},2501:e("improvise"),2508:{...e("goliath-hit"),choices:[choice("blow","Сильный удар · потратить Выносливость камня",[
+        feature("power","Дополнительный урон"),...Object.entries({hinder:"Сдержанный 10",disrupt:"Штраф следующей атаке",save:"Помеха спасброску",
+            opening:"Бонус первой атаке по цели"}).map(([mode,label])=>feature(mode,label,e("goliath-hit",{mode})))])]},2517:e("goliath-endurance"),
     2523:{choices:[choice("augmentation","Аугментация",[
         feature("nanomachines","Наномашины",e("nanomachines",pb)),
         feature("scanner","Улучшенное зрение",{senses:{darkvision:60},...e("scanner",{range:60,...pb})}),

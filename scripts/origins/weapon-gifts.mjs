@@ -1,6 +1,7 @@
 import {bladeOpportunity} from "./mastery.mjs"
 import {spendCharge} from "./rush.mjs"
-import {isWeapon,mod} from "../srd/core.mjs"
+import {style} from "./arms.mjs"
+import {attach,isWeapon,mod} from "../srd/core.mjs"
 import {counterStrike} from "./strikes.mjs"
 import {originRule,expend} from "./rules.mjs"
 import {enemies,maxStrikes,signed} from "./active-common.mjs"
@@ -25,7 +26,10 @@ export function weaponGifts(ctx,d,tags,add){
         const die=weaponDie(attackPart)
         if(die){add("1d"+die);actor.banditRound=state.round}
     }
-    if(attackPart.guardStrike || d.paired || bladeOpportunity(actor,action,attackPart)){
+    const opportunity=bladeOpportunity(actor,action,attackPart)
+    const slow=opportunity && style(actor,"sword","hinder")
+    if(slow)attach(ctx,target,{key:"blade-hampered",speedChange:-15,remaining:1,expireOnTarget:true})
+    if(attackPart.guardStrike || d.paired || opportunity && !slow){
         const die=weaponDie(attackPart)
         if(die)add("1d"+die)
     }

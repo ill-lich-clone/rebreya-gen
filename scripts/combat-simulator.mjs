@@ -4605,7 +4605,7 @@ class EncounterSimulator {
                 !!(traits?.duergarResilience && duergarSave(options.action)) ||
                 !!(traits?.sureFooted && (ability==="str" || ability==="dex") &&
                     (options.knockProne || options.action?.conditionPayload?.id==="prone"))
-            mode.disadvantage ||= !!options.disadvantage
+            mode.disadvantage ||= !!options.disadvantage || !!target.stoneSave
         }
         return mode
     }

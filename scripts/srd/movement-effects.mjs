@@ -1,5 +1,8 @@
 // Rebuild from the current body's unmodified movement only when a relevant
 // effect changes. A previous spell's speed must never become the new base.
+// Сдержанный may halve speed or remove a fixed number of feet. BETA
+// applies only the strongest instance, separately for each movement mode.
+const hindered=new Set(["hinder","origin-chill","hex-hampered","ammo-frost","stone-hinder","blade-hampered"])
 const changes=new Set(["conscious-dying","origin-hampered","origin-tendon","origin-frost-slow","origin-vortex-slow","origin-renounce","slow","slowing-breath","stone-golem-slow","ray-of-frost","longstrider","fly","earthbind","irresistible-dance",
     "freedom-of-movement","climbing","boots-of-speed","wings-of-flying","spider-climb","gaseous-form","dragon-wings","alter-self"])
 // Older simulations store only the slow flag. Monster slow shares action
@@ -17,10 +20,13 @@ export function resetMovement(actor) {
 
 export function refreshMovement(actor) {
     const keys=new Set()
-    let bonus=0
+    let bonus=0,penalty=0
     for (const e of actor.srdEffects ?? []) {
         if(changes.has(e.key) || e.speedChange || e.flight)keys.add(e.key)
-        if(e.speedChange)bonus+=e.speedChange
+        if(e.speedChange){
+            if(hindered.has(e.key))penalty=Math.max(penalty,-e.speedChange)
+            else bonus+=e.speedChange
+        }
     }
     const wards=actor.srdMobilityBlocked ? null : actor.srd?.wards
     const shoes=wards?.spiderShoes
@@ -40,10 +46,16 @@ export function refreshMovement(actor) {
     if (!gas && actor.srd?.wards?.mantaUp) modes.swim=Math.max(modes.swim || 0,60)
     const free=actor.srd?.wards?.freeAction || keys.has("freedom-of-movement")
     const delta=bonus+(keys.has("longstrider") ? 10 : 0) - (!free && keys.has("ray-of-frost") ? 10 : 0)
-    const divisor=keys.has("conscious-dying") || keys.has("origin-hampered") || keys.has("origin-tendon") || keys.has("origin-frost-slow") || keys.has("origin-vortex-slow") || keys.has("origin-renounce") || keys.has("slowing-breath") || !free && (keys.has("slow") || keys.has("stone-golem-slow")) ? 2 : 1
+    const half=keys.has("origin-hampered") || keys.has("origin-tendon") || keys.has("origin-renounce")
+    const divisor=keys.has("conscious-dying") || keys.has("origin-frost-slow") || keys.has("origin-vortex-slow") || keys.has("slowing-breath") || !free && (keys.has("slow") || keys.has("stone-golem-slow")) ? 2 : 1
     const stopped=(!free && keys.has("irresistible-dance")) || (actor.srdSuspended?.size &&
         (!free || [...actor.srdSuspended].some(e=>e.key!=="control-water")))
-    const adjust=(speed,multiplier=1)=>!speed || stopped ? 0 : Math.max(0,Math.floor((speed+delta)*multiplier/divisor))
+    const adjust=(speed,multiplier=1)=>{
+        if(!speed || stopped)return 0
+        const value=speed+delta
+        const reduced=half?Math.min(value/2,value-penalty):value-penalty
+        return Math.max(0,Math.floor(reduced*multiplier/divisor))
+    }
     actor.speed=adjust(gas ? 10 : Math.max(base.speed,modes.fly || 0))
     for (const key of ["walk","fly","climb","swim"]) if (key in modes) modes[key]=adjust(modes[key])
     if (!gas) {

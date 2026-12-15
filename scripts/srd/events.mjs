@@ -123,6 +123,10 @@ function mode(ctx, phase, { target, action, attackPart, mode, ability, caster, r
     if(ctx.roller)luckOnOne(ctx,actor,mode)
     if (state.options.useAdvantage === false) return
     if (phase === "saveMode") {
+        if(actor.stoneSave && !mode.autoFail){
+            mode.disadvantage=true
+            if(ctx.roller)detach(ctx,actor.stoneSave)
+        }
         if(state.spellAuras?.size && puritySave(actor,repeatCondition ?? action?.conditionPayload?.id ??
             action?.srd?.control ?? srdRule(keyOf(action))?.condition))mode.advantage=true
         if(actor.srd?.origins && saveAdvantage(actor,ability,action,repeatCondition))mode.advantage=true
@@ -1012,6 +1016,14 @@ export function srdEvent(ctx, phase, details = {}) {
         if(actor.showDie)bonus+=useShow(ctx,actor)
         if(actor.nausea)bonus-=actor.nausea
         if(actor.psychicBrand)bonus-=consumeMark(ctx,actor,"psychicBrand")
+        if(actor.stonePenalty){
+            bonus-=actor.stonePenalty.actor.proficiencyBonus
+            detach(ctx,actor.stonePenalty)
+        }
+        if(target?.stoneVulnerable){
+            bonus+=target.stoneVulnerable.actor.proficiencyBonus
+            detach(ctx,target.stoneVulnerable)
+        }
         if(actor.originSwipe)bonus+=testAdjustment(ctx,actor)
         if(actor.cornered)bonus+=actor.cornered.bonus
         if(actor.roseVoice)bonus+=roller.die(4)

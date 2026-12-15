@@ -1,5 +1,5 @@
 import {doseHit} from "./doses.mjs"
-import {active,canReact,canSee,damage,detach,effect,has,isWeapon,mod,nearby,save} from "../srd/core.mjs"
+import {active,attach,canReact,canSee,damage,detach,effect,has,isWeapon,mod,nearby,save} from "../srd/core.mjs"
 import {originRule,originRules,charged,expend,originAmount} from "./rules.mjs"
 import {control,difficulty,signed} from "./active-common.mjs"
 
@@ -64,8 +64,19 @@ export function hitTraits(ctx,d,tags,add){
         if(tags.includes("finesse") && (p?.opportunity || state.turn && state.turn.actor!==actor) && originRule(actor,"parry"))
             add(mod(actor,"dex"))
     }
-    if(!ranged(tags) && tags.includes("str") && originRule(actor,"goliath-hit") && expend(actor,originRule(actor,"stone-endurance")))
+    if(!ranged(tags) && tags.includes("str") && originRule(actor,"goliath-hit")){
+        const mode=originRules(actor,"goliath-hit").at(-1).mode
+        if(mode && effect(t,"stone-"+mode) || !expend(actor,originRule(actor,"stone-endurance")))return
+        if(mode){
+            const targetTurn=mode==="disrupt" || mode==="hinder"
+            const field=mode==="disrupt"?"stonePenalty":mode==="opening"?"stoneVulnerable":mode==="save"?"stoneSave":null
+            const entry=attach(ctx,t,{key:"stone-"+mode,remaining:1,expireOnTarget:targetTurn,expireEnd:!targetTurn,
+                ...mode==="hinder"&&{speedChange:-10},onDetach(){if(field && t[field]===entry)delete t[field]}})
+            if(field)t[field]=entry
+            return
+        }
         add("1d12"+signed(mod(actor,"con")))
+    }
 }
 const contactAction=(name,tag)=>({name,id:"origin-"+tag,type:"srd",tags:[],srd:{key:"origin-"+tag}})
 export function touchPoison(ctx,owner,t,held=false){

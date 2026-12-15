@@ -8,7 +8,7 @@ const fits=(a,t)=>sizeRank(t)<=sizeRank(a)+1
 const canBonus=({state,actor,sim})=>state.turn?.actor===actor && !actor.bonusSpent &&
     !actor.srdSlowed && !actor.srdTimeStop && active({sim},actor)
 export const bladeOpportunity=(actor,action,part)=>part?.opportunity && action?.srd?.mastery==="sword" &&
-    style(actor,"sword","opportunity")
+    (style(actor,"sword","opportunity") || style(actor,"sword","hinder"))
 
 export function masteryMode(ctx,t,mode){
     const {actor}=ctx
