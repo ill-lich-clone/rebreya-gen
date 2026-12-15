@@ -54,7 +54,7 @@ export const generalRules={
     1095:e("skulker"),1103:e("aim",{criticalRange:2}),1110:e("gem-eyes"),1137:e("special-ammo"),
     1221:elementChoices("element","Стихийный адепт",elements,damage=>e("elemental-adept",{damage,min:3})),
     1228:e("swift-action",{cost:10}),1234:{spells:[spell("mage-hand","choose")],...e("telekinetic-push")},
-    1242:e("dark-alchemy"),1251:e("hamstring"),1257:e("mage-slayer"),1263:e("close-defense",{range:10,bonus:1}),
+    1242:e("dark-alchemy"),1251:e("hamstring"),1257:e("mage-slayer",one),1263:e("close-defense",{range:10,bonus:1}),
     1268:{saveChosenAbility:true},1273:e("mass-threat"),1279:{tools:["cook"],...e("chef")},
     1286:e("anatomy"),1294:e("flank-expert"),1300:e("living-command",{distance:10,ability:"cha",cooldown:10}),
     1308:{implantBonus:1}

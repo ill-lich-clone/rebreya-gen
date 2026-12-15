@@ -1,3 +1,4 @@
+import {beforeCast,concentrationMode,battleSpell} from "./origins/casters.mjs"
 import {bastion} from "./origins/giants.mjs"
 import {burnUnarmed} from "./origins/genasi.mjs"
 import {fearPenalty} from "./origins/lineage.mjs"
@@ -2352,11 +2353,14 @@ class EncounterSimulator {
         for (const [enemy,planned] of attacks) {
             const attack=reacted ? this.reactionAttack(state,enemy,before,after) : planned
             if (!attack) continue
-            if (!this.consumeAttackReaction(enemy,attack.action,"Opportunity: "+attack.action.name)) continue
-            reacted=true
             movingActor.position = oldPosition
-            this.log(state, `[opportunity] ${enemy.name} attacks ${movingActor.name} (${attack.action.name})`)
-            this.resolveAttackDamage(state, enemy, movingActor, attack.action, roller, roundStats, {...attack.attack,opportunity:true})
+            if(!enemy.srd?.origins?.rules["war-caster"] ||
+                !battleSpell({sim:this,actor:enemy,state,roller,roundStats,srdTargets,resolveSrdAction},movingActor,attackDamageAverage(attack.attack))){
+                if (!this.consumeAttackReaction(enemy,attack.action,"Opportunity: "+attack.action.name)) continue
+                this.log(state, `[opportunity] ${enemy.name} attacks ${movingActor.name} (${attack.action.name})`)
+                this.resolveAttackDamage(state, enemy, movingActor, attack.action, roller, roundStats, {...attack.attack,opportunity:true})
+            }
+            reacted=true
             if (!this.canTravel(state,movingActor) || this.getWinner(state) || !getMovementCells(movingActor,true) || movingActor.position !== oldPosition) return false
             if (!state.world) movingActor.position = newPosition
         }
@@ -3015,6 +3019,7 @@ class EncounterSimulator {
         }
         // A reaction to this spell can only spend resources left after casting it.
         const spell=action.tags.includes("spell")
+        if(spell && state.mageSlayers)beforeCast(ctx)
         const paid=spell ? this.consumeAction(actor,action) : null
         if (spell && srdEvent(ctx,"counter",{action,slot:paid || action.srd?.level || action.spellLevel || 0})) return true
         if (action.type==="heal") this.resolveHealing(state,actor,action,roller,roundStats,spell,recipients)
@@ -3985,7 +3990,7 @@ class EncounterSimulator {
         if (applied>0 && target.srd?.berserkerAxe && target.currentHP>0)
             axeDamage({...ctx,event:srdEvent,roller:roller ?? new DiceRoller(state.rng)},target)
         if (applied > 0) this.tryRageOnDamageReaction(state, target)
-        if (applied > 0 && target.currentHP>0) this.rollConcentration(state, target, applied, roller)
+        if (applied > 0 && target.currentHP>0) this.rollConcentration(state, target, applied, roller,environmental?null:actor)
 
         if (target.dead) return
         const massive=drained || state.options.useDeathSaves && hpDamage>=hpBeforeDamage+target.maxHP
@@ -4051,7 +4056,7 @@ class EncounterSimulator {
             this.tryRelentlessRage(state,target,hpDamage,hpBeforeDamage,roller)
         if (ctx.woundPrimary>0) woundLoss(target,ctx.woundPrimary,hpBeforeDamage)
         if (survived) {
-            if (ctx.concentrationDamage>0) this.rollConcentration(state,target,ctx.concentrationDamage,roller)
+            if (ctx.concentrationDamage>0) this.rollConcentration(state,target,ctx.concentrationDamage,roller,ctx.environmental?null:actor)
             return
         }
 
@@ -4249,12 +4254,13 @@ class EncounterSimulator {
         this.log(state,`[condition-save] ${actor.name} ${condition.id}: ${roll} + ${bonus} vs DC ${dc} => ${remove ? "removed" : "remains"}`)
         return remove
     }
-    rollConcentration(state, target, damage, roller) {
+    rollConcentration(state, target, damage, roller,source=null) {
         if (!roller || !target?.concentration?.id || target.dead) return false
         const dc = Math.max(10, Math.floor(damage / 2))
         const saveAbility = "con"
         const baseBonus = toNumber(target.saveBonuses?.[saveAbility], toNumber(target.abilityMods?.[saveAbility], 0))
         const mode = getSaveRollMode(target, saveAbility, state.options)
+        if(source?.srd?.origins || target.srd?.origins)concentrationMode({state},target,source,mode)
         srdEvent({sim:this,state,actor:target,roller},"saveMode",{ability:saveAbility,mode})
         const d20 = roller.d20(mode)
         const activeBonus = this.rollActiveSaveBonus(state, target, saveAbility, roller)

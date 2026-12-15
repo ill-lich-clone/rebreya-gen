@@ -1,3 +1,4 @@
+import {breakSpell} from "../origins/casters.mjs"
 import {bastion} from "../origins/giants.mjs"
 import {rememberSpellAuras,windDeaf} from "../origins/auras.mjs"
 import {touchPoison} from "../origins/strikes.mjs"
@@ -271,7 +272,9 @@ function interruptCast(ctx,action,level) {
     const {actor,state,sim}=ctx
     if ((action.srd?.componentless || action.srd?.metamagic === "subtle-spell" || action.srd?.archdruid || action.srd?.device) && !action.srd.material) return false
     for (const foe of state.combatants) {
-        if (foe.engaged === false || foe.team === actor.team || foe.team === "neutral" || !knows(foe, "counterspell") ||
+        if(foe.engaged===false || foe.team===actor.team || foe.team==="neutral")continue
+        if(state.mageSlayers && breakSpell(ctx,foe,action,level))return true
+        if (!knows(foe, "counterspell") ||
             !nearby(ctx, foe, actor, 60) || !canSee(ctx, foe, actor)) continue
         const use = spendReaction(ctx,foe,"counterspell")
         if (!use) continue

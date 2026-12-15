@@ -1,3 +1,4 @@
+import {beforeCast} from "../origins/casters.mjs"
 import {raiseWaterWall} from "../origins/water-wall.mjs"
 import {clearWind} from "./weather.mjs"
 import {bindCrown,bindChallenge,challengeSpell} from "../origins/compulsion.mjs"
@@ -132,7 +133,8 @@ function attack(ctx, target, source=null) {
         if (intended) target=intended
         intended=null
         if (actor.srdSlowed && i) break
-        if (target.dead || target.currentHP <= 0 || !origin && !sim.canTarget(state, actor, target, action)) target = srdTargets(ctx)[0]
+        if (target.dead || target.currentHP <= 0 || !origin && !sim.canTarget(state, actor, target, action))
+            target = ctx.warTarget ? null : srdTargets(ctx)[0]
         if (!target) break
         const aim = { origin, candidates:()=>origin ? srdTargets(ctx).filter(t=>withinReach(ctx,origin,t)) : srdTargets(ctx), exclude:ctx.selected }
         const firstPart = ctx.castDamage ? (formula, critical) => rollSpellDamage(ctx, [{ formula,type:rule.damage }], critical)[0].amount : null
@@ -504,10 +506,10 @@ export function runSrdAction(input, event) {
     const rule = srdRule(key)
     if (!rule?.family || rule.family === "reaction" || !active(input, actor) || !srdAllowed(actor, action) ||
         (!input.prepaid && !sim.isActionAvailable(action, state.options, actor))) return false
-    const candidates = input.declaredBolt?.candidates ?? input.declaredSummon ?? input.declaredForms ?? input.declaredScene ?? srdTargets(input)
+    const candidates = input.warTarget ? [input.warTarget] : input.declaredBolt?.candidates ?? input.declaredSummon ?? input.declaredForms ?? input.declaredScene ?? srdTargets(input)
     if (!candidates.length) return false
     const ctx = { ...input, event, key, rule }
-    let placement
+    let placement=input.warTarget && candidates
     if (areaControl(key)) {
         placement=selectTargets(ctx,candidates)
         if (!placement.length) return false
@@ -580,6 +582,7 @@ export function runSrdAction(input, event) {
         travelPlane(ctx,true)
         return true
     }
+    if(state.mageSlayers)beforeCast(ctx)
     const slot = sim.consumeAction(actor, paid) || (action.srd.level || action.spellLevel) + extra
     ctx.slot = slot
     ctx.up = Math.max(0, slot - (action.srd.baseLevel ?? action.spellLevel))

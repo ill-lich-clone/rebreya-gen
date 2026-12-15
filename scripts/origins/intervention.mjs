@@ -6,6 +6,7 @@ import {changeDoor,travelStep} from "../combat/scene-combat.mjs"
 export function rememberDefenders(state,a){
     const r=a.srd?.origins?.rules
     if(r?.["vigilant-guardian"])(state.originSentinels??=new Set()).add(a)
+    if(r?.["mage-slayer"])state.mageSlayers=true
     if(r?.solidarity)(state.originDefenders??=new Set()).add(a)
     if(r?.interception)(state.originInterceptors??=new Set()).add(a)
     if(r?.["wings-guard"])(state.originWings??=new Set()).add(a)

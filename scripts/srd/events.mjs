@@ -18,7 +18,7 @@ import {songTurn,deathSong} from "../origins/songs.mjs"
 import {defensiveLayer,hinder,kindle} from "../origins/elements.mjs"
 import {formEnd} from "../origins/forms.mjs"
 import {normalDistance,hitTraits,counterStrike,repeatPoison,contactTurn} from "../origins/strikes.mjs"
-import {originRule} from "../origins/rules.mjs"
+import {originRule,expend} from "../origins/rules.mjs"
 import {controlAttackMode,removeFear,breakHidden} from "../origins/influence.mjs"
 import {movementBoundary} from "../origins/movement.mjs"
 import {beforeRoll,saveAdvantage,improveRoll,surpriseDamage,criticalDice} from "../origins/rolls.mjs"
@@ -476,6 +476,7 @@ function savingThrow(ctx, phase, details) {
         if(details.result && Number.isFinite(missing))details.result.total=dc-missing
         if(missing<=0)return true
     }
+    if(actor.srd?.origins && ["int","wis","cha"].includes(ability) && expend(actor,originRule(actor,"mage-slayer")))return true
     if (ability==="dex" && actor.srd?.wards?.evasionRing && evade(ctx)) return true
     if (ability!=="death" && 20+bonus<dc) return legendarySave(ctx)
     if (actor.srd?.origins?.rules["fighter-resolve"] &&
