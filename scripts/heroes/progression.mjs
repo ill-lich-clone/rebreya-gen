@@ -1,3 +1,4 @@
+import { createRng } from "../combat/random.mjs";
 import { studyInvocations } from "../origins/invocations.mjs";
 import { grantPactSpells } from "./spells.mjs";
 import { raceGrants, raceTraits } from "./ancestry.mjs";
@@ -243,18 +244,30 @@ export function progressClass(ctx) {
   }
   const hp = entries(cls).find(a => a.type === "HitPoints");
   hp.value = { 1: "max" };
-  for (let n = 2; n <= level; n++) hp.value[n] = "avg";
   const die = Number((cls.system.hd?.denomination ?? cls.system.hitDice).slice(1));
   const mod = Math.floor((actor.system.abilities.con.value - 10) / 2);
   const dwarf = race.system.identifier === "hill-dwarf";
   const transferred = dwarf && grantDwarvenToughness(ctx);
   const bonus = Number(classId === "sorcerer") + Number(dwarf) + (ctx.origin.hpPerLevel ?? 0);
   const health = actor.system.attributes.hp;
+  const dice = ctx.origin.hitDice;
+  let base = die + mod;
+  for (let n = 2; n <= level; n++) {
+    let value = "avg";
+    if (dice && n >= dice.from) {
+      // Comparing two builds or changing the final level must not reroll past levels.
+      const rng = createRng("tough:" + classId, n);
+      value = 0;
+      for (let k = 0; k < dice.count; k++) value = Math.max(value, 1 + Math.floor(rng() * die));
+    }
+    hp.value[n] = value;
+    base += Math.max(1, (value === "avg" ? die / 2 + 1 : value) + mod);
+  }
   // dnd5e multiplies the per-level bonus by character level when preparing HP.
   if (bonus) health.bonuses.level = String(bonus - Number(!!transferred) || "");
   health.max = null;
   if (ctx.origin.hpBonus) health.bonuses.overall = String(ctx.origin.hpBonus);
-  health.value = die + (die / 2 + 1) * (level - 1) + (mod + bonus) * level + (ctx.origin.hpBonus ?? 0);
+  health.value = base + bonus * level + (ctx.origin.hpBonus ?? 0);
   const xp = globalThis.CONFIG?.DND5E?.CHARACTER_EXP_LEVELS?.[level - 1];
   if (xp !== undefined) actor.system.details.xp.value = xp;
   customChoices(ctx);

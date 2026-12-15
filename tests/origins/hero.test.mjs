@@ -400,3 +400,37 @@ run("Смена имени сбрасывает отчёт и примечани
     tools.input({dataset:{hero:"name"},value:"Другой",closest:()=>ui.box})
     assert.ok(ui.removed.includes("[data-origin-report]") && ui.removed.includes("[data-origin-notes]"))
 })
+
+run("Крепкий фиксирует лучшую из двух или трёх костей на листе и сохраняет прошлые уровни",async()=>{
+    const {createRng}=await import("../../scripts/combat/random.mjs")
+    const prefix="improvement-4-"+id(1430)
+    const make=(key,level=12,mode="roll")=>build("fighter",level,choices("гоблины",{
+        "improvement-4":id(1430),[prefix+"-tough"]:key,[prefix+"-hit-points"]:mode}))
+    const rollTable=a=>Object.values(find(a,"class").system.advancement).find(x=>x.type==="HitPoints").value
+    for(const [key,count,bonus] of [["fixed",1,2],["twice",2,1],["thrice",3,0]]){
+        const a=await make(key)
+        const values=rollTable(a)
+        assert.equal(values[1],"max")
+        assert.equal(values[3],"avg")
+        const mod=Math.floor((a.system.abilities.con.value-10)/2)
+        let total=10+mod+12*bonus
+        for(let n=2;n<=12;n++){
+            const rng=createRng("tough:fighter",n)
+            const best=Math.max(...Array.from({length:count},()=>Math.floor(rng()*10)+1))
+            const rolled=n>=4 && count>1
+            assert.equal(values[n],rolled?best:"avg","уровень "+n+" · "+key)
+            total+=Math.max(1,mod+(rolled?best:6))
+        }
+        assert.equal(a.system.attributes.hp.value,total)
+        const earlier=rollTable(await make(key,8))
+        for(let n=1;n<=8;n++)assert.equal(values[n],earlier[n])
+        assert.deepEqual(rollTable(await saveHero(a)),values)
+    }
+    const avg=await make("twice",12,"avg")
+    assert.equal(rollTable(avg)[5],"avg")
+    assert.equal(avg.system.attributes.hp.value,10+6*11+12*(1+Math.floor((avg.system.abilities.con.value-10)/2)))
+    const start=await build("fighter",3,choices("гоблины",{"background-feat":id(1430),
+        ["background-feat-"+id(1430)+"-tough"]:"thrice"}))
+    assert.equal(rollTable(start)[1],"max")
+    assert.ok(Number.isInteger(rollTable(start)[2]))
+})

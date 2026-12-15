@@ -61,6 +61,13 @@ function merge(ctx,parts,path,entry) {
         }
         if(p.note)origin.notes.add(p.name+" · "+p.note)
         origin.hpPerLevel+=p.hpPerLevel??0
+        if(p.hitDieRolls && entry){
+            const from=Math.max(2,entry.level)
+            const mode=ctx.pick(path+"-hit-points","Крепкий · хиты с "+from+"-го уровня",[
+                {id:"roll",label:"Лучшая из "+p.hitDieRolls+" костей · фиксированные броски"},
+                {id:"avg",label:"Среднее значение"}])
+            if(mode==="roll")origin.hitDice={from,count:p.hitDieRolls}
+        }
         origin.hpBonus+=p.hpBonus??0
         if(p.naturalAC)origin.naturalAC=p.naturalAC
         origin.acBonus+=p.acBonus??0

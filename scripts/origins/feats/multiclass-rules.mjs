@@ -41,7 +41,7 @@ export const multiclassRules={
     2026:{effects:[{key:"iron-will"},{key:"reb-second-wind",uses:4,recovery:"lr"}]},2031:grant("steel-heart"),
     2037:{...magic("wizard","int",0,0,1),toolChoice:1},2042:magic("wizard","int",2,3),
     2046:e("arcane-recovery"),2050:magic("wizard","int",4,5),
-    2055:magic("druid","wis",0,1),2060:e("wild-shape",{uses:1,recovery:"sr"}),
+    2055:{...magic("druid","wis",0,1),readOnlyLanguage:"Друидский · чтение и понимание"},2060:e("wild-shape",{uses:1,recovery:"sr"}),
     2065:{effects:[hunt(1)],...hunterBase},2070:{effects:[hunt(2)],walkBonus:5,expertiseChoice:1,...knowledge},
     2076:{effects:[hunt(3),{key:"tireless",uses:"pb",recovery:"lr"}]},
     2081:{effects:[hunt(4),{key:"respite",uses:1,recovery:"lr"}]},

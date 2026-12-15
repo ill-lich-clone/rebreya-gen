@@ -11,6 +11,7 @@ const instrument={bagpipes:"Волынка",drum:"Барабан",dulcimer:"Ци
 const artisan={alchemist:"Алхимик",brewer:"Пивовар",calligrapher:"Каллиграф",carpenter:"Плотник",cartographer:"Картограф",
     cobbler:"Сапожник",cook:"Повар",glassblower:"Стеклодув",jeweler:"Ювелир",leatherworker:"Кожевник",mason:"Каменщик",
     painter:"Художник",potter:"Гончар",smith:"Кузнец",tinker:"Ремонтник",weaver:"Ткач",woodcarver:"Резчик по дереву"}
+const vehicles={land:"Наземный",water:"Водный",air:"Воздушный"}
 const toolNames={...artisan,...instrument,disg:"Набор для грима",forg:"Набор для фальсификации",herb:"Набор травника",
     navg:"Инструменты навигатора",pois:"Инструменты отравителя",thief:"Воровские инструменты",dice:"Кости",card:"Карты"}
 const martial={battleaxe:"Боевой топор",flail:"Цеп",glaive:"Глефа",greataxe:"Секира",greatsword:"Двуручный меч",
@@ -65,9 +66,12 @@ export function applyGrants(ctx,part,path,entry) {
         choose(kind,expert?"Компетентность":"Навык",pool,skillLabels,count,id=>skills[id]?.value===(expert?1:0),
             id=>skills[id].value=expert?2:1,expert?null:skillKeys)
     }
+    const canUpgrade=part.upgradeOne?.every(id=>skills[id]?.value>=1)
     for(const id of part.skills??[]){
         if(!skills[id])continue
-        if(skills[id].value>0)skill("replace-"+id)
+        if(skills[id].value>0){
+            if(!part.upgradeOne)skill("replace-"+id)
+        }
         else skills[id].value=1
     }
     if(part.effects?.some(e=>e.key==="gem-eyes"))for(const id of part.skills??[]){
@@ -79,9 +83,16 @@ export function applyGrants(ctx,part,path,entry) {
         choose("law-skill","Глас закона",["ins","inv","per","itm"],skillLabels,1,id=>skills[id]?.value<2,id=>skills[id].value++)
     for(const id of part.expertise??[])if(skills[id])skills[id].value=2
     for(const id of part.upgradeSkills??[])if(skills[id])skills[id].value=bonus(skills[id],1)
-    if(part.upgradeOne)choose("upgrade","Улучшение",part.upgradeOne,skillLabels,1,id=>skills[id]?.value<2,
+    if(canUpgrade)choose("upgrade","Улучшение",part.upgradeOne,skillLabels,1,id=>skills[id]?.value<2,
         id=>skills[id].value=bonus(skills[id],1))
-    if(part.ix===2271){
+    if(part.includeTools){
+        const known=Object.keys(tools).filter(id=>tools[id].value===1)
+        const labels={...skillLabels}
+        for(const id of known)labels["tool:"+id]=toolNames[id]??vehicles[id]??id
+        choose("expert","Компетентность",[...skillKeys,...known.map(id=>"tool:"+id)],labels,part.expertiseChoice,
+            id=>id.startsWith("tool:")?tools[id.slice(5)].value===1:skills[id].value===1,
+            id=>{if(id.startsWith("tool:"))tools[id.slice(5)].value=2;else skills[id].value=2})
+    }else if(part.ix===2271){
         let usedSkill=false
         const keys=tools.thief?.value===1?[...skillKeys,"thief"]:skillKeys
         choose("expert","Компетентность",keys,{...skillLabels,thief:toolNames.thief},
@@ -97,6 +108,7 @@ export function applyGrants(ctx,part,path,entry) {
     }
     for(const id of part.tools??[])grantTool(id)
     for(const id of part.upgradeTools??[])grantTool(id,true)
+    for(const id of part.toolExpertise??[])tools[id].value=2
     const t=part.toolChoice
     if(t){
         const group=t.group==="music"?instrument:t.group==="artisan"?artisan:toolNames
@@ -105,13 +117,29 @@ export function applyGrants(ctx,part,path,entry) {
     }
     if(part.instrumentChoice)choose("music","Музыкальный инструмент",Object.keys(instrument),instrument,part.instrumentChoice,
         id=>!tools[id]?.value,id=>grantTool(id))
-    if(part.vehicleChoice)choose("vehicle","Транспорт",["land","water"],{land:"Наземный",water:"Водный"},
+    if(part.vehicleChoice)choose("vehicle","Транспорт",Object.keys(vehicles),vehicles,
         part.vehicleChoice,id=>!tools[id]?.value,id=>grantTool(id))
     for(const [key,target] of Object.entries({armor:"armorProf",weapons:"weaponProf",languages:"languages",
         resist:"dr",immune:"di",vulnerable:"dv",conditions:"ci"})){
         for(const v of part[key]??[])append(traits[target].value,v)
     }
     const known=traits.languages.value
+    if(part.readOnlyLanguage)traits.languages.custom=[traits.languages.custom,part.readOnlyLanguage].filter(Boolean).join(", ")
+    if(part.mixedTraining){
+        const labels={}
+        for(const id of skillKeys)labels["skill:"+id]="Навык · "+(skillLabels[id]??id)
+        for(const [id,name] of Object.entries(toolNames))labels["tool:"+id]="Инструмент · "+name
+        for(const [id,name] of Object.entries(languages))labels["language:"+id]="Язык · "+name
+        choose("training","Владение",Object.keys(labels),labels,part.mixedTraining,key=>{
+            const [kind,id]=key.split(":")
+            return kind==="skill"?!skills[id].value:kind==="tool"?!tools[id]?.value:!known.includes(id)
+        },key=>{
+            const [kind,id]=key.split(":")
+            if(kind==="skill")skills[id].value=1
+            else if(kind==="tool")grantTool(id)
+            else known.push(id)
+        })
+    }
     if(part.kingdomLanguage)ctx.origin.kingdomLanguage=true
     if(part.languageChoice)choose("language","Язык",Object.keys(languages),languages,part.languageChoice,
         id=>!known.includes(id),id=>known.push(id))

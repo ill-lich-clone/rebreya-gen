@@ -86,7 +86,7 @@ export const minorRules={
     83:e("skill-advantage",incognito),88:e("rise-safe",{cost:5}),95:e("hide-components"),
     100:e("grappler"),106:e("vocabulary"),111:e("grapple-size",{steps:2}),117:e("quick-prepare",{uses:1,recovery:"sr"}),
     123:{walkBonus:5},126:e("crawl"),129:e("passive",{skills:["prc","inv"],bonus:"pb"}),
-    134:trained("ani",{vehicleChoice:1}),139:{...e("perceptive"),note:"Подсказка после провала остаётся за мастером"},
+    134:{upgradeSkills:["ani"],vehicleChoice:1},139:{...e("perceptive"),note:"Подсказка после провала остаётся за мастером"},
     151:{spells:[spell("alarm","wis",1,1)],note:"Сбор припасов и знание карт решает мастер"},
     163:{tools:["cook"]},187:skills("per"),
     193:{effects:[{key:"natural-attack",die:4,type:"bludgeoning",brawl:true},{key:"brawler"}],weapons:["improvised"]},
@@ -105,7 +105,7 @@ export const minorRules={
     321:{tools:["disg"]},330:{weaponChoice:4},334:e("round-up"),337:e("rest-medic"),
     371:alternatives("materials","Баррикада · подручные материалы",[
         ["absent","Наличие не подтверждено",{}],["available","Хватит на одну баррикаду",e("barricade",{uses:1,recovery:"manual"})]]),388:benefits("Воинское звание",command,4),399:craft,416:{trainingMultiplier:1.5},
-    428:{...choose(),toolChoice:2,languageChoice:1},431:e("memory"),436:e("tandem-help",{range:10}),
+    428:{...choose(),toolChoice:{count:1,group:"artisan"},instrumentChoice:1,languageChoice:1},431:e("memory"),436:e("tandem-help",{range:10}),
     442:e("sweet-lie"),447:{hpBonus:-1},455:benefits("Криминал",crime,4,true),469:e("defer-concentration"),
     473:e("recover-flight",{ac:-2}),478:e("religious-social"),485:e("air-jump"),
     491:trained("inv",e("quick-search")),502:e("conscious-dying"),516:e("lethal",{amount:"pb"}),
@@ -115,5 +115,5 @@ export const minorRules={
     592:e("interactions",{count:2}),595:e("shoot-prone"),598:e("chemistry"),
     604:e("silver-speech"),607:e("calm-mind"),
     612:{senseBonus:{darkvision:30},...e("mental-discipline",{conditions:["blinded"]})},
-    618:{expertiseChoice:1},623:e("quick-attune"),628:trained("ins",e("empathy")),633:{languageChoice:3}
+    618:{expertiseChoice:1,includeTools:true},623:e("quick-attune"),628:trained("ins",e("empathy")),633:{languageChoice:3}
 }

@@ -27,6 +27,7 @@ export function spellStatus(id){
 
 export function sheetFacts(p){
     const notes=[]
+    if(p.readOnlyLanguage)notes.push(p.readOnlyLanguage+". Разговор не изучен.")
     if(p.training)notes.push("Очки обучения +"+p.training)
     if(p.trainingMultiplier)notes.push("Прогресс обучения за день ×"+String(p.trainingMultiplier).replace(".",","))
     if(p.craftIncome)notes.push("Вклад в ремесло за день +"+p.craftIncome+" зм")
@@ -38,6 +39,7 @@ export function sheetFacts(p){
     if(p.climate)notes.push("Адаптация к "+(p.climate==="heat"?"жаре":"холоду"))
     if(p.attunementBonus)notes.push("Настройка на предметы +"+p.attunementBonus)
     if(p.mana)notes.push("При игре через ману прибавка с 1-го по 9-й круг "+p.mana.join(", ")+". Движок использует ячейки.")
+    if(p.hitDieRolls)notes.push("Для повышения уровня доступен выбор лучшей из "+p.hitDieRolls+" костей. Броски сохраняются в классе.")
     if(p.hpPerLevel)notes.push("Хиты за уровень +"+p.hpPerLevel)
     if(p.hpBonus)notes.push("Хиты "+(p.hpBonus>0?"+":"")+p.hpBonus)
     if(p.walkBonus)notes.push("Скорость ходьбы +"+p.walkBonus+" фт.")
