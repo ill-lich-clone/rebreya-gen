@@ -1,3 +1,4 @@
+import {counterPair,quietAttack,withoutReactions} from "./origins/tempo.mjs"
 import {empoweredHex,hexDuration,hexEffect,hexPerception,moveHex,moveHexChoice,releaseHex,startHex} from "./origins/hex.mjs"
 import {usesStrength} from "./srd/protection.mjs"
 import {acidStrike,consumeMark} from "./origins/element-master.mjs"
@@ -3467,6 +3468,27 @@ class EncounterSimulator {
     }
 
     resolveAttackDamage(state, actor, target, action, roller, roundStats, attackPart = action, firstPart = null, aim = null, lastInAction = true) {
+        const rules=actor.srd?.origins?.rules
+        if(!rules?.readied && !rules?.["safe-attack"])
+            return this.singleAttack(state,actor,target,action,roller,roundStats,attackPart,firstPart,aim,lastInAction)
+        const strike=last=>{
+            if(rules["safe-attack"] && quietAttack(this,state,actor,target,action)){
+                this.log(state,actor.name+" · Стремительнейшая атака −"+actor.proficiencyBonus)
+                return withoutReactions(state,()=>this.singleAttack(state,actor,target,action,roller,roundStats,attackPart,firstPart,aim,last,true))
+            }
+            return this.singleAttack(state,actor,target,action,roller,roundStats,attackPart,firstPart,aim,last)
+        }
+        if(!rules.readied || !counterPair(state,actor,action,attackPart))return strike(lastInAction)
+        const first=strike(false)
+        if(!this.canAct(actor) || target.dead || target.currentHP<=0 || actor.srdSlowed ||
+            (isRangedAttack(action,attackPart)?!this.canTarget(state,actor,target,action):
+                this.distance(state,actor,target)>getAttackReachFeet(action,attackPart)) ||
+            action.srd?.ammunition && shotsLeft(actor,action)<1)return first
+        const second=strike(lastInAction)
+        return second || first
+    }
+
+    singleAttack(state,actor,target,action,roller,roundStats,attackPart,firstPart,aim,lastInAction,quiet=false){
         if (target.dead || !this.canAct(actor) || !canTargetUnderConditions(actor,target) || !(aim?.origin ? visible(state,actor,target) && state.world?.lineOfEffect(aim.origin,target)!==false :
             legal(state,actor,target,attackPart.opportunity ? null : action)) || !srdCanTarget(actor,target,action)) return false
         if (action.srd?.bloodiedDice && !overlaps(state,actor,target)) return false
@@ -3567,12 +3589,12 @@ class EncounterSimulator {
             options: state.options,
             extraParts: effectParts
         })
-        if(!noRoll && actor.srd?.origins?.rules.hamstring && canCut(target,action,attackPart)){
+        if(!quiet && !noRoll && actor.srd?.origins?.rules.hamstring && canCut(target,action,attackPart)){
             ctx.cut=true
             ctx.tradeSneak=tradeSneak(ctx,target,attackPart,rollMode)
         }
         const baseAttackBonus = toNumber(attackPart.attackBonus, action.attackBonus) + (wand?.bonus ?? 0)
-            - (ctx.cut && !ctx.tradeSneak?actor.proficiencyBonus:0)
+            - (quiet || ctx.cut && !ctx.tradeSneak?actor.proficiencyBonus:0)
         const powerAttackPenalty = toNumber(powerAttack?.attackPenalty, 0)
         const attackBonus = baseAttackBonus + powerAttackPenalty - penalty - (actor.originGuard||0) - fearPenalty(actor) -
             (actor.conditions?.length?numericFear(ctx,actor):0) +
