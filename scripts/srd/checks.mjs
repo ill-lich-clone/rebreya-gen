@@ -1,3 +1,4 @@
+import {rallyCommand} from "../origins/leadership.mjs"
 import {useShow} from "../origins/talents.mjs"
 import {hexFailure} from "../origins/hex.mjs"
 import {testAdjustment} from "../origins/acrobatics.mjs"
@@ -161,6 +162,7 @@ function improve(ctx,result,dc) {
         result.total+=ctx.roller.die(sides)
     }
     if(result.total<dc && (actor.srd?.origins || actor.originWrit))result.total+=improveRoll(ctx,actor,dc-result.total,"check",result.ability,result.skill)
+    if(result.total<dc && ctx.state.fieldCommanders?.size)result.total+=rallyCommand(ctx,actor,dc-result.total)
     if(result.total<dc && ctx.state.inventors?.size)result.total+=flash(ctx,actor,dc-result.total)
     if(result.total<dc && actor.srd?.origins?.rules["magical-guidance"])guidanceRoll(ctx,result,dc)
 }

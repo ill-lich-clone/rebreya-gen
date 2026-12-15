@@ -37,7 +37,8 @@ export const generalRules={
     642:e("cancel-crit",{uses:"con",recovery:"lr",unarmored:true}),649:e("analyze"),656:e("archive-spell"),
     663:e("branch-infection"),671:{effects:[{key:"initiative",bonus:"pb"},{key:"alert",preventSurprise:true}]},
     677:e("war-caster"),684:e("battle-cry",{uses:1,recovery:"10m"}),692:{spellChoice:{classes:["cleric"],level:0}},
-    708:e("deception"),717:e("tame",{range:60}),726:e("inspire-prep",{amount:"level+cha",...pb,minutes:10}),
+    708:e("deception"),717:e("tame",{range:60}),726:alternatives("speech","Десятиминутная речь перед боем",[
+        ["no","Без подготовки",{}],["yes","Воодушевить группу",e("inspire-prep",{amount:"level+cha",...pb,minutes:10})]]),
     733:e("recover-dice"),740:e("curse-carving"),747:e("strong-shove",{margin:5}),
     755:e("defensive-stance",{cap:5,ability:"str"}),760:e("gem-spell"),
     769:{spells:[gift("cure-wounds")],...e("wings-guard",{range:5,amount:"pb",...pb})},

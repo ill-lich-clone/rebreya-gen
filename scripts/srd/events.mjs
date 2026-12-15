@@ -1,3 +1,4 @@
+import {rallyCommand} from "../origins/leadership.mjs"
 import {useShow,hatredDrop,giftAttack} from "../origins/talents.mjs"
 import {glueSave,fadingDamage} from "../origins/alchemical-area.mjs"
 import {moveHex} from "../origins/hex.mjs"
@@ -545,6 +546,11 @@ function savingThrow(ctx, phase, details) {
         missing -= roller.die(10)
         if (details.result) details.result.total=dc-missing
         if (missing<=0) return true
+    }
+    if(ctx.state.fieldCommanders?.size){
+        missing-=rallyCommand(ctx,actor,missing)
+        if(details.result)details.result.total=dc-missing
+        if(missing<=0)return true
     }
     if(ctx.state.encouragers?.size){
         missing-=encourage(ctx,details,missing)

@@ -1,3 +1,4 @@
+import {leadAtStart,analyzeOpponent} from "./origins/leadership.mjs"
 import {giftSave,hatredTurn} from "./origins/talents.mjs"
 import {rareHit} from "./origins/doses.mjs"
 import {areaEffect,glueField,recoverFromMixture,weakness} from "./origins/alchemical-area.mjs"
@@ -719,7 +720,7 @@ class EncounterSimulator {
 
     rollInitiative(state, roller) {
         state.initiativeOrder=null
-        let awakening,swappers
+        let awakening,swappers,leaders
         for (const combatant of state.combatants) {
             const bonus = toNumber(combatant.initiativeBonus, 0)
             if (state.options.useInitiative) {
@@ -733,9 +734,12 @@ class EncounterSimulator {
                 combatant.initiative = 10 + bonus
                 this.logSetup(state, `[initiative] ${combatant.name}: fixed 10 + ${bonus} = ${combatant.initiative}`)
             }
+            const powers=combatant.srd?.origins?.rules
+            if(powers && (powers.commander || powers["field-command"] || powers["inspire-prep"]))(leaders??=[]).push(combatant)
             if(combatant.srd?.origins?.rules["initiative-swap"] && state.options.useInitiative)(swappers??=[]).push(combatant)
             if(combatant.srd?.origins?.rules.revelation && state.options.useInitiative)(awakening??=[]).push(combatant)
         }
+        if(leaders)for(const actor of leaders)leadAtStart({sim:this,state,actor,roller})
         if(swappers)initialSwap(this,state,swappers)
         if(awakening)for(const actor of awakening)revealAtInitiative({sim:this,state,actor,roller,event:srdEvent})
     }
@@ -3624,6 +3628,8 @@ class EncounterSimulator {
         const sight=state.options.useAdvantage ? {
             sees:canSee(ctx,actor,target),seen:canSee(ctx,target,actor)
         } : null
+        if(actor.srd?.origins?.rules.analyze && isWeaponAttackAction(action,attackPart) && (sight?.sees??canSee(ctx,actor,target)))
+            analyzeOpponent(ctx,target)
         const rollMode = getAttackRollMode(actor,target,action,attackPart,state.options,sight,state.turn?.actor,
             ranged && this.rangedPressure(state,actor),undefined,state,this)
         if (water?.disadvantage && state.options.useAdvantage) {
@@ -5656,6 +5662,10 @@ function getAttackRollMode(actor, target, action, attackPart, options = {}, sigh
     let advantage = actor?.advantage === true
     let disadvantage = actor?.disadvantage === true
     if (advantage) reasons.push("actor")
+    if(actor.openingTargets && state?.round===1 && actor.openingTargets.has(target.id)){
+        advantage=true
+        reasons.push("Ликвидация")
+    }
     if (attackPart?.opportunity) {
         if (knows(target,"escape-the-horde")) {
             reasons.push("Уход от орды")
@@ -6242,6 +6252,7 @@ function scoreTargetChoice(action, round, target, options = {}, actor = null, st
         readOpponent({actor,state,sim,decision},target) : null
     const priority=(1+.4*finish+skill*pressure)*(1+(intel?.threat||0))
     let score=base*priority
+    if(actor?.examined && action.type==="attack" && skill)score*=1-.1*skill*(actor.examined.get(target.id)??0)
     if(actor?.provoked && action.type==="attack")score*=Math.max(.2,1+tauntBonus(actor,target)/10)
     if (intel?.legendary && action.type==="save" && !action.tags.includes("saveHalf")) score*=.2
     let cap=Infinity

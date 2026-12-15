@@ -179,7 +179,7 @@ function featItem(ctx,parts,parent,index,entry){
         const max=maximumUses(e,level,actor.system.abilities,ctx.effectCounts)
         item.system.activities[e.activity]={_id:e.activity,type:"utility",name:e.title,
             activation:{type:e.slot??"action",value:1},consumption:{targets:[{type:"activityUses",value:"1"}]},
-            uses:{max:String(max),spent:0,recovery:[{period:e.recovery,type:"recoverAll"}]}}
+            uses:{max:String(max),spent:0,recovery:["sr","lr"].includes(e.recovery)?[{period:e.recovery,type:"recoverAll"}]:[]}}
     }
     if(entry?.advancement)entry.advancement.value={type:"feat",feat:{[_id]:".Item."+_id}}
     actor.items.push(item)

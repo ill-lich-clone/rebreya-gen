@@ -25,6 +25,7 @@ export function rememberDefenders(state,a,distance){
     }
     if(r?.["oath-feature"] && r["lay-on-hands"] && r.oath?.[0]?.name==="arcana")
         (state.weavers??=new Set()).add(a)
+    if(r?.["field-command"]?.some(x=>x.mode==="cry"))(state.fieldCommanders??=new Set()).add(a)
     if(r?.courage)(state.encouragers??=new Set()).add(a)
     if(r?.["living-command"])(state.liveCommanders??=new Set()).add(a)
     if(r?.["flash-of-genius"])(state.inventors??=new Set()).add(a)
