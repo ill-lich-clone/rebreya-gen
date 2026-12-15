@@ -109,8 +109,9 @@ function fromMain(items,raceDoc,level,fighter){
     return rows.length?{race,source:"rebreya",rows}:null
 }
 
-function remaining(item,maximum) {
-    const uses=item.system?.uses??{}
+function remaining(item,maximum,activity) {
+    const acts=item.system?.activities
+    const uses=activity?(acts?.get?.(activity)??acts?.[activity])?.uses??{}:item.system?.uses??{}
     const spent=Math.max(0,Math.trunc(Number(uses.spent)||0))
     const value=uses.value
     if(value!=null && value!=="" && Number.isFinite(Number(value)) && (Number(uses.max)>0 || uses.max && !Number.isFinite(Number(uses.max))))
@@ -169,7 +170,7 @@ export function prepareOrigins(doc,fighter,items=imported(doc.items),Action,scan
                 if(e.uses){
                     const key=rule.resource="origin:"+(e.pool??owner)
                     const maximum=maximumUses(e,level,doc.system?.abilities??{},result.keys)
-                    const rest=remaining(item,maximum)
+                    const rest=remaining(item,maximum,e.activity)
                     fighter.pools[key]=Math.min(fighter.pools[key]??rest,rest)
                 }
                 ;(rules[e.key]??=[]).push(rule)

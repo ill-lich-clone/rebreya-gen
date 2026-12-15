@@ -145,7 +145,8 @@ function newId(key,ids) {
 function featItem(ctx,parts,parent,index,entry){
     const {origin,level,actor,ids}=ctx
     const [p]=parts
-    const resource=parts.flatMap(x=>x.effects??[]).find(e=>e.uses && !origin.removed.has(e.key))
+    const resources=parts.flatMap(x=>x.effects??[]).filter(e=>e.uses && !origin.removed.has(e.key))
+    const resource=resources.find(e=>!e.activity)
     const max=maximumUses(resource,level,actor.system.abilities,ctx.effectCounts)
     const flag={...provenance(origin),role:entry?"feat":"trait",parent,part:index,grant:p.id}
     if(p.packId)flag.itemId=p.packId
@@ -161,6 +162,13 @@ function featItem(ctx,parts,parent,index,entry){
             type:entry?{value:"feat",subtype:p.section==="fightingStyle"?"fightingStyle":"general"}:{value:"race",subtype:""},
             prerequisites:{level:p.requires?.level??0,repeatable:(p.limit??1)>1,items:[]},
             properties:[],activities:{},uses:usages}}
+    for(const e of resources){
+        if(!e.activity)continue
+        const max=maximumUses(e,level,actor.system.abilities,ctx.effectCounts)
+        item.system.activities[e.activity]={_id:e.activity,type:"utility",name:e.title,
+            activation:{type:e.slot??"action",value:1},consumption:{targets:[{type:"activityUses",value:"1"}]},
+            uses:{max:String(max),spent:0,recovery:[{period:e.recovery,type:"recoverAll"}]}}
+    }
     if(entry?.advancement)entry.advancement.value={type:"feat",feat:{[_id]:".Item."+_id}}
     actor.items.push(item)
     return item

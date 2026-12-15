@@ -1,3 +1,4 @@
+import {getArmorClass} from "../srd/armor.mjs"
 import {active,canReact,canSee,nearby,srdCanTarget,takeReaction} from "../srd/core.mjs"
 import {charged,expend,originRule} from "./rules.mjs"
 import {changeDoor,travelStep} from "../combat/scene-combat.mjs"
@@ -6,6 +7,8 @@ export function rememberDefenders(state,a){
     const r=a.srd?.origins?.rules
     if(r?.["vigilant-guardian"])(state.originSentinels??=new Set()).add(a)
     if(r?.solidarity)(state.originDefenders??=new Set()).add(a)
+    if(r?.interception)(state.originInterceptors??=new Set()).add(a)
+    if(r?.["wings-guard"])(state.originWings??=new Set()).add(a)
 }
 
 function defends(ctx,a,t,r){
@@ -99,4 +102,31 @@ export function solidarity(ctx,t){
             return r.penalty
     }
     return 0
+}
+
+export function guardWings(ctx,{target:t,attackTotal,cover}){
+    const ac=getArmorClass(t,cover)
+    for(const a of ctx.state.originWings){
+        const r=originRule(a,"wings-guard")
+        if(a.team!==t.team || !charged(a,r) || attackTotal>=ac+a.proficiencyBonus || !canReact(a) ||
+            !active(ctx,a) || a!==t && (!nearby(ctx,a,t,r.range) || !canSee(ctx,a,t)) || !takeReaction(a))continue
+        expend(a,r)
+        ctx.sim.log(ctx.state,a.name+" — Защитные крылья, атака по "+t.name+" промахнулась")
+        return true
+    }
+    return false
+}
+export function intercept(ctx,t,value){
+    for(const a of ctx.state.originInterceptors){
+        if(a.team!==t.team || a.team===ctx.actor.team || !canReact(a) || !active(ctx,a) || !canSee(ctx,a,ctx.actor))continue
+        let reach=a.srd.carriesShield || a.srd.shield?5:0
+        for(const action of a.actions)if(!action.disabled && action.type==="attack" &&
+            (action.tags.includes("simple") || action.tags.includes("martial")))
+            reach=Math.max(reach,5,action.reach??0)
+        if(!reach || !nearby(ctx,a,t,reach) || !takeReaction(a))continue
+        const reduction=Math.min(value,Math.max(0,a.level-(a.lostHitDice??0)))
+        ctx.sim.log(ctx.state,a.name+" — Перехват, поглощено "+reduction)
+        return value-reduction
+    }
+    return value
 }

@@ -1,3 +1,5 @@
+import {guardWings,intercept} from "../origins/intervention.mjs"
+import {vortexTurn,retaliate} from "../origins/giants.mjs"
 import {firePassage} from "../origins/genasi.mjs"
 import {expirePrecision} from "../origins/precision.mjs"
 import {weaponGifts} from "../origins/weapon-gifts.mjs"
@@ -132,6 +134,7 @@ function mode(ctx, phase, { target, action, attackPart, mode, ability, caster, r
         return
     }
     if(actor.srdEffects?.length || target?.srdEffects?.length)controlAttackMode(ctx,target,mode)
+    if(state.originVortices?.size && effect(target,"origin-vortex") && active(ctx,target))mode.disadvantage=true
     if(actor.originDuel && actor.originDuel.actor!==target)mode.disadvantage=true
     if((state.spellAuras?.size || state.waterWalls?.size) && (isWeapon(action) || isWeapon(attackPart)) &&
         (attackPart?.tags ?? action?.tags)?.some(t=>t==="rwak" || t==="ranged") &&
@@ -261,6 +264,10 @@ function hitParts(ctx, details) {
         const rite=effect(actor,"divine-eminence")
         if (rite && !antimagicAt(state,actor) && !antimagicAt(state,target)) add(rite.formula,"radiant")
     }
+    if(actor.srdEffects?.length && isWeapon(action)){
+        const infused=effect(actor,"chromatic-infusion")?.infusion
+        if(infused)add(infused.formula,infused.damage)
+    }
     if(actor.originBeat?.damage && isWeapon(action))add(actor.originBeat.damage)
     const turn = state.srdTurn ?? 0
     if(actor.srd?.origins){
@@ -336,6 +343,7 @@ function beforeDamage(ctx, details) {
         value=Math.floor((value-reduction)*multiplier)
     }
     if(target.srd?.origins)value=originReduction(ctx,details,value)
+    if(value>0 && action?.type==="attack" && ctx.state.originInterceptors?.size)value=intercept(ctx,target,value)
     if (target.srdHold?.smother) {
         const grip=target.srdHold
         value=transferHalf(ctx,details,value,grip.target,grip.action.srd.transfer)
@@ -393,6 +401,8 @@ function afterDamage(ctx, { target, damage: value, action, parts }) {
         }
     }
     if (environmental || actor.houndOwner || actor === target || actor.team===target.team || !roller) return
+    if(target.srd?.origins && (target.srd.origins.rules["telekinetic-reprisal"] || target.srd.origins.rules["giant-legacy"]))
+        retaliate(ctx,target,action)
     if(target.srd?.origins?.rules["vengeful-assault"])
         counterStrike(ctx,target,actor,originRule(target,"vengeful-assault"),"Мстительное нападение")
     if (action.type === "attack") adjacentReaction(ctx,target,action,false)
@@ -702,6 +712,7 @@ function boundary(ctx, phase) {
             expireEntry(ctx,entry)
         }
     }
+    if(phase==="start" && state.originVortices?.size)vortexTurn(ctx)
     triggerZones(ctx, phase)
 }
 
@@ -848,6 +859,7 @@ export function srdEvent(ctx, phase, details = {}) {
             if ((details.automatic || details.attackTotal >= 10 + mod(target, "dex")) && !--image.images) detach(ctx, image)
             return true
         }
+        if (!details.automatic && state.originWings?.size && guardWings(ctx,details))return true
         if (!details.automatic && target.srd?.monster?.parry && parry(ctx,details)) return true
         if (target.srd?.origins?.rules["ash-shield"] && defendAsh(ctx,details))return true
         if (target.srdGuardians) return guardianShield(ctx,details)

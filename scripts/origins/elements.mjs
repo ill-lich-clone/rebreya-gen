@@ -1,3 +1,4 @@
+import {allied} from "./active-common.mjs"
 import {active,attach,effect,isWeapon} from "../srd/core.mjs"
 import {expend,originRule} from "./rules.mjs"
 
@@ -25,3 +26,18 @@ export function kindle(ctx,part){
         state.turn?.actor!==actor || effect(actor,r.key) || !expend(actor,r))return
     attach({...ctx,action:source(r.key)},actor,{key:r.key,remaining:10,bonus:actor.proficiencyBonus})
 }
+
+function attacks(t){
+    let count=0
+    for(const a of t.actions)if(a.type==="attack" && isWeapon(a) && !a.disabled)count=Math.max(count,a.attacks?.length??1)
+    return count
+}
+export const infusionPowers={"chromatic-infusion":{
+    data:()=>({name:"Цветная инфузия",actionSlot:"bonus",range:5}),
+    targets(ctx,ignore){
+        return allied(ctx,ignore).filter(t=>active(ctx,t) && !effect(t,"chromatic-infusion") && attacks(t))
+            .sort((a,b)=>attacks(b)-attacks(a))
+    },
+    score:(_,[t])=>attacks(t)*6,
+    run(ctx,[t],r){attach(ctx,t,{key:r.key,remaining:10,infusion:r})}
+}}

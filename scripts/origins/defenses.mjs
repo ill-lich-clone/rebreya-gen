@@ -1,3 +1,5 @@
+import {cloudEscape} from "./giants.mjs"
+import {resistsDamage} from "../combat/damage-traits.mjs"
 import {active,attach,canReact,canSee,takeReaction} from "../srd/core.mjs"
 import {originRule,originRules,originAmount,charged,expend} from "./rules.mjs"
 
@@ -18,18 +20,25 @@ export function originReduction(ctx,details,value){
     const tough=stone && originRule(target,"goliath-endurance")
     if(tough)value=Math.max(0,value-(target.pools[stone.resource]||0))
     if(value<=0 || !canReact(target) || !active(ctx,target))return value
+    if(origins.rules["giant-legacy"]?.[0]?.tribe==="cloud" && action?.type==="attack")return cloudEscape(ctx,details,value)
     if(ctx.state.options.useResistances!==false && originRule(target,"chromatic-reaction")){
-        const eligible=t=>t && !target.resistances.includes(t)
-        let best=0,chosen
+        let best=0,chosen,element
         for(const r of originRules(target,"chromatic-reaction")){
             if(!charged(target,r))continue
-            let susceptible=0
-            if(parts?.length){
-                for(const p of parts)if(eligible(p.type) && r.types.includes(p.type))susceptible+=p.adjusted??p.amount
-            }else if(eligible(action?.damageType) && r.types.includes(action.damageType))susceptible=value
-            if(susceptible>best){best=susceptible;chosen=r}
+            for(const type of r.types){
+                if(resistsDamage(target,type))continue
+                let susceptible=0
+                if(parts?.length){
+                    for(const p of parts)if(type===p.type && !p.ignoreResistance)susceptible+=p.adjusted??p.amount
+                }else if(type===action?.damageType)susceptible=value
+                if(susceptible>best){best=susceptible;chosen=r;element=type}
+            }
         }
-        if(chosen && takeReaction(target) && expend(target,chosen))return value-Math.ceil(Math.min(value,best)/2)
+        if(chosen && takeReaction(target) && expend(target,chosen)){
+            attach({...ctx,actor:target,action:{id:chosen.owner,srd:{}}},target,
+                {key:"chromatic-reaction",remaining:1,activeEffect:{resistances:[element]}})
+            return value-Math.ceil(Math.min(value,best)/2)
+        }
     }
     if(charged(target,stone) && ctx.roller && takeReaction(target) && expend(target,stone)){
         if(tough)attach({...ctx,actor:target,action:{id:stone.owner,srd:{}}},target,{key:"stone-ward",remaining:1})

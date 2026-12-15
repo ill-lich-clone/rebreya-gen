@@ -415,3 +415,22 @@ run("Наследие полувеликана следует всем шест�
         assert.ok(readPreset(JSON.stringify({combatants:[f]}),true))
     }
 })
+
+run("Дар цветного дракона хранит независимо 1 инфузию и БМ реакций, включая потраченные применения",async()=>{
+    const doc=await raw(race.id,{"improvement-4":featByHeading.get(779).id})
+    const item=doc.items.find(i=>i.flags?.["rebreya-gen"]?.origin?.featId===featByHeading.get(779).id)
+    assert.equal(Number(item.system.uses.max),3)
+    const second=Object.values(item.system.activities).find(a=>a.name==="Цветная инфузия")
+    assert.equal(second?.activation.type,"bonus")
+    assert.equal(Number(second.uses.max),1)
+    item.system.uses.spent=1
+    item.system.uses.value=2
+    second.uses.spent=1
+    second.uses.value=0
+    const f=importHero(doc)
+    const first=originRule(f,"chromatic-reaction").resource,other=originRule(f,"chromatic-infusion").resource
+    assert.notEqual(first,other)
+    assert.equal(f.pools[first],2)
+    assert.equal(f.pools[other],0)
+    assert.ok(readPreset(JSON.stringify({combatants:[f]}),true))
+})

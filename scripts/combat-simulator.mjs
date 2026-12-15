@@ -1,3 +1,4 @@
+import {bastion} from "./origins/giants.mjs"
 import {burnUnarmed} from "./origins/genasi.mjs"
 import {fearPenalty} from "./origins/lineage.mjs"
 import {criticalRange,lethal,weaponMinimum,improveWeaponDice,maximumCritical} from "./origins/precision.mjs"
@@ -3587,6 +3588,8 @@ class EncounterSimulator {
             this.log(state, `[condition] ${target.name} is immune to ${payload.id}`)
             return false
         }
+        if(payload.id==="prone" && target.srd?.origins && !hasCondition(target,"prone") &&
+            bastion({sim:this,state,actor,action},target))return false
         if (payload.id!=="invisible" && CONDITION_IDS.has(payload.id)) this.involveTarget(state,actor,target,"контроль")
         const condition = {
             ...cloneConditionPayload(payload),

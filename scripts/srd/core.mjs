@@ -1,3 +1,4 @@
+import {bastion} from "../origins/giants.mjs"
 import {rememberSpellAuras,windDeaf} from "../origins/auras.mjs"
 import {touchPoison} from "../origins/strikes.mjs"
 import {damageRules} from "../origins/damage.mjs"
@@ -660,6 +661,7 @@ function threatenedAllies(ctx,target) {
 export function push(ctx,target,feet,{vector,optional=false,followStep}={}) {
     const {actor,state,sim}=ctx
     if (target.srdIsolated || target.dead || !actor.position || !target.position || target===actor) return
+    if(feet>=5 && target.srd?.origins && bastion(ctx,target))return
     const grid=state.world?.grid || {type:1,feet:5,diagonals:0}
     if (!vector) {
         const start=body(grid,target),origin=body(grid,actor)
