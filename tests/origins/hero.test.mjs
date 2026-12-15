@@ -300,3 +300,103 @@ run("Сводка объясняет только выбранные черты,
     tools.choose("originSource","srd")
     assert.doesNotMatch(tools.renderBuilder(),/data-origin-report/)
 })
+
+// Only the fieldset part of the DOM API is needed for editor changes.
+// Count option-list replacements separately from changes of the selected value.
+function builderDom(tools){
+    const {descriptors}=tools
+    let bytes=0,rewrites=0
+    const children=[]
+    const grid={children,scrollTop:150,
+        insertBefore(label,next){
+            label.remove()
+            children.splice(next?children.indexOf(next):children.length,0,label)
+        },
+        ownerDocument:{createElement(tag){
+            return tag==="label"?labelFor():control()
+        }}
+    }
+    const control=(d={})=>({value:d.value,dataset:{heroChoice:d.id},
+        closest(selector){return selector===".ttg-hero"?box:scene},
+        set innerHTML(html){bytes+=Buffer.byteLength(html);rewrites++;this.html=html}
+    })
+    const labelFor=d=>({firstChild:{nodeValue:d?.label},lastElementChild:control(d),
+        set textContent(text){this.firstChild.nodeValue=text},
+        append(node){this.lastElementChild=node},
+        remove(){const i=children.indexOf(this);if(i>=0)children.splice(i,1)}
+    })
+    const fields={".ttg-hero-choices":grid,legend:{},summary:{},'[data-action="preview-hero"]':{disabled:true}}
+    for(const d of descriptors){
+        if(["originSource","race"].includes(d.id))fields['[data-hero-choice="'+d.id+'"]']=control(d)
+        else children.push(labelFor(d))
+    }
+    const removed=[]
+    for(const selector of ["[data-hero-preview]","[data-origin-report]","[data-origin-notes]"])
+        fields[selector]={remove(){removed.push(selector)}}
+    const box={querySelector:s=>fields[s],closest:()=>scene}
+    const scene={querySelector:s=>s===".ttg-hero"?box:fields[s]}
+    const field=id=>fields['[data-hero-choice="'+id+'"]']??children.find(c=>c.lastElementChild.dataset.heroChoice===id)?.lastElementChild
+    function change(id,value){
+        const target=field(id)
+        target.value=value
+        tools.input(target)
+    }
+    return {field,change,fields,grid,removed,box,stats:()=>({bytes,rewrites})}
+}
+
+run("Настройка героя обновляет зависимые поля на месте, оставляет прокрутку и убирает старую сводку",()=>{
+    let renders=0
+    const tools=new EncounterTools({progress:{running:false},combatants:[],refresh(){renders++}})
+    assert.match(tools.render(),/data-action="load-heroes"[^>]*>[^<]*DnD.su[^<]*Ребрея/)
+    tools.catalog=catalog
+    tools.choose("classId","wizard")
+    tools.choose("level",20)
+    const ui=builderDom(tools)
+    ui.change("originSource","rebreya")
+    assert.equal(renders,0)
+    assert.match(ui.field("race").html,/Гоблины/)
+    assert.match(ui.fields.legend.textContent,/Ребрея/)
+    ui.change("race",raceId("гоблины"))
+    const country=ui.field("country")
+    const kit=ui.field("weaponKit")
+    const old=ui.stats().rewrites
+    const previous=new Map(tools.descriptors.map(d=>[d.id,JSON.stringify(d.options.map(o=>[o.id,o.label]))]))
+    tools.preview={name:"Уже собран",actions:[]}
+    tools.actor={}
+    ui.change("country","Майтен")
+    assert.equal(ui.grid.scrollTop,150)
+    assert.equal(ui.field("country"),country)
+    assert.equal(ui.field("weaponKit"),kit)
+    // Switching state changes the cultural feats and can affect eligibility
+    // in every subsequent feat slot. Compare the exact changed option lists.
+    const changed=tools.descriptors.filter(d=>previous.get(d.id)!==JSON.stringify(d.options.map(o=>[o.id,o.label])))
+    assert.equal(ui.stats().rewrites-old,changed.length)
+    assert.ok(changed.length<tools.descriptors.length/2)
+    assert.equal(tools.actor,null)
+    assert.ok(ui.removed.includes("[data-origin-report]") && ui.removed.includes("[data-origin-notes]"))
+    assert.equal(ui.fields['[data-action="preview-hero"]'].disabled,false)
+    ui.change("gmFeats","yes")
+    ui.change("minor-3",id(71))
+    const subgroup="minor-3-"+id(71)+"-benefits"
+    ui.change(subgroup,"aristokratichnost-aristocratic-intrigue")
+    assert.ok(ui.field(subgroup+"-aristokratichnost-aristocratic-intrigue-intrigue"))
+    ui.change("minor-3","none")
+    assert.equal(ui.field(subgroup+"-aristokratichnost-aristocratic-intrigue-intrigue"),undefined)
+    ui.change("originSource","dndsu")
+    ui.change("race","dndsu-82")
+    ui.change("dndsu-82-variant","gem")
+    assert.equal(ui.field("country"),undefined)
+    assert.ok(ui.field("dndsu-82-variant-gem-color"))
+    assert.deepEqual(ui.grid.children.map(c=>c.lastElementChild.dataset.heroChoice),
+        tools.descriptors.map(d=>d.id).filter(id=>!["race","originSource"].includes(id)))
+    assert.equal(renders,0)
+})
+run("Смена имени сбрасывает отчёт и примечания неподтверждённого предпросмотра",()=>{
+    const tools=new EncounterTools({progress:{running:false},combatants:[]})
+    tools.catalog=catalog
+    tools.choose("classId","wizard")
+    tools.preview={name:"Первый",actions:[]}
+    const ui=builderDom(tools)
+    tools.input({dataset:{hero:"name"},value:"Другой",closest:()=>ui.box})
+    assert.ok(ui.removed.includes("[data-origin-report]") && ui.removed.includes("[data-origin-notes]"))
+})

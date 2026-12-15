@@ -39,6 +39,75 @@ function sceneConditions(scene) {
     </div>`
 }
 
+function layout(fields){
+    const race=fields.find(d=>d.id==="race")
+    const source=fields.find(d=>d.id==="originSource")
+    const choices=fields.filter(d=>d!==race && d!==source)
+    const kit=choices.find(d=>d.id==="weaponKit")
+    const weapon=kit?.options.find(o=>o.id===kit.value)?.label??"Стартовое"
+    const title=source?.options.find(o=>o.id===source.value)?.label??"SRD 2014"
+    return {race,source,choices,legend:"Герой · "+title,
+        summary:"Изменить сборку · "+choices.length+" решений · Оружие — "+weapon}
+}
+
+function clearPreview(tools,target){
+    const panel=target.closest?.(".ttg-scene")
+    for(const selector of ["[data-hero-preview]","[data-origin-report]","[data-origin-notes]"])
+        panel?.querySelector(selector)?.remove()
+    const build=panel?.querySelector('[data-action="preview-hero"]')
+    if(build)build.disabled=false
+    const gaps=panel?.querySelector(".ttg-scene-gaps")
+    if(gaps)gaps.outerHTML=tools.renderWarnings()
+}
+
+function updateSelect(select,field,prior){
+    const old=prior?.options,pool=field.options
+    if(old!==pool && (!old || old.length!==pool.length ||
+        !pool.every((o,i)=>o.id===old[i].id && o.label===old[i].label)))
+        select.innerHTML=list(pool,field.value)
+    if(select.value!==field.value)select.value=field.value
+}
+
+// Keep the native select, open details and scroll position. A level 20 caster
+// can have thousands of options, most of which are independent of this edit.
+function updateBuilder(box,previous,fields){
+    const grid=box?.querySelector(".ttg-hero-choices")
+    if(!grid)return false
+    const {race,source,choices,legend,summary}=layout(fields)
+    const prior=new Map(previous.map(d=>[d.id,d]))
+    for(const d of [race,source]){
+        const select=d && box.querySelector('[data-hero-choice="'+d.id+'"]')
+        if(!select)return false
+        updateSelect(select,d,prior.get(d.id))
+    }
+    for(const [tag,text] of [["legend",legend],["summary",summary]]){
+        const node=box.querySelector(tag)
+        if(node.textContent!==text)node.textContent=text
+    }
+    const top=grid.scrollTop
+    const active=new Set(choices.map(d=>d.id))
+    const labels=new Map()
+    for(const label of Array.from(grid.children)){
+        const id=label.lastElementChild.dataset.heroChoice
+        if(active.has(id))labels.set(id,label)
+        else label.remove()
+    }
+    for(const [i,d] of choices.entries()){
+        let label=labels.get(d.id)
+        if(!label){
+            label=grid.ownerDocument.createElement("label")
+            label.textContent=d.label
+            const select=grid.ownerDocument.createElement("select")
+            select.dataset.heroChoice=d.id
+            label.append(select)
+        }else if(label.firstChild.nodeValue!==d.label)label.firstChild.nodeValue=d.label
+        updateSelect(label.lastElementChild,d,prior.get(d.id))
+        if(grid.children[i]!==label)grid.insertBefore(label,grid.children[i]??null)
+    }
+    grid.scrollTop=top
+    return true
+}
+
 let nextHero=0
 export class EncounterTools {
     constructor(app) {
@@ -103,15 +172,12 @@ export class EncounterTools {
             // focused input and the class choices intact while typing.
             if (!this.preview) return
             this.actor=this.saved=this.preview=null
-            const panel=target.closest?.(".ttg-scene")
-            panel?.querySelector("[data-hero-preview]")?.remove()
-            const build=panel?.querySelector('[data-action="preview-hero"]')
-            if (build) build.disabled=false
-            const gaps=panel?.querySelector(".ttg-scene-gaps")
-            if (gaps) gaps.outerHTML=this.renderWarnings()
+            clearPreview(this,target)
         } else if(hero || heroChoice) {
+            const before=this.descriptors,hadPreview=!!this.preview
             this.choose(hero || heroChoice,target.value)
-            this.app.refresh()
+            if(hadPreview)clearPreview(this,target)
+            if(!updateBuilder(target.closest?.(".ttg-hero"),before,this.descriptors))this.app.refresh()
         }
     }
     place(c,{scene,combatants}=this.app,world) {
@@ -248,7 +314,7 @@ export class EncounterTools {
             <div class="ttg-scene-line">
                 ${globalThis.game?.user?.isGM?button("import-scene",scene?"Обновить снимок":"Вся сцена",busy):""}
                 ${scene?button("leave-scene","Без карты",busy):""}
-                ${!this.catalog?button("load-heroes","Создать героя · SRD 2014",busy):""}
+                ${!this.catalog?button("load-heroes","Создать героя · SRD 2014, DnD.su, Ребрея",busy):""}
                 <label>Расчёт <select data-series="workers">${option("auto","Авто · до "+limit,this.workerCount)}${option(0,"Без воркеров",this.workerCount)}
                     ${Array.from({length:limit},(_,i)=>option(i+1,"Потоков · "+(i+1),this.workerCount)).join("")}</select></label>
             </div>
@@ -261,14 +327,10 @@ export class EncounterTools {
     }
     renderBuilder() {
         const {classId,level,name}=this.options
-        const race=this.descriptors.find(d=>d.id==="race")
-        const source=this.descriptors.find(d=>d.id==="originSource")
-        const choices=this.descriptors.filter(d=>d!==race && d!==source)
-        const kit=choices.find(d=>d.id==="weaponKit")
-        const kitLabel=kit?.options.find(o=>o.id===kit.value)?.label ?? "Стартовое"
+        const {race,source,choices,legend,summary}=layout(this.descriptors)
         const c=this.preview
         return `<fieldset class="ttg-hero" ${this.app.progress.running?"disabled":""}>
-            <legend>Герой · ${esc(source?.options.find(o=>o.id===source.value)?.label??"SRD 2014")}</legend>
+            <legend>${esc(legend)}</legend>
             <div class="ttg-scene-line">
                 <label>Класс<select data-hero="classId">${list(this.catalog.classes,classId)}</select></label>
                 ${source?`<label>Источник правил<select data-hero-choice="originSource">${list(source.options,source.value)}</select></label>`:""}
@@ -277,11 +339,11 @@ export class EncounterTools {
                 <label>Имя<input data-hero="name" type="text" value="${esc(name)}" placeholder="Из сборки"></label>
                 ${button("preview-hero","Собрать",!!c)}
             </div>
-            <details><summary>Изменить сборку · ${choices.length} решений · Оружие — ${esc(kitLabel)}</summary>
+            <details><summary>${esc(summary)}</summary>
                 <div class="ttg-hero-choices">${choices.map(d=>`<label>${esc(d.label)}<select data-hero-choice="${esc(d.id)}">${list(d.options,d.value)}</select></label>`).join("")}</div>
             </details>
             ${originReport(this.actor?.flags?.["rebreya-gen"]?.origin)}
-            ${(this.actor?.flags?.["rebreya-gen"]?.origin?.notes??[]).map(note=>`<div class="ttg-hint">${esc(note)}</div>`).join("")}
+            ${this.actor?.flags?.["rebreya-gen"]?.origin?.notes?.length?`<div data-origin-notes>${this.actor.flags["rebreya-gen"].origin.notes.map(note=>`<div class="ttg-hint">${esc(note)}</div>`).join("")}</div>`:""}
             ${c?`<div data-hero-preview class="ttg-scene-line"><strong>${esc(c.name)}</strong> · КД ${c.AC} · ${c.maxHP} хитов · доступно действий ${c.actions.filter(a=>a.executable).length}
                 ${button("add-hero","В группу")}
                 ${globalThis.game?.user?.isGM?button("save-hero",this.saved?"Сохранён":"Сохранить в мире",!!this.saved):""}</div>`:""}
