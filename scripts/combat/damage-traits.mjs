@@ -14,6 +14,7 @@ function defenses(target, type, magical, material) {
     if (petrified && (type==="poison" || type==="disease") || type==="thunder" && target.srdSilenced) return IMMUNE
     let flags=petrified || type==="fire" && underwater(target) ? RESISTANT : 0
     if (!type) return flags
+    if (type==="poison" && target.srd?.origins?.rules?.["branch-infection"] && target.currentHP*2>target.maxHP)flags|=RESISTANT
     if (type==="poison" && purified(target) || type==="necrotic" && preservesLife(target)) flags|=RESISTANT
     if (type==="fire" && target.srd?.frostBrands?.some(i=>!target.srdDropped?.has(i.sourceId))) flags|=RESISTANT
     const direct=physical.has(type)

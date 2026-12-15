@@ -1,3 +1,5 @@
+import {ironWill} from "../origins/resolve.mjs"
+import {trainedSneak} from "../origins/training.mjs"
 import {crossesWaterWall} from "../origins/water-wall.mjs"
 import {clearWind} from "./weather.mjs"
 import {puritySave,spellAura,inWardingWind} from "../origins/auras.mjs"
@@ -216,7 +218,7 @@ function weaponRiders(ctx,target,tags,ranged,advantage,disadvantage,preview,add)
     if (riderReady(actor,"sneak-attack",turn) && !disadvantage &&
         (ranged && !tags.includes("meleeWeapon") || tags.includes("fin") || tags.includes("finesse")) &&
         (advantage || supportedTarget(ctx,target,preview)))
-        add("sneak-attack",Math.ceil(level(actor,"rogue")/2),6)
+        add("sneak-attack",trainedSneak(actor,Math.ceil(level(actor,"rogue")/2)),6)
     if (target.currentHP<target.maxHP && riderReady(actor,"colossus-slayer",turn))
         add("colossus-slayer",1,8)
     if (ownTurn(state,actor) && riderReady(actor,"divine-strike",turn))
@@ -453,6 +455,13 @@ function savingThrow(ctx, phase, details) {
     }
     if (ability==="dex" && actor.srd?.wards?.evasionRing && evade(ctx)) return true
     if (ability!=="death" && 20+bonus<dc) return legendarySave(ctx)
+    if (actor.srd?.origins?.rules["fighter-resolve"] &&
+        (details.repeatCondition ?? details.action?.conditionPayload?.id ??
+            details.action?.srd?.control ?? srdRule(keyOf(details.action))?.condition)==="frightened"){
+        const second=roller.d20(mode)
+        if(details.result)details.result.total=second+bonus
+        if(second+bonus>=dc)return true
+    }
     if (knows(actor, "indomitable") && usePool(actor, actor.srd.poolKeys.indomitable) ||
         knows(actor, "disciplined-survivor") && usePool(actor, actor.srd.poolKeys["monks-focus"])) {
         const second=roller.d20(mode)
@@ -596,6 +605,7 @@ function boundary(ctx, phase) {
             const caster=spellAura(actor,"aura-of-life")
             if(caster)heal({...ctx,actor:caster},actor,1)
         }
+        if(actor.srd?.origins?.rules["iron-will"])ironWill(ctx)
         if (actor.srdStomach || actor.srdSwallowed) stomachStart(ctx)
         if (actor.srd?.monster?.tactic) actor.pools[actor.srd.monster.tactic.pool]=1
         if (actor.srdWounds) bleed({...ctx,event:srdEvent})

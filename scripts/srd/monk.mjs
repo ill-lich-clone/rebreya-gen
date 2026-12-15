@@ -98,7 +98,8 @@ export function deflect(ctx,monk,action,value) {
     const {sim,state,roller,roundStats}=ctx
     takeReaction(monk)
     const dex=mod(monk,"dex")
-    const left=Math.max(0,value-Math.max(0,roller.die(10)+dex+level(monk,"monk")))
+    const n=!monk.srd?.classes?.monk && monk.srd?.origins?.rules["deflect-missiles"]?1:level(monk,"monk")
+    const left=Math.max(0,value-Math.max(0,roller.die(10)+dex+n))
     const pool=monk.srd.poolKeys?.["monks-focus"]
     if (left || !freeHand(monk) || !action.tags.includes("projectile") || action.tags.includes("oversized") ||
         action.tags.includes("siegeProjectile") || !(monk.pools?.[pool]>0)) return left

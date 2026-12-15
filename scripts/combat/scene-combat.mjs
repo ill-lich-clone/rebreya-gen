@@ -519,6 +519,7 @@ export function travel(sim,state,actor,action,roller,stats,movement,range,select
                 }
             }
         }
+        if(actor.srd?.origins?.rules["pursue-rank"])movement.destination=target
         if (!path?.length) break
         if (target.mapLead && !moved && state.options.showDecisionReasons)
             sim.logReasoning(state,actor.name+" · 10/10 · маршрут по известной позиции за пределами видимости")

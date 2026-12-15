@@ -29,7 +29,7 @@ const invocations = {
     "master-of-myriad-forms": "alter-self"
 }
 const atWillInvocations = new Set(["chains-of-carceri", "ascendant-step", "otherworldly-leap", "misty-visions", "master-of-myriad-forms"])
-const minuteCast = new Set(["conjure-celestial", "conjure-elemental", "conjure-minor-elementals", "conjure-fey", "foresight", "regenerate", "animate-dead", "magic-jar"])
+const minuteCast = new Set(["mending", "conjure-celestial", "conjure-elemental", "conjure-minor-elementals", "conjure-fey", "foresight", "regenerate", "animate-dead", "magic-jar"])
 
 function entries(items) {
     if (Array.isArray(items)) return items
@@ -354,6 +354,11 @@ export function applySrdFeatures(combatant, actor, options = {}) {
     if (freeCasts.size) combatant.actions=combatant.actions.flatMap(a=>freeCasts.has(a)?[freeCasts.get(a),a]:[a])
     applyPassives(combatant, known)
     if (monster) prepareMonster(combatant,actor,monster)
+    if(options.originKeys?.has("martial-arts") && !known.has("martial-arts")){
+        combatant.srd.features["martial-arts"]=true
+        combatant.srd.trainedArts=true
+    }
+    if(options.originKeys?.has("ki-empowered-strikes"))combatant.srd.features["empowered-strikes"]=true
     applyEquipment(combatant, actor, known, Action, origins, options.proficiency, items)
     addMetamagic(combatant,grants,known,pools.get("font-of-magic"),Action)
     for (const row of coverage) {

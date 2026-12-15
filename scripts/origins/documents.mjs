@@ -1,3 +1,4 @@
+import {trainedCapacity,countGrants} from "./capacity.mjs"
 import {chooseFeats} from "./eligibility.mjs"
 import {applyGrants,proficiencyGroups} from "./grants.mjs"
 import {proficiency} from "./selection.mjs"
@@ -120,8 +121,10 @@ export function advanceOrigin(ctx,level,asi){
     return false
 }
 
-export function maximumUses(e,level,scores) {
+export function maximumUses(e,level,scores,counts) {
     if(!e?.uses)return 0
+    const special=trainedCapacity(e,level,counts)
+    if(special!=null)return special
     if(typeof e.uses==="number")return e.uses
     if(e.uses.endsWith("pb"))return (Number(e.uses.slice(0,-2))||1)*proficiency(level)
     return Math.max(1,mod(scores[e.uses]?.value??10))
@@ -142,15 +145,16 @@ function featItem(ctx,parts,parent,index,entry){
     const {origin,level,actor,ids}=ctx
     const [p]=parts
     const resource=parts.flatMap(x=>x.effects??[]).find(e=>e.uses && !origin.removed.has(e.key))
-    const max=maximumUses(resource,level,actor.system.abilities)
+    const max=maximumUses(resource,level,actor.system.abilities,ctx.effectCounts)
     const flag={...provenance(origin),role:entry?"feat":"trait",parent,part:index,grant:p.id}
     if(p.packId)flag.itemId=p.packId
     if(entry)Object.assign(flag,{featId:p.id,cost:entry.cost,level:entry.level,decisions:entry.decisions,
         ability:entry.ability,penalty:entry.penalty})
     const _id=newId(origin.id+"-"+(entry?.key??index)+"-"+p.id,ids)
     const name=[...new Set(parts.map(p=>p.name))].join(" · ")
-    const usages={max:max?String(max):"",spent:0,recovery:max&&["sr","lr"].includes(resource.recovery)?
-        [{period:resource.recovery,type:"recoverAll"}]:[]}
+    const period=resource?.shortAt && level>=resource.shortAt?"sr":resource?.recovery
+    const usages={max:max?String(max):"",spent:0,recovery:max&&["sr","lr"].includes(period)?
+        [{period,type:"recoverAll"}]:[]}
     const item={_id,type:"feat",name,img:"icons/svg/book.svg",effects:[],flags:{[moduleId]:{origin:flag}},
         system:{identifier:"gen-"+_id.toLowerCase(),description:{value:""},source:sourceBook(origin),
             type:entry?{value:"feat",subtype:p.section==="fightingStyle"?"fightingStyle":"general"}:{value:"race",subtype:""},
@@ -176,6 +180,7 @@ function prepareBody(ctx) {
     let initiative=0
     for(const e of origin.effects){
         if(origin.removed.has(e.key))continue
+        if(e.key==="armor-speed")actor.flags.dnd5e.ignoreArmorSpeedReduction=true
         if(e.key==="flight" && !e.except?.includes(armor))speeds.fly=e.speed
         if(!fixedBonuses.has(e.key))continue
         const value=e.bonus==="pb"?proficiency(level):Number(e.bonus)||0
@@ -217,6 +222,7 @@ export function grantOriginItems(ctx) {
     const {origin,actor,race,ids}=ctx
     if(origin.source==="srd")return
     prepareBody(ctx)
+    ctx.effectCounts=countGrants(origin.effects)
     grantSlots(ctx)
     const spells=[]
     const spellSource=(parts,parent,entry)=>spells.push({parts,parent,entry})

@@ -23,7 +23,7 @@ export function impact(ctx,target,height) {
     if (target.dead || !dice || target.srd?.wards?.fall || safeFall(ctx,target,height)) return
     let amount=ctx.roller.roll(dice+"d6")
     if (knows(target,"slow-fall") && ctx.sim.canAct(target) && takeReaction(target))
-        amount=Math.max(0,amount-5*level(target,"monk"))
+        amount=Math.max(0,amount-5*(!target.srd?.classes?.monk && target.srd?.origins?.rules["slow-fall"]?target.proficiencyBonus:level(target,"monk")))
     if (amount && damage(ctx,target,amount,"bludgeoning",1,impactAction)>0 && !target.dead)
         applyCondition(ctx,target,"prone",impactAction)
 }

@@ -1214,6 +1214,7 @@ export function createSceneRuntime(snapshot) {
             }
         },
         get supportsJumps(){return regions.jump || terrainZones.length>0},
+        terrainAt:(actor,type,position)=>!actor.srdIsolated && !ethereal(actor) && regions.terrainType(footprint(actor,position),type),
         waterAt:(actor,position)=>regions.hasWater && !actor.srdIsolated && !ethereal(actor)
             ? regions.water(footprint(actor,position)) : undefined,
         clinging,

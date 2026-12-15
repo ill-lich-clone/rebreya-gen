@@ -1,3 +1,4 @@
+import {doseHit} from "./doses.mjs"
 import {active,canReact,canSee,damage,detach,effect,has,isWeapon,mod,nearby,save} from "../srd/core.mjs"
 import {originRule,originRules,charged,expend,originAmount} from "./rules.mjs"
 import {control,difficulty,signed} from "./active-common.mjs"
@@ -5,7 +6,8 @@ import {control,difficulty,signed} from "./active-common.mjs"
 const ranged=tags=>tags?.some(k=>k==="rwak" || k==="rsak" || k==="ranged")
 const spell=a=>a.tags?.includes("spell") || a.tags?.includes("spellAttack")
 export function normalDistance(actor,action,normal){
-    return normal && action.tags.includes("rwak") && originRule(actor,"long-range")?0:normal
+    return normal && action.tags.includes("rwak") && (originRule(actor,"long-range") ||
+        action.tags.includes("firearm") && originRule(actor,"firearm-training"))?0:normal
 }
 export function effectiveCover(actor,action,part,cover){
     if(cover!==2 && cover!==5 || !actor.srd?.origins)return cover
@@ -50,6 +52,7 @@ export function hitTraits(ctx,d,tags,add){
             actor.sparkTurn=turn
             add(originAmount(actor,spark.amount,spark),"force")
         }
+        if(ctx.infected || ctx.dose)doseHit(ctx,t,add)
         const toxin=ctx.coating
         if(toxin && (!toxin.dc || !save(ctx,t,"con",toxin.dc,{ignoreCover:true}))){
             // Separate damage from the toxin's save is not a second weapon die on a crit.

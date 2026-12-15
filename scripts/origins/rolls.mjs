@@ -1,3 +1,4 @@
+import {steelHeart} from "./resolve.mjs"
 import {active,canReact,canSee,has,nearby,takeReaction} from "../srd/core.mjs"
 import {magicalCondition} from "../srd/movement-effects.mjs"
 import {srdRule} from "../srd/rules.mjs"
@@ -26,6 +27,7 @@ function skillApplies(actor,rule,skill){
 
 export function checkAdvantage(actor,ability,opts) {
     return !!(ability==="str" && originRule(actor,"strength-advantage") ||
+        opts.skill==="itm" && originRule(actor,"fighter-resolve") ||
         opts.skill==="ath" && opts.activity==="grapple" && originRule(actor,"grapple-bonus") ||
         opts.activity==="escape" && originRule(actor,"amorphous") ||
         opts.skill==="ste" && opts.activity==="hide" && actor.originCamouflage ||
@@ -65,7 +67,8 @@ export function checkExtra(ctx,actor,ability,opts,mode) {
 // Never pay for a roll when the best possible bonus still misses.
 export function improveRoll(ctx,actor,missing,kind,ability,skill){
     if(!(missing>0) || !Number.isFinite(missing) || !actor.srd?.origins)return 0
-    let added=0
+    let added=kind==="save"?steelHeart(ctx,actor,ability,missing):0
+    if(added>=missing)return added
     const face=originRule(actor,"saving-face")
     if(charged(actor,face) && missing<=face.cap){
         let nearbyAllies=0

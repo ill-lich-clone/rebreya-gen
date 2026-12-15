@@ -1,3 +1,5 @@
+import {spendReckless} from "./origins/training.mjs"
+import {prepareStrike} from "./origins/doses.mjs"
 import {waterDamage} from "./origins/water-wall.mjs"
 import {duelMove,crownTurn} from "./origins/compulsion.mjs"
 import {frostArmor,frostReturn} from "./origins/enchant.mjs"
@@ -9,7 +11,7 @@ import {revealAtInitiative,revealedDamage,wildHunt} from "./origins/forms.mjs"
 import {normalDistance,effectiveCover,closeDefense,powerAttack as originPowerAttack,fixedSpellRoll,coatStrike,contactStrike} from "./origins/strikes.mjs"
 import {elementFloor,damageRules} from "./origins/damage.mjs"
 import {useControlAttack,finishSpite} from "./origins/influence.mjs"
-import {adrenaline,canBurst,feline,canTransfer,isOriginTransfer,transferEffect} from "./origins/movement.mjs"
+import {adrenaline,canBurst,feline,canTransfer,isOriginTransfer,transferEffect,pursuit,terrainSpeed} from "./origins/movement.mjs"
 import {goringRush,rushOnHit} from "./origins/rush.mjs"
 import {naturalHit} from "./origins/physical.mjs"
 import {beforeRoll,saveAdvantage,mobileAttack,takeBiteBonus} from "./origins/rolls.mjs"
@@ -1603,7 +1605,12 @@ class EncounterSimulator {
                         this.distance(state,{position:from,size:actor.size},rushTarget)-.001)) return false
                     return allowedFearStep(state,actor,position,from)
                 },
-                full: step => getMovementCells(actor,true,step)*5,
+                full: step => {
+                    const to=movement.destination
+                    const bonus=to && pursuit(state,actor,to)
+                    const approach=bonus && (!step || this.distance(state,{position:step,size:actor.size},to)<this.distance(state,actor,to))
+                    return getMovementCells(actor,true,step,false,approach?bonus:0)*5
+                },
                 left: step => {
                     const speed=movement.full(step)
                     return speed ? Math.max(0,speed+(actor.movementBonusFeet||0)-(actor.movementSpent??0)) : 0
@@ -1916,7 +1923,7 @@ class EncounterSimulator {
     }
 
     dashTowardTargetRange(state, actor, target, rangeFeet, roller, roundStats, action = null) {
-        const movementCells = getMovementCells(actor, true)
+        const movementCells = getMovementCells(actor, true,undefined,false,pursuit(state,actor,target))
         if (movementCells <= 0 || !hasActionAvailable(actor)) return false
 
         const oldPosition = actor.position
@@ -1947,7 +1954,7 @@ class EncounterSimulator {
     }
 
     moveTowardTargetRange(state, actor, target, rangeFeet, roller, roundStats, action = null) {
-        const movementCells = getMovementCells(actor)
+        const movementCells = getMovementCells(actor,false,undefined,false,pursuit(state,actor,target))
         if (movementCells <= 0) return false
 
         const oldPosition = actor.position
@@ -3412,6 +3419,7 @@ class EncounterSimulator {
         if(actor.srd?.origins){
             mobileAttack(state,actor,target,ranged)
             ctx.coating=coatStrike(actor,target,action,attackPart)
+            prepareStrike(ctx,target,attackPart)
             if(!noRoll && actor.srd.origins.rules["spell-sniper"])
                 fixed=fixedSpellRoll(actor,action,attackBonus,getArmorClass(target,cover),rollMode)
         }
@@ -3685,6 +3693,7 @@ class EncounterSimulator {
         }
         if (hasActiveEffect(actor, "reckless-attack")) return true
         if (!isRecklessEligibleAttack(action, attackPart)) return false
+        if (!spendReckless(state,actor))return false
 
         const label = passive.name || passive.label || "Reckless Attack"
         actor.activeEffects ??= []
@@ -7279,11 +7288,12 @@ function spendMovement(actor, start) {
     actor.movementSpent=(actor.movementSpent ?? 0)+cost*5
 }
 
-function getMovementCells(actor, full = false, position, standing=false) {
+function getMovementCells(actor, full = false, position, standing=false,approachBonus=0) {
     if (actor.originWhip && !actor.originWhip.moving && (actor.turnActionSpent || actor.bonusSpent) || actor.originShell && !standing || actor.srdGlobe || actor.srdSwallowed && !actor.srdSwallowed.actor.dead) return 0
     const exhaustion = getExhaustionLevel(actor)
     if (exhaustion >= 5 || hasCondition(actor, "grappled") || hasCondition(actor, "restrained") || hasCondition(actor, "stunned") || hasCondition(actor, "paralyzed") || hasCondition(actor, "petrified") || hasCondition(actor, "unconscious")) return 0
     let base = Math.max(0, toNumber(waterSpeed(actor,position), 0) / 5)
+    if(base>0 && actor.srd?.origins)base+=(approachBonus+terrainSpeed(actor,worldFor(actor),position))/5
     if (actor.activeEffects?.some(e=>e.kind==="haste")) base*=2
     if (worldFor(actor)?.guardianSlow?.(actor,position)) base/=2
     if (actor.srdHold && (sizeRank(actor)-sizeRank(actor.srdHold.target)<2 ||

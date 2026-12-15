@@ -10,7 +10,8 @@ export const beastOptions=Object.freeze(summonIndex.filter(p=>p.kind==="beast"))
 const own=x=>typeof x==="string" && profileFor(x)?.kind==="beast"
 export const validKnown=v=>v==null || Array.isArray(v) && v.every(own)
 export const validBeast=v=>v==null || own(v)
-export const druidLevel=t=>t.srd?.classes?.druid ?? (Object.keys(t.srd?.classes ?? {}).length ? 0 : t.level ?? 0)
+export const druidLevel=t=>t.srd?.classes?.druid ?? (t.srd?.origins?.rules?.["wild-shape"] ?
+    (t.level>=16?8:t.level>=12?4:2) : Object.keys(t.srd?.classes ?? {}).length ? 0 : t.level ?? 0)
 
 export function eligibleForm(key,t,p) {
     if (p?.kind!=="beast") return false

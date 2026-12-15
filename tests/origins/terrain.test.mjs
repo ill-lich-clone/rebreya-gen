@@ -108,3 +108,40 @@ test("a Targul's flame starts on an Attack even when its first strike missed, an
     c.attempt(c.target,strike({damageFormula:"4",tags:["ranged","weaponAttack","dex","rwak"]}))
     assert.equal(c.target.maxHP-c.target.currentHP,11)
 })
+
+test("Эшарцы получают 10 футов скорости только при ходьбе по песку без отмены трудной местности",async()=>{
+    const {linkWorld}=await import("../../scripts/scene/world-link.mjs")
+    const c=battle(rule("terrain-speed",{terrain:"sand",bonus:10}))
+    const w=world({regions:[region(100,"sand"),region(200,"stone")]})
+    c.actor.position={x:0,y:0}
+    c.target.position={x:4,y:0}
+    c.actor.strength=1
+    linkWorld(c.actor,w)
+    const speed=c.sim.fullMovement(c.actor)
+    assert.deepEqual(w.path(c.actor,c.target,5,[c.actor,c.target]).map(step=>step.cost),[10,10,5])
+    c.actor.position.x=1
+    assert.equal(c.sim.fullMovement(c.actor),speed+10)
+    c.actor.flying=true
+    assert.equal(c.sim.fullMovement(c.actor),speed)
+    c.actor.flying=false
+    c.actor.position.x=2
+    assert.equal(c.sim.fullMovement(c.actor),speed)
+})
+test("Гном Ребреи ускоряется только на своём ходу по пути к цели с подтверждённым более высоким рангом",()=>{
+    function advance(a,t,ownTurn=true){
+        const c=battle(rule("pursue-rank",{distance:10}))
+        c.actor.srd.rank=a
+        c.target.srd.rank=t
+        c.actor.position={x:1,y:1}
+        c.target.position={x:18,y:1}
+        c.state.turn.actor=ownTurn?c.actor:c.target
+        const speed=c.sim.fullMovement(c.actor)
+        c.sim.moveTowardTargetRange(c.state,c.actor,c.target,5,c.roller,c.roundStats)
+        return c.actor.movementSpent-speed
+    }
+    assert.equal(advance(1,2),10)
+    assert.equal(advance(2,2),0)
+    assert.equal(advance(3,2),0)
+    assert.equal(advance(undefined,3),0)
+    assert.equal(advance(1,2,false),0)
+})

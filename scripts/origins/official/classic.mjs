@@ -55,7 +55,7 @@ export const classic={
             r("carapace","Панцирь",{bonus:1,except:["heavy"]}),
             r("acid-spit","Кислотный плевок",{uses:"con",recovery:"lr",ability:"con",save:"dex",range:30})],5),distinctFrom:"enhance"}]},
     58:{...langs("gith"),asi:{int:1},choices:[variant([f("zerai","Гитцерай",gith(true)),f("yanki","Гитъянки",gith(false))])]},
-    59:{choices:[flexible()],speed:{walk:30,swim:30},features:[brute,
+    59:{choices:[flexible()],weapons:["pistol","musket"],speed:{walk:30,swim:30},features:[brute,
         r("astral-spark","Астральная искра",{uses:"pb",amount:"pb",oncePerTurn:true,recovery:"lr"}),
         r("firearm-training","Владение огнестрельным оружием"),
         r("strength-advantage","Сила бегемота")]},

@@ -299,3 +299,72 @@ run("Метка создания даёт Магическое оружие на
     assert.equal(c.actor.concentration.id,"another")
     assert.equal(effect(c.actor,"magic-weapon").remaining,600)
 })
+
+run("Скорость дварфа сохраняется в тяжёлом доспехе через штатный флаг системы",async()=>{
+    const d=await raw("dndsu-78",{},"wizard")
+    assert.equal(d.flags.dnd5e.ignoreArmorSpeedReduction,true)
+    assert.ok(!(await raw("dndsu-215",{},"wizard")).flags.dnd5e.ignoreArmorSpeedReduction)
+})
+run("Гифф владеет обоими видами из системы и игнорирует перезарядку и дальнюю дистанцию только для соответствующих атак",async()=>{
+    const rawGiff=await raw("dndsu-215",{},"wizard")
+    const weapons=rawGiff.system.traits.weaponProf.value
+    assert.ok(Array.from(weapons).includes("musket") && Array.from(weapons).includes("pistol"))
+    async function sample(raceId,baseItem){
+        const d=await raw(raceId)
+        const b=d.items.find(i=>i.type==="weapon" && i.name.includes("Longbow"))
+        b.system.type.baseItem=baseItem
+        b.system.properties.push("lod")
+        b.system.range={value:30,long:90,units:"ft"}
+        const f=importHero(d)
+        const a=f.actions.find(a=>a.name.includes("Longbow"))
+        const c=duel(f)
+        c.actor.position={x:0,y:0}
+        c.target.position={x:12,y:0}
+        const mode={}
+        const {srdEvent}=await import("../../scripts/srd/events.mjs")
+        srdEvent({...c,action:a},"attackMode",{mode,target:c.target,action:a})
+        return [a.attacks.length,a.tags.includes("loading"),!!mode.disadvantage]
+    }
+    assert.deepEqual(await sample("dndsu-215","musket"),[2,false,false])
+    assert.deepEqual(await sample("dndsu-215","heavycrossbow"),[1,true,true])
+    assert.deepEqual(await sample("dndsu-214","musket"),[1,true,true])
+})
+
+run("Цепочка барда сохраняет один запас 3к6 и короткий отдых после импорта из листа и пресета",async()=>{
+    const feat=n=>featByHeading.get(n).id
+    const d=await raw(race.id,{"improvement-4":feat(1984),"improvement-8":feat(1989),
+        "improvement-12":feat(1995)},"sorcerer",12)
+    const i=d.items.find(i=>i.flags?.["rebreya-gen"]?.origin?.featId===feat(1984))
+    assert.ok(i)
+    assert.equal(i.system.uses.max,3)
+    assert.equal(i.system.uses.recovery[0].period,"sr")
+    i.system.uses.spent=1
+    i.system.uses.value=2
+    const f=importHero(d)
+    const act=f.actions.filter(a=>a.srd?.key==="bardic-inspiration")
+    assert.equal(act.length,1)
+    assert.equal(f.pools[act[0].costs[0].key],2)
+    assert.equal(act[0].actionSlot,"bonus")
+    assert.ok(f.actions.some(a=>a.srd?.key==="countercharm"))
+    assert.ok(!f.srd.classes.bard)
+    const again=readPreset(JSON.stringify({combatants:[f],options:{}}),true).combatants[0]
+    assert.equal(again.pools[act[0].costs[0].key],2)
+})
+
+run("Высшие ступени Ци, два новых спасброска и резерв Второго дыхания не размножают ресурсы",async()=>{
+    const chain=(levels,rows)=>Object.fromEntries(levels.map((l,i)=>["improvement-"+l,featByHeading.get(rows[i]).id]))
+    const a=await raw(race.id,chain([4,6,8,12,16],[2190,2194,2200,2207,2212]),"fighter",16)
+    const f=importHero(a)
+    const ki=f.srd.poolKeys["monks-focus"]
+    assert.ok(ki)
+    assert.equal(f.pools[ki],6)
+    assert.equal(f.actions.filter(a=>a.srd?.key==="flurry-of-blows").length,1)
+    assert.equal(f.actions.filter(a=>a.srd?.key==="patient-defense").length,1)
+    assert.equal(Object.values(a.system.abilities).filter(x=>x.proficient).length,4)
+    assert.ok(readPreset(JSON.stringify({combatants:[f]}),true))
+    const b=await raw(race.id,chain([4,8,12],[2021,2026,2031]),"rogue",12)
+    const g=importHero(b)
+    const rules=g.srd.origins.rules
+    assert.equal(g.pools[rules["reb-second-wind"][0].resource],6)
+    assert.ok(readPreset(JSON.stringify({combatants:[g]}),true))
+})

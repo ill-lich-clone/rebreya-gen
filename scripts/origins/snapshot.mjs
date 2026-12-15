@@ -1,3 +1,4 @@
+import {countGrants} from "./capacity.mjs"
 import {originById,resolveParts} from "./selection.mjs"
 import {featById} from "./feats.mjs"
 import {mainRaces,mainSource,originReference} from "./registry.mjs"
@@ -118,19 +119,35 @@ function install(fighter,rule){
         fighter.conditions=fighter.conditions.filter(c=>c.id!=="surprised")
 }
 
-export function prepareOrigins(doc,fighter,items=imported(doc.items),Action){
-    if(fighter.srd?.origins || !items.length)return fighter
+// Class attack sequences depend on some grants before the combatant exists.
+// Read and validate the document once, then reuse the selected rows.
+export function inspectOrigins(doc,items,level=1){
+    if(!items.length)return null
     const raceDoc=items.find(i=>i.type==="race")
+    const warnings=[]
+    const result=read(raceDoc)?generated(doc,items,raceDoc,level):fromMain(items,raceDoc,level,{warnings})
+    if(!result)return warnings.length?{warnings}:null
+    const effects=[],removed=new Set()
+    for(const {parts} of result.rows)for(const p of parts){
+        if(p.effects)effects.push(...p.effects)
+        for(const name of p.removeEffects??[])removed.add(name)
+    }
+    const counts=countGrants(effects)
+    for(const name of removed)counts.delete(name)
+    return {...result,raceDoc,removed,keys:counts,warnings}
+}
+export function prepareOrigins(doc,fighter,items=imported(doc.items),Action,scan){
+    if(fighter.srd?.origins || !items.length)return fighter
     const level=fighter.level||1
-    const result=read(raceDoc)?generated(doc,items,raceDoc,level):fromMain(items,raceDoc,level,fighter)
-    if(!result)return fighter
-    const {source,race,rows}=result
+    const result=scan===undefined?inspectOrigins(doc,items,level):scan
+    for(const message of result?.warnings??[])note(fighter,message)
+    if(!result?.rows)return fighter
+    const {source,race,rows,raceDoc,removed}=result
     const srd=fighter.srd??={features:{},poolKeys:{},classes:{},choices:{}}
     const rules={}
     srd.origins={id:race?.id??"main",source,rules}
     for(const name of Object.keys(srd.choices??{}))
         if(!workerChoices.has(name))delete srd.choices[name]
-    const removed=new Set(rows.flatMap(x=>x.parts.flatMap(p=>p.removeEffects??[])))
     for(const [n,{item,parts,root,taken=1,attribute}] of rows.entries()){
         const owner=validId(id(item))?id(item):"row-"+n
         for(const part of parts){
@@ -143,7 +160,7 @@ export function prepareOrigins(doc,fighter,items=imported(doc.items),Action){
                 if(abilityIds.includes(attribute))rule.attribute=attribute
                 if(e.uses){
                     const key=rule.resource="origin:"+(e.pool??owner)
-                    const maximum=maximumUses(e,level,doc.system?.abilities??{})
+                    const maximum=maximumUses(e,level,doc.system?.abilities??{},result.keys)
                     const rest=remaining(item,maximum)
                     fighter.pools[key]=Math.min(fighter.pools[key]??rest,rest)
                 }

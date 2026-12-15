@@ -94,3 +94,15 @@ export function movementBoundary(ctx,phase){
         actor.agilityUsed=false
     else if(phase==="move" && ctx.state.turn?.actor===actor && ctx.movedFeet>0)actor.originTravel=(actor.originTravel||0)+ctx.movedFeet
 }
+
+// A Rebreya rank is distinct from level, CR and physical size.
+export function pursuit(state,actor,target){
+    const power=originRule(actor,"pursue-rank")
+    const own=actor.srd?.rank,other=target?.srd?.rank
+    return power && state.turn?.actor===actor && Number.isSafeInteger(own) &&
+        Number.isSafeInteger(other) && other>own ? power.distance : 0
+}
+export function terrainSpeed(actor,world,position){
+    const rule=originRule(actor,"terrain-speed")
+    return rule && !actor.flying && actor.movement?.walk && world?.terrainAt?.(actor,rule.terrain,position) ? rule.bonus : 0
+}

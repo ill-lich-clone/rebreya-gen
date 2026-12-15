@@ -1,3 +1,4 @@
+import {hasHitDie} from "../origins/hit-dice.mjs"
 import {crownVictim} from "../origins/compulsion.mjs"
 import {withinAura} from "../origins/auras.mjs"
 import {isWeapon} from "./core.mjs"
@@ -224,9 +225,12 @@ function legalTarget(ctx, rule, key, target) {
     if (drowning(target) && (rule.family==="heal" || key==="healers-kit" || key==="spare-the-dying")) return false
     if (key==="healers-kit") return target.lifeState==="unstable" && target.currentHP===0
     if (key==="antitoxin") return !["construct","undead"].includes(type) && !effect(actor,key)
-    if (key === "spare-the-dying") return target.lifeState === "unstable" && !["construct", "undead"].includes(type)
+    const machine=type==="construct" && !!target.srd?.origins?.rules?.["healing-machine"]?.length
+    if (key === "spare-the-dying") return target.lifeState === "unstable" && (machine || !["construct","undead"].includes(type))
     if (rule.family === "heal") {
-        if (["construct", "undead"].includes(type) && !["aid", "false-life"].includes(key)) return false
+        if (key==="mending")return machine && hasHitDie(target) && canRegainHP(target) && healableHP(target)>0
+        if (["construct", "undead"].includes(type) && !["aid","false-life"].includes(key) &&
+            !(machine && ["cure-wounds","healing-word","mass-cure-wounds","mass-healing-word"].includes(key)))return false
         if (key === "aid") return !effect(target, key)
         if (key === "false-life") return !target.tempHP && !target.srd?.monster?.swarm
         if (key === "channel-divinity-preserve-life") return canRegainHP(target) && target.currentHP < Math.floor(target.maxHP / 2)
@@ -713,6 +717,7 @@ export function srdActionScore(ctx, { rescueOnly=false } = {}) {
     }
     const targets = key==="dimension-door" || key==="tree-stride" || key==="greater-restoration"
         ? srdTargets(ctx,{deciding:true}) : srdTargets(ctx)
+    if (key==="mending")return targets.length && !ctx.threat?1:0
     if (key==="crown-of-madness")return targets.some(t=>crownVictim(ctx.sim,ctx.state,t))?rule.score:0
     if (action.srd?.support) return supportScore(ctx,targets,rule)
     if (action.srd?.monsterField) {

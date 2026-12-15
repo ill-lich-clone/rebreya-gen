@@ -4,7 +4,7 @@ import {bindCrown,bindChallenge,challengeSpell} from "../origins/compulsion.mjs"
 import {earthboundDescent} from "./flight.mjs"
 import {registerSpellAura,preservesLife} from "../origins/auras.mjs"
 import {castEnchant} from "../origins/enchant.mjs"
-import {bloom} from "../origins/hit-dice.mjs"
+import {bloom,spendHitDice} from "../origins/hit-dice.mjs"
 import {runOrigin} from "../origins/actions.mjs"
 import {explainOpponent} from "../combat/master-tactics.mjs"
 import {targetedRule} from "./tactical-value.mjs"
@@ -80,6 +80,7 @@ import { rollWonder } from "./wonder.mjs"
 
 function healTargets(ctx, targets) {
     const { actor, key, action, rule, roller, up, slot } = ctx
+    if (key==="mending")return spendHitDice(ctx,targets[0])
     if (key==="eat-berry") takeBerry(ctx)
     if (key === "lay-on-hands") return ctx.lay.cures ? treat(ctx,targets[0],ctx.lay.cures) : heal(ctx,targets[0],ctx.lay.cost)
     const {expression,spellHeal,bonus,preserve,pool:budget}=healingPlan(ctx)

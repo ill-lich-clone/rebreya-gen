@@ -661,7 +661,7 @@ export function applyEquipment(actor, document, known, Action, origins, proficie
     }
     const rank = ["tiny","sm","med","lg","huge","grg"].indexOf(system.traits?.size)
     if (rank>=0) srd.sizeRank=rank
-    if (known.has("martial-arts")) srd.martialArts = !shield && !armored
+    if (knows(actor,"martial-arts")) srd.martialArts = !shield && !armored
     refreshHands(actor)
     const melee = [...weapons.values()].filter(i => i.system.type?.value?.endsWith("M") && !isUnarmed(i))
     if (known.has("shillelagh")) {

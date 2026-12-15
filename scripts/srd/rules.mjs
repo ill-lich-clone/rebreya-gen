@@ -41,7 +41,7 @@ register("ability-score-improvement additional-fighting-style additional-magical
 register("pact-magic spellcasting", "choice", "Список заклинаний и доступные ячейки берутся из подготовленного персонажа")
 register("alarm arcane-lock astral-projection awaken clone contingency create-undead fabricate forbiddance geas guards-and-wards hallow hallucinatory-terrain heroes-feast imprisonment magic-circle magnificent-mansion mirage-arcane move-earth phantom-steed planar-ally planar-binding prayer-of-healing private-sanctum raise-dead reincarnate resurrection scrying sequester simulacrum symbol teleportation-circle tiny-hut true-resurrection wind-walk", "noncombat", "Длительная подготовка, не разыгрывается как одно действие в бою")
 register("animal-messenger arcane-eye arcanists-magic-aura augury clairvoyance commune commune-with-nature comprehend-languages contact-other-plane detect-magic detect-poison-and-disease detect-thoughts disguise-self divination dream find-traps identify illusory-script legend-lore locate-animals-or-plants locate-creature locate-object magic-mouth message seeming sending speak-with-animals speak-with-dead telepathic-bond tongues zone-of-truth", "noncombat", "Сведения, общение или маскировка на листе персонажа")
-register("create-food-and-water creation find-the-path floating-disk gentle-repose instant-summons knock mending nondetection purify-food-and-drink secret-chest", "noncombat", "Путешествие, предметы или подготовка вне сражения")
+register("create-food-and-water creation find-the-path floating-disk gentle-repose instant-summons knock nondetection purify-food-and-drink secret-chest", "noncombat", "Путешествие, предметы или подготовка вне сражения")
 register("arcane-recovery beast-speech beguiling-influence book-of-ancient-secrets druidic eldritch-master eldritch-sight evocation-savant eyes-of-the-rune-keeper font-of-inspiration gaze-of-two-minds hide-in-plain-sight mask-of-many-faces natural-recovery primeval-awareness song-of-rest sorcerous-restoration thieves-cant timeless-body tongue-of-the-sun-and-moon visions-of-distant-realms voice-of-the-chain-master whispers-of-the-grave", "noncombat", "Отдых, общение, изучение или подготовка вне боя")
 
 active("magic-missile", "missiles", 120, 11, { dice: "1d4+1", damage: "force" })
@@ -120,6 +120,8 @@ for (const [key, range, count, dice, slot, note] of [
     ["revivify", 5, 1, "1", "action"]
 ]) active(key, "heal", range, 8, { count, dice, ally: true, self: !range, slot: slot || "action" }, note)
 active("spare-the-dying", "cure", 5, 9, { ally: true })
+active("mending","heal",5,1,{count:1,dice:"1d8",ally:true,slot:"action"},
+    "Только Лечащая машина. Требуется минута непрерывного сотворения и Кость Хитов цели. Ремонт предметов вне боя.")
 active("lesser-restoration", "cure", 5, 10, { ally: true })
 active("greater-restoration", "cure", 5, 15, { ally: true }, "Не все проклятия и потери характеристик представлены в снимке")
 active("self-restoration", "cure", 0, 10, { self: true })

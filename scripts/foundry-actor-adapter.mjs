@@ -11,7 +11,7 @@ import {srdRule} from "./srd/rules.mjs"
 import {normalizeWeapon,ordinaryWeaponActivity} from "./srd/weapon-action-profiles.mjs"
 import { weaponProfile } from "./srd/magic-weapons.mjs"
 import { applySrdFeatures, describeSrdItem } from "./srd/effects.mjs"
-import { prepareOrigins, isOriginFeature } from "./origins/snapshot.mjs"
+import { prepareOrigins, inspectOrigins, isOriginFeature } from "./origins/snapshot.mjs"
 import { spellMethod,slotFree,npcSpellCosts } from "./srd/components.mjs"
 import { isHeroPreview } from "./heroes/hero-factory.mjs"
 import {waterWeaponTags} from "./scene/water.mjs"
@@ -111,9 +111,10 @@ class FoundryActorAdapter {
         const maxHP=Math.max(1,originalHP+health)
         const proficiencyBonus = getProficiencyBonus(actor, level, cr)
         const saveBonuses = getSaveBonuses(actor, abilities, proficiencyBonus,gear)
+        const origins=actor.type==="character" || actor.flags?.["rebreya-gen"]?.origin ? inspectOrigins(actor,items,level||1) : null
         const context = {
             paladin:paladinClass(actor,items),
-            spellStats:new WeakMap(),items,gear,
+            spellStats:new WeakMap(),items,gear,originKeys:origins?.keys,
             team: inferredTeam,
             cr,
             level,
@@ -199,11 +200,13 @@ class FoundryActorAdapter {
             passivePerception: adjusted(actor.system?.skills?.prc?.passive,gear?.wis?.delta),
             senses: actor.system?.attributes?.senses
         })
-        applySrdFeatures(fighter, actor, {CombatActionModel, items, devices, gear, spellStats:context.spellStats, preview:trial && isHeroPreview(actor),
+        applySrdFeatures(fighter, actor, {CombatActionModel, items, devices, gear,originKeys:origins?.keys, spellStats:context.spellStats, preview:trial && isHeroPreview(actor),
             proficiency:item=>getItemProficiencyBonus(item,actor,context),
             monsterSave:(item,id)=>readMonsterSave(item,actor,context,id),
             resolveCost:(formula,item,activity)=>resolveFormulaReferences(formula,actor,context,item,activity)})
-        if (actor.type==="character" || actor.flags?.["rebreya-gen"]?.origin) prepareOrigins(actor,fighter,items,CombatActionModel)
+        const rank=actor.flags?.["rebreya-main"]?.rank ?? actor.flags?.["rebreya-gen"]?.rank
+        if(fighter.srd && Number.isSafeInteger(rank) && rank>=0)fighter.srd.rank=rank
+        if(origins)prepareOrigins(actor,fighter,items,CombatActionModel,origins)
         if (context.paladin.level && fighter.actions.some(a=>a.effect?.kind==="lay-on-hands" && !a.srd?.key))
             fighter.warnings.push("Наложение рук — упрощённое лечение по уровню паладина. Без карточки умения весь запас доступен за одно применение.")
         if (fighter.srd?.kind==="ooze" && fighter.actions.some(a=>a.srd?.split)) fighter.srd.split=true
@@ -2314,9 +2317,12 @@ function getWeaponPropertyTags(item,context={}) {
     ].map(value => normalizeText(value).replace(/\s+/g, "-"))
     const base=item.system?.type?.baseItem || item.system?.identifier || ""
     const tags = waterWeaponTags(base)
+    const firearm=/firearm|pistol|musket/i.test(base) || rawProperties.includes("fir") ||
+        item.system?.ammunition?.type==="firearmBullet"
+    if(firearm)tags.push("firearm")
     if (rawProperties.includes("thr")) tags.push("thrown")
     if (rawProperties.includes("lod") && !(context.crossbowExpert && /crossbow/i.test(base)) &&
-        !(context.gunner && /firearm|pistol|musket/i.test(base))) tags.push("loading","noExtraAttack")
+        !((context.gunner || context.originKeys?.has("firearm-training")) && firearm)) tags.push("loading","noExtraAttack")
     if (item.system?.identifier==="rock") tags.push("rock")
     if (item.system?.type?.value==="siege" || item.flags?.["rebreya-gen"]?.siegeProjectile===true) tags.push("siegeProjectile")
     if (rawProperties.some(value => ["hvy", "heavy", "\u0442\u044f\u0436\u0435\u043b\u043e\u0435"].includes(value))) tags.push("heavy")

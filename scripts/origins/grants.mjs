@@ -101,5 +101,7 @@ export function applyGrants(ctx,part,path,entry) {
             id=>!list.includes(id)&&!list.includes(id in martial?"mar":"sim"),id=>list.push(id))
     }
     for(const id of part.saves??[])abilities[id].proficient=1
+    if(part.saveChoice)choose("save","Владение спасброском",Object.keys(abilityNames),abilityNames,part.saveChoice,
+        id=>abilities[id] && !abilities[id].proficient,id=>abilities[id].proficient=1)
     if(part.saveChosenAbility && entry?.ability in abilityNames)abilities[entry.ability].proficient=1
 }

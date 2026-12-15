@@ -1,3 +1,5 @@
+import {training} from "./training.mjs"
+import {readDoses} from "./doses.mjs"
 import {originActions} from "./actions.mjs"
 import {makeAction,changePart} from "../srd/equipment.mjs"
 import {originRule,originRules,originAmount} from "./rules.mjs"
@@ -98,6 +100,8 @@ function adjustWeapon(actor,action,Action){
 
 export function projectOrigins(doc,hero,race,items,Action){
     applySheet(doc,hero,race,items)
+    readDoses(hero,items)
+    training(hero)
     if(originRule(hero,"keen-smell")){
         const monster=hero.srd.monster??={}
         ;(monster.keen??={}).smell=true

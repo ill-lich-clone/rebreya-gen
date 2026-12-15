@@ -84,6 +84,11 @@ export function prepareRegions(snapshot) {
     const portals = effects.some(b => b.type === "teleportToken" || b.type === "changeLevel")
     const minCost = Math.min(1, ...effects.flatMap(b => Object.values(b.difficulties ?? {})).filter(Number.isFinite))
 
+    function terrainType(p,type) {
+        for (const r of index(p.x,p.y)) if (r.contains(p) && r.behaviors.some(b =>
+            b.type==="dnd5e.difficultTerrain" && b.types?.includes(type)))return true
+        return false
+    }
     function darkness(p) {
         let level = snapshot.darkness
         for (const region of index(p.x, p.y)) if (region.contains(p)) {
@@ -176,5 +181,5 @@ export function prepareRegions(snapshot) {
     const pits=active.some(r=>r.pit)
     const jump=pits || effects.some(b=>b.type==="dnd5e.difficultTerrain" || b.type==="modifyMovementCost" || b.actions?.some(a=>a==="climb" || a==="jump"))
     const runUp=pits || effects.some(b=>b.type==="changeLevel" && b.actions?.includes("jump"))
-    return { regions, shelteredFromWeather, jump, runUp, water, liquidIndex, hasWater:!!waterIndex, vegetation, plantIndex, byId, portals, darkness, slippery, difficulty, transitions, minCost, active: active.length > 0 }
+    return { regions, terrainType, shelteredFromWeather, jump, runUp, water, liquidIndex, hasWater:!!waterIndex, vegetation, plantIndex, byId, portals, darkness, slippery, difficulty, transitions, minCost, active: active.length > 0 }
 }

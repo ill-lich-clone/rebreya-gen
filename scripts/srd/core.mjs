@@ -94,10 +94,12 @@ export const keyOf = action => action?.srd?.key
 export const maxed = dice => String(dice).replace(/(\d+)d(\d+)/gi, (_, n, d) => String(Number(n) * Number(d)))
 export const level = (actor, klass) => actor.srd?.classes?.[klass] || actor.level || 1
 export function martialArtsDie(actor) {
+    if(actor.srd?.trainedArts || !actor.srd?.classes?.monk && actor.srd?.origins?.rules["martial-arts"])
+        return 4+2*[6,10,14,17].filter(n=>actor.level>=n).length
     const monk = level(actor,"monk")
     return monk >= 17 ? 10 : monk >= 11 ? 8 : monk >= 5 ? 6 : 4
 }
-export const bardDie = actor => [6, 8, 10, 12][Math.min(3, Math.floor(level(actor, "bard") / 5))]
+export const bardDie = actor => !actor.srd?.classes?.bard && actor.srd?.origins?.rules["bardic-inspiration"] ? 6 : [6, 8, 10, 12][Math.min(3, Math.floor(level(actor, "bard") / 5))]
 
 // None of the current SRD beast forms can pronounce the owner's words.
 // Beast Spells concerns spell components, not ordinary speech.
