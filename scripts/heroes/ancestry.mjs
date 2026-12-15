@@ -52,7 +52,8 @@ export function replaceRace({ actor, original, selected, entries, sourceId, name
   race._id = original._id;
   delete race.folder;
   delete race.ownership;
-  ((race.flags ??= {}).dnd5e ??= {}).sourceId = sourceId(race);
+  const source = sourceId(race);
+  if (source) ((race.flags ??= {}).dnd5e ??= {}).sourceId = source;
   const { system, prototypeToken } = actor;
   const oldRoot = original._id + ".";
   actor.items = actor.items.filter(i => !i.flags?.dnd5e?.advancementOrigin?.startsWith(oldRoot) &&
@@ -66,7 +67,7 @@ export function replaceRace({ actor, original, selected, entries, sourceId, name
   if (original.system.identifier === "hill-dwarf") system.attributes.hp.bonuses.level = "";
   const size = entries(race).find(a => a.type === "Size");
   system.traits.size = size.value.size = size.configuration.sizes[0];
-  actor.name = name?.trim() || races[race.system.identifier] + " · " + classLabel;
+  actor.name = name?.trim() || (races[race.system.identifier] ?? race.name) + " · " + classLabel;
   if (prototypeToken) {
     prototypeToken.name = actor.name;
     const dark = Number((race.system.senses?.ranges ?? race.system.senses)?.darkvision || 0);

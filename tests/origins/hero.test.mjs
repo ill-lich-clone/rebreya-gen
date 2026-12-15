@@ -1,0 +1,224 @@
+import test from "node:test"
+import assert from "node:assert/strict"
+
+import {before,after} from "node:test"
+import {existsSync} from "node:fs"
+import {packDirectory,heroPackMap,readPacks} from "../heroes/srd-fixture.mjs"
+import {heroChoices,loadHeroCatalog,buildHero,saveHero} from "../../scripts/heroes/hero-factory.mjs"
+import {EncounterTools} from "../../scripts/combat/controls.mjs"
+import {rebreyaRaces} from "../../scripts/origins/rebreya.mjs"
+import {featByHeading} from "../../scripts/origins/feats.mjs"
+import {dndsuRaces} from "../../scripts/origins/dndsu.mjs"
+
+const run=existsSync(packDirectory)?test:test.skip
+const sheet=i=>i.flags?.["rebreya-gen"]
+const id=n=>featByHeading.get(n).id
+const raceId=key=>rebreyaRaces.find(r=>r.mainId===key).id
+const choices=(key,values={})=>key.startsWith("dndsu-")?{originSource:"dndsu",race:key,...values}:
+    {originSource:"rebreya",race:raceId(key),...values}
+let catalog
+class Actor {
+    constructor(data){Object.assign(this,structuredClone(data))}
+    toObject(){return structuredClone({...this})}
+    static async create(data,options){
+        assert.ok(options.keepEmbeddedIds && !data._id)
+        return new Actor({...data,_id:"independent"})
+    }
+}
+before(async()=>{
+    if(!existsSync(packDirectory))return
+    globalThis.CONFIG={Actor:{documentClass:Actor}}
+    globalThis.game={system:{id:"dnd5e"},user:{isGM:true},packs:heroPackMap(await readPacks())}
+    catalog=await loadHeroCatalog()
+})
+after(()=>{delete globalThis.CONFIG;delete globalThis.game})
+const build=(classId,level,values)=>buildHero(catalog,{classId,level,choices:values})
+const origins=actor=>actor.items.filter(i=>sheet(i)?.origin)
+const flag=i=>sheet(i)?.origin
+const find=(a,type)=>a.items.find(i=>i.type===type)
+const key=i=>i.system.identifier
+const match=(a,id)=>a.items.find(i=>key(i)===id)
+
+run("source visible next to race, switch removes stale branches, level and class changes preserve legal decisions",async()=>{
+    const tools=new EncounterTools({progress:{running:false}})
+    tools.catalog=catalog
+    tools.choose("classId","fighter")
+    const options=tools.descriptors.find(d=>d.id==="originSource")?.options
+    assert.deepEqual(options?.map(o=>o.id),["srd","dndsu","rebreya"])
+    assert.equal(tools.renderBuilder().split("<details>")[0].match(/data-hero-choice="originSource"/g)?.length,1)
+    tools.choose("originSource","rebreya")
+    tools.choose("race",raceId("гоблины"))
+    tools.choose("level",6)
+    tools.choose("minor-6",id(2493))
+    tools.choose("country","Майтен")
+    tools.choose("culture-1",id(2840))
+    tools.choose("classId","rogue")
+    assert.equal(tools.options.choices["minor-6"],id(2493))
+    tools.choose("level",5)
+    assert.equal(tools.options.choices.race,raceId("гоблины"))
+    assert.equal(tools.options.choices.country,"Майтен")
+    assert.equal(tools.options.choices["minor-6"],undefined)
+    tools.choose("country","Гудад")
+    assert.equal(tools.options.choices["culture-1"],undefined)
+    tools.choose("originSource","dndsu")
+    tools.choose("race","dndsu-294")
+    assert.equal(tools.options.choices.country,undefined)
+    assert.ok(!tools.descriptors.some(d=>d.id.startsWith("culture-")))
+    assert.ok(tools.renderBuilder().includes("Гоблин · MPMM"))
+})
+run("documents have stable ids, a single new race, links, disjoint innate spells and independent saved sources",async()=>{
+    const item=catalog.spells.get("fire-bolt")
+    const input=choices("dndsu-79",{"cantrip-0":item._stats.compendiumSource})
+    const hero=await build("wizard",5,input)
+    assert.equal(sheet(hero).origin?.id,"dndsu-79")
+    const saved=await saveHero(hero)
+    assert.deepEqual(saved.items,hero.items)
+    assert.equal(saved.items.filter(i=>i.type==="race").length,1)
+    const race=find(saved,"race")
+    assert.equal(saved.system.details.race,race._id)
+    assert.equal(flag(race).source,"dndsu")
+    assert.ok(!saved.items.some(i=>key(i)==="tinker"||key(i)==="artificers-lore"))
+    const both=saved.items.filter(i=>key(i)==="fire-bolt")
+    assert.equal(both.length,2)
+    assert.deepEqual(both.map(i=>i.system.method).sort(),["innate","spell"])
+    const innate=both.find(i=>flag(i))
+    assert.equal(innate.system.ability,"int")
+    assert.equal(flag(innate).parent,race._id)
+    assert.equal(saved.system.abilities.int.value,18)
+    assert.equal(new Set(saved.items.map(i=>i._id)).size,saved.items.length)
+    assert.ok(origins(saved).every(i=>/^[a-zA-Z0-9]{16}$/.test(i._id)))
+    assert.deepEqual(origins(await build("wizard",5,input)),origins(hero))
+    race.system.type.value="fiend"
+    assert.equal(find(hero,"race").system.type.value,"humanoid")
+})
+run("tiefling at 1, 3 and 5 has separate limited casts, no free casting by the old starter race",async()=>{
+    const answers=choices("dndsu-86")
+    const one=await build("fighter",1,answers), three=await build("fighter",3,answers),five=await build("fighter",5,answers)
+    assert.ok(!match(one,"grappler") && !match(one,"hellish-rebuke"))
+    assert.deepEqual(one.system.traits.dr.value,["fire"])
+    assert.equal(find(one,"race").system.senses.ranges.darkvision,60)
+    assert.equal(one.prototypeToken.sight.range,60)
+    const spell=match(three,"hellish-rebuke")
+    assert.equal(spell.system.level,2)
+    assert.equal(spell.system.uses.max,"1")
+    assert.equal(spell.system.uses.recovery[0].period,"lr")
+    assert.equal(spell.system.ability,"cha")
+    const save=Object.values(spell.system.activities).find(a=>a.type==="save")
+    assert.equal(save.damage.parts[0].number,3)
+    assert.equal(save.consumption.spellSlot,false)
+    assert.equal(save.consumption.targets[0].type,"itemUses")
+    assert.ok(!match(three,"darkness") && match(five,"darkness"))
+})
+run("Rebreya ASI replacement, culture, fighting styles and passives are earned before dependent HP and decisions",async()=>{
+    const common=choices("гоблины",{country:"Майтен","culture-1":id(2840),"culture-2":id(2840),
+        "minor-6":id(2493),"improvement-4":id(1430),"style-1":id(2759)})
+    const hero=await build("fighter",6,common)
+    const ix=hero.items.map(i=>flag(i)?.featId)
+    assert.equal(ix.filter(i=>i===id(2840)).length,2)
+    assert.ok([2759,1430,2493].every(n=>ix.includes(id(n))))
+    assert.ok(!hero.items.some(i=>i.system.type?.subtype==="fightingStyle"&&!flag(i)))
+    const decisions=sheet(hero).hero.choices
+    assert.equal(decisions["asi-4-1"],undefined)
+    assert.ok(decisions["asi-6-1"])
+    assert.equal(hero.system.attributes.hp.bonuses.level,"2")
+    const con=Math.floor((hero.system.abilities.con.value-10)/2)
+    assert.equal(hero.system.attributes.hp.value,10+6*5+(con+2)*6)
+    const rush=origins(hero).find(i=>i.name==="Ярость мелкого")
+    assert.equal(rush.system.uses.max,"3")
+    assert.equal(rush.system.uses.spent,0)
+    assert.equal(rush.system.uses.recovery[0].period,"lr")
+    assert.ok(Object.values(hero.system.skills).filter(s=>s.value).length>=6)
+})
+run("all eligible race defaults build at 1 and 20, class samples carry all ASIs and HP at 1/3/5/6/11/20",async()=>{
+    for(const r of [...dndsuRaces,...rebreyaRaces])for(const level of [1,20]){
+        const hero=await build(r.classes?.[0]??"fighter",level,choices(r.mainId??r.id,{mythic:"yes"}))
+        assert.equal(flag(hero)?.id,r.id,r.name)
+        assert.equal(hero.items.filter(i=>i.type==="race").length,1)
+        assert.equal(new Set(hero.items.map(i=>i._id)).size,hero.items.length,r.id)
+        assert.ok(hero.system.attributes.hp.value>0,r.id)
+        assert.equal(hero.system.traits.size,find(hero,"race").system.advancement.genOriginSize001.value.size)
+    }
+    for(const {id} of catalog.classes)for(const level of [1,3,5,6,11,20]){
+        const h=await build(id,level,choices("гоблины"))
+        const picks=sheet(h).hero.choices
+        const count=[4,8,12,16,19,...id==="fighter"?[6,14]:id==="rogue"?[10]:[]].filter(n=>n<=level).length
+        assert.equal(Object.keys(picks).filter(k=>k.startsWith("asi-")).length,2*count,id+" "+level)
+        assert.equal(Object.keys(picks).filter(k=>/^minor-\d+$/.test(k)).length,Math.floor(level/3))
+    }
+})
+
+run("non-SRD grants have 2014 data, resource activities and a real source link without a fake UUID",async()=>{
+    const {additionalSpell}=await import("../../scripts/origins/additional-spells.mjs")
+    const missing=new Set()
+    function visit(p){
+        for(const id of [...(p.extendedSpells??[]),...(p.spells??[]).map(s=>s.id)])
+            if(!catalog.spells.has(id)&&!["tensers-floating-disk","bigbys-hand"].includes(id))missing.add(id)
+        for(const child of [...p.choices??[],...p.options??[],...p.features??[]])visit(child)
+    }
+    for(const p of [...dndsuRaces,...rebreyaRaces,...featByHeading.values()])visit(p)
+    assert.equal(missing.size,28)
+    for(const id of missing){
+        const item=additionalSpell(id)
+        assert.equal(item.system.identifier,id)
+        assert.equal(item.system.source.rules,"2014")
+        assert.ok(!item._stats?.compendiumSource && !item.flags?.dnd5e?.sourceId)
+        assert.match(sheet(item).url,/^https:\/\/dnd\.su\/spells\/\d+-/)
+        assert.ok(Object.keys(item.system.activities).length)
+    }
+    assert.equal(additionalSpell("hex").system.activation.type,"bonus")
+    assert.equal(additionalSpell("blade-ward").system.activation.type,"action")
+    const linked=additionalSpell("tidal-wave")
+    const save=Object.values(linked.system.activities)[0]
+    assert.deepEqual(save.save.ability,["dex"])
+    assert.equal(save.damage.parts[0].number,4)
+    assert.equal(save.damage.parts[0].denomination,8)
+})
+
+run("AC survives dnd5e 6 persisted fields, racial flight respects armor and modifiers are earned once",async()=>{
+    const w=await build("fighter",5,choices("dndsu-174"))
+    const changes=actor=>actor.items.flatMap(i=>i.effects?.filter(e=>e.transfer && !e.disabled)
+        .flatMap(e=>e.system?.changes??[])??[]).filter(c=>c.key==="system.attributes.ac.bonus")
+    const standard=changes(await build("fighter",5,choices("dndsu-166")))
+    assert.equal(changes(w).length,standard.length+1)
+    const bonus=changes({items:origins(w)})
+    assert.equal(bonus.length,1)
+    assert.equal(bonus[0].type,"add")
+    assert.equal(Number(bonus[0].value),1)
+    assert.equal(Number(w.system.attributes.ac.bonus||0),0)
+    const styled=await build("fighter",5,choices("гоблины",{"style-1":id(2759),"background-feat":id(671)}))
+    assert.equal(changes(styled).length,1)
+    assert.equal(styled.system.attributes.init.bonus,"3")
+    const turtle=await build("fighter",4,choices("dndsu-184"))
+    assert.equal(turtle.system.attributes.ac.formulas[0].formula,"17")
+    assert.ok(!turtle.items.some(i=>i.type==="equipment" && i.system.type.value==="heavy" && i.system.equipped))
+    assert.equal(find(await build("wizard",1,choices("dndsu-92")),"race").system.movement.speeds.fly,50)
+    assert.ok(!find(await build("fighter",1,choices("dndsu-92")),"race").system.movement.speeds.fly)
+})
+run("simultaneous copies of a spell, independently castable grants and the extended list survive dnd5e item remapping",async()=>{
+    const hexblood=await build("fighter",3,choices("dndsu-192",{"dndsu-192-casting":"cha"}))
+    const hex=match(hexblood,"hex")
+    assert.equal(hex.system.ability,"cha")
+    assert.equal(hex.system.uses.max,"1")
+    assert.equal(hex.system.activation.type,"bonus")
+    const free=Object.values(hex.system.activities).find(a=>a.type==="forward")
+    assert.ok(free && !free.consumption.spellSlot && free.consumption.targets[0].type==="itemUses")
+    const mark=await build("cleric",9,choices("dndsu-81",{"dndsu-81-variant":"making"}))
+    for(const k of ["conjure-barrage","elemental-weapon","floating-disk"])assert.ok(match(mark,k),k)
+    assert.ok(!catalog.spells.has("conjure-barrage"))
+    assert.ok(!match(await build("cleric",9,choices("dndsu-83")),"conjure-barrage"))
+})
+run("fighter subclass style does not stack with a second SRD style and same bonuses from the pack",async()=>{
+    const actor=await build("fighter",11,choices("гоблины",{"style-1":id(2759),"style-10":id(2767)}))
+    const feats=origins(actor).map(item=>flag(item).featId)
+    assert.ok(feats.includes(id(2759)) && feats.includes(id(2767)))
+    const known=actor.items.filter(i=>i.system.identifier?.includes("fighting-style") && !flag(i))
+    assert.ok(!known.some(i=>i.system.identifier!=="additional-fighting-style" && i.system.identifier!=="fighting-style"),
+        known.map(key).join(","))
+})
+run("campaign languages and attribute penalties have a real source on the character sheet",async()=>{
+    const human=await build("wizard",1,choices("люди",{country:"Гудад"}))
+    assert.ok(!human.system.traits.languages.value.includes("kingdom"))
+    assert.match(human.system.traits.languages.custom,/Гудад/)
+    const mythic=await build("fighter",3,choices("нефилимы",{mythic:"yes"}))
+    assert.ok(Object.values(find(mythic,"race").system.advancement.genOriginStat001.value.assignments).includes(-2))
+})

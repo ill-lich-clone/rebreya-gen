@@ -46,7 +46,8 @@ export class EncounterTools {
         const opts=this.options={...this.options,choices:{...this.options.choices}}
         this.actor=this.saved=this.preview=null
         if(field==="classId"||field==="level") {
-            opts.choices=field==="level" ? Object.fromEntries(Object.entries(opts.choices)
+            const custom=["dndsu","rebreya"].includes(opts.choices.originSource)
+            if(!custom)opts.choices=field==="level" ? Object.fromEntries(Object.entries(opts.choices)
                 .filter(([key])=>key==="race" || key.startsWith("race-") || key==="dragonbornAncestry" || key==="weaponKit")) : {}
             opts[field]=field==="level"?Number(value):value
         } else if(field==="name") opts.name=value
@@ -254,14 +255,16 @@ export class EncounterTools {
     renderBuilder() {
         const {classId,level,name}=this.options
         const race=this.descriptors.find(d=>d.id==="race")
-        const choices=this.descriptors.filter(d=>d!==race)
+        const source=this.descriptors.find(d=>d.id==="originSource")
+        const choices=this.descriptors.filter(d=>d!==race && d!==source)
         const kit=choices.find(d=>d.id==="weaponKit")
         const kitLabel=kit?.options.find(o=>o.id===kit.value)?.label ?? "Стартовое"
         const c=this.preview
         return `<fieldset class="ttg-hero" ${this.app.progress.running?"disabled":""}>
-            <legend>Герой · SRD 2014</legend>
+            <legend>Герой · ${esc(source?.options.find(o=>o.id===source.value)?.label??"SRD 2014")}</legend>
             <div class="ttg-scene-line">
                 <label>Класс<select data-hero="classId">${list(this.catalog.classes,classId)}</select></label>
+                ${source?`<label>Источник правил<select data-hero-choice="originSource">${list(source.options,source.value)}</select></label>`:""}
                 ${race?`<label>Раса<select data-hero-choice="race">${list(race.options,race.value)}</select></label>`:""}
                 <label>Уровень<select data-hero="level">${Array.from({length:20},(_,i)=>option(i+1,i+1,level)).join("")}</select></label>
                 <label>Имя<input data-hero="name" type="text" value="${esc(name)}" placeholder="Из сборки"></label>
@@ -270,6 +273,7 @@ export class EncounterTools {
             <details><summary>Изменить сборку · ${choices.length} решений · Оружие — ${esc(kitLabel)}</summary>
                 <div class="ttg-hero-choices">${choices.map(d=>`<label>${esc(d.label)}<select data-hero-choice="${esc(d.id)}">${list(d.options,d.value)}</select></label>`).join("")}</div>
             </details>
+            ${(this.actor?.flags?.["rebreya-gen"]?.origin?.notes??[]).map(note=>`<div class="ttg-hint">${esc(note)}</div>`).join("")}
             ${c?`<div data-hero-preview class="ttg-scene-line"><strong>${esc(c.name)}</strong> · КД ${c.AC} · ${c.maxHP} хитов · доступно действий ${c.actions.filter(a=>a.executable).length}
                 ${button("add-hero","В группу")}
                 ${globalThis.game?.user?.isGM?button("save-hero",this.saved?"Сохранён":"Сохранить в мире",!!this.saved):""}</div>`:""}

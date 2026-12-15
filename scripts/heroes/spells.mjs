@@ -55,7 +55,7 @@ function permanentSpells(ctx) {
   return [];
 }
 
-function configure(item, source, method, prepared = 1, ability) {
+export function configure(item, source, method, prepared = 1, ability) {
   const s = item.system;
   delete s.preparation;
   Object.assign(s, { method, prepared, sourceItem: source.type + ":" + source.system.identifier });
@@ -75,7 +75,7 @@ function configure(item, source, method, prepared = 1, ability) {
   return item;
 }
 
-function limitedCast(item, period, allowSlot = false) {
+export function limitedCast(item, period, allowSlot = false) {
   const s = item.system;
   s.uses = { max: "1", spent: 0, recovery: [{ period, type: "recoverAll" }] };
   for (const a of Object.values(s.activities)) {
@@ -278,6 +278,12 @@ export function prepareSpells(ctx) {
   restoreSlots(ctx);
   // Keep innate, independently recharging racial grants separate from class casting.
   const pool = [...list];
+  if (ctx.origin?.extended?.size) {
+    for (const id of ctx.origin.extended) {
+      const spell = catalog.spells.get(id);
+      if (spell && !pool.includes(spell)) pool.push(spell);
+    }
+  }
   if (classId === "warlock") pool.push(...linkedSpells(ctx, "expanded-spell-list", 10));
   pool.sort(byLevel);
   const known = new Set();

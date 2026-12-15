@@ -1,6 +1,9 @@
-import { progressClass, prepareFeatures } from "./progression.mjs";
+import { progressClass, prepareFeatures, originScores } from "./progression.mjs";
+import { chooseOrigin } from "../origins/selection.mjs";
+import { grantOriginItems, raceDocument } from "../origins/documents.mjs";
 import { raceOptions, replaceRace } from "./ancestry.mjs";
 import { prepareSpells } from "./spells.mjs";
+import { includeExtended } from "../origins/spell-grants.mjs";
 import { weaponBonus, weaponKitLoader } from "./weapon-kit.mjs";
 
 const CLASS_NAMES = {
@@ -13,7 +16,7 @@ export const isHeroPreview = actor => previews.has(actor);
 const saves = new WeakMap();
 const pending = new WeakMap();
 const entries = item => Object.values(item.system.advancement ?? {});
-const sourceId = item => item._stats?.compendiumSource ?? item.flags?.dnd5e?.sourceId;
+const sourceId = item => item._stats?.compendiumSource ?? item.flags?.dnd5e?.sourceId ?? item.flags?.["rebreya-gen"]?.catalogId;
 const normalize = uuid => uuid.replace(/^(Compendium\.dnd5e\.\w+)\.(\w+)$/, "$1.Item.$2");
 
 async function documents(name) {
@@ -152,12 +155,14 @@ function assemble(catalog, options, describe) {
   }
   function pickItem(id, label, pool, preferred) {
     const uuid = pick(id, label, pool.map(i => ({ id: sourceId(i), label: i.name })), preferred);
-    return catalog.get(uuid);
+    return context.origin.localSpells?.get(uuid) ?? catalog.get(uuid);
   }
-  const chosen = pick("race", "Раса", catalog.races, sourceId(race));
+  const origin = chooseOrigin({ pick, level, classId, defaultRace: sourceId(race), races: catalog.races,
+    scores: choices.originSource && choices.originSource !== "srd" ? originScores(actor, classId) : undefined });
+  const chosen = origin.id;
   const changedRace = chosen !== sourceId(race);
   if (changedRace) {
-    race = replaceRace({ actor, original: race, selected: catalog.get(chosen), entries, sourceId,
+    race = replaceRace({ actor, original: race, selected: origin.source === "srd" ? catalog.get(chosen) : raceDocument(origin), entries, sourceId,
       name, classLabel: CLASS_NAMES[classId] });
   }
   // A racial grant and a class spell can reference the same compendium item.
@@ -184,7 +189,7 @@ function assemble(catalog, options, describe) {
       active.set(key, item);
     }
     (item.flags ??= {}).dnd5e ??= {};
-    item.flags.dnd5e.sourceId = uuid;
+    if (!source.flags?.["rebreya-gen"]?.catalogId) item.flags.dnd5e.sourceId = uuid;
     if (advancement) {
       const origin = owner._id + "." + advancement._id;
       Object.assign(item.flags.dnd5e, { advancementOrigin: origin, advancementRoot: origin });
@@ -201,9 +206,10 @@ function assemble(catalog, options, describe) {
     sub.value = { document: current._id, uuid: sourceId(current) };
     owners.push(current);
   }
-  const context = { actor, catalog, classId, level, cls, race, changedRace, owners, initialSpells, selected,
+  const context = { actor, catalog, classId, level, cls, race, changedRace, owners, initialSpells, selected, origin, ids,
     entries, add, pick, pickItem, sourceId };
   progressClass(context);
+  if (origin.extended?.size) includeExtended(context);
   prepareSpells(context);
   prepareFeatures(context);
   const bonus = weaponBonus(level);
@@ -221,6 +227,7 @@ function assemble(catalog, options, describe) {
     });
   }
   (actor.flags ??= {})["rebreya-gen"] = { hero: { classId, level, choices: selected } };
+  grantOriginItems(context);
   return { actor, descriptors, weapons, bonus };
 }
 
