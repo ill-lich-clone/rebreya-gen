@@ -1,3 +1,4 @@
+import {livingShield,collateral} from "./origins/gladiator.mjs"
 import {share} from "./origins/rounding.mjs"
 import {tamedBy,endTaming} from "./origins/animals.mjs"
 import {deceivedBy,falseWeakness} from "./origins/persuasion.mjs"
@@ -3766,6 +3767,7 @@ class EncounterSimulator {
         if (hit && srdEvent(ctx,"preventHit",{target,action,attackPart,attackTotal,d20,cover,automatic:noRoll || rescued || automatic()})) hit=false
         if(actor.pendingSpite)finishSpite(ctx,target,hit)
         if(hit && !noRoll && state.originSentinels)target=takeHit(ctx,target)
+        if(hit && !noRoll && target.srdHold && target.srd?.origins?.rules.gladiator)target=livingShield(ctx,target)
         const critical = hit && state.options.useCriticalHits && !target.srd?.stopCritical && (automatic() || rollMode.criticalOnHit === true) &&
             !(target.srd?.origins && cancelCritical(ctx,target))
         const rollModeLabel = rollMode.reasons?.length
@@ -3778,6 +3780,8 @@ class EncounterSimulator {
         if(action.srd?.magazine!=null && action.tags.includes("scatter"))scatter(ctx,target,attackPart,d20,attackTotal,threshold)
         if(action.srd?.mastery==="axe" && !ranged)wideHit(ctx,target,attackPart,attackTotal,d20,threshold)
         if (!hit) {
+            if(action.srd?.arena && actor.srdHold)
+                collateral(ctx,actor.srdHold.target,this.rollDamageParts(roller,attackPart,action,{actor}))
             if(target.fireBrand)consumeMark(ctx,target,"fireBrand")
             if(quietHit && !quietMiss)this.reveal(state,actor)
             srdEvent(ctx,"miss",{target,action,attackPart,attackTotal})
@@ -3862,6 +3866,11 @@ class EncounterSimulator {
             damageType: damageSource.damageType ?? attackPart.damageType ?? action.damageType }
         if (weapon?.key==="wounding") woundHit(ctx,target,hitAction)
         const mitigation=srdEvent(ctx,"attackMitigation",{target,action:hitAction,attackPart,parts:rolledParts})
+        if(action.srd?.arena)collateral(ctx,actor.srdHold?.target,rolledParts)
+        if(ctx.splitWith){
+            collateral(ctx,ctx.splitWith,rolledParts,.5)
+            mitigation.multiplier*=.5
+        }
         if(ctx.rollAway)mitigation.multiplier*=.5
         if(ctx.circle && !ctx.circle.single)mitigation.multiplier*=.5
         const frost=!ranged && frostArmor(target)

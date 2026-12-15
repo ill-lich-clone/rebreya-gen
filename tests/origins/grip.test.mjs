@@ -114,3 +114,50 @@ test("Удушающая хватка может обернуть узкий п�
         if(converted)assert.equal(c.actor.conditions.find(x=>x.id==="exhaustion").sourceActionId,"choke")
     }
 })
+
+import {grapple} from "../../scripts/srd/equipment.mjs"
+function arena(strength=18,rank=1){
+    const c=wrestler(rule("gladiator"),rule("brawler"))
+    const {actor:a,target:t}=c
+    a.srd.strength=strength
+    a.abilityMods.str=Math.floor((strength-10)/2)
+    t.srd.sizeRank=rank
+    const other=c.enemy("second")
+    other.position={...t.position}
+    other.AC=11
+    c.opponent=other
+    grapple(c,t)
+    assert.equal(a.srdHold?.target,t)
+    c.receives=(bonus=20)=>c.sim.resolveAttackDamage(c.state,other,a,strike({attackBonus:bonus,damageFormula:"10"}),c.roller,c.roundStats)
+    return c
+}
+test("Гладиатор использует реальный размер захваченного противника, при промахе урон получает только он",()=>{
+    for(const [rank,str,loss] of [[0,18,0],[1,18,8],[2,18,0],[2,20,10],[3,20,0]]){
+        const c=arena(str,rank),{target,opponent}=c
+        assert.equal(!!c.resolve("gladiator"),loss>0,rank+" "+str)
+        assert.equal(target.currentHP,120-loss)
+        assert.equal(opponent.currentHP,120-loss)
+    }
+    const miss=arena()
+    miss.roll(.01)
+    assert.ok(miss.resolve("gladiator"))
+    assert.equal(miss.target.currentHP,115)
+    assert.equal(miss.opponent.currentHP,120)
+})
+test("Живой щит срабатывает только после попадания. Повторный захват переносит цель либо делит урон до сопротивлений",()=>{
+    for(const success of [true,false]){
+        const c=arena()
+        if(!success){
+            c.target.srd.escapeBonus=18
+            c.target.resistances=["bludgeoning"]
+        }
+        assert.equal(c.receives(-10),false)
+        assert.ok(c.actor.reactionAvailable)
+        assert.ok(c.receives())
+        assert.ok(!c.actor.reactionAvailable)
+        assert.equal(c.target.currentHP,success?110:118)
+        assert.equal(c.actor.currentHP,success?120:115)
+        assert.ok(c.receives())
+        assert.equal(c.actor.currentHP,success?110:105)
+    }
+})
