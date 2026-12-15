@@ -51,7 +51,13 @@ function resolverFixture(documents) {
   return async uuid => documents.get(uuid) ?? null;
 }
 
-test("system support is limited to dnd5e 5.2.x", () => {
+test("system support is limited to dnd5e 5.2.x and 6.0.x", () => {
+  for (const version of ["6.0.0", "6.0.6"]) {
+    assert.equal(supportsQuickEncounterSystem({ id: "dnd5e", version }).status, "supported");
+  }
+  for (const version of ["6.1.0", "6.0", "6.0.invalid", "7.0.0"]) {
+    assert.equal(supportsQuickEncounterSystem({ id: "dnd5e", version }).status, "unsupported-version");
+  }
   assert.deepEqual(supportsQuickEncounterSystem({ id: "dnd5e", version: "5.2.5" }),
     { status: "supported", systemId: "dnd5e", systemVersion: "5.2.5" });
   assert.equal(supportsQuickEncounterSystem({ id: "dnd5e", version: "5.1.9" }).status, "unsupported-version");
@@ -326,4 +332,173 @@ test("descriptive actions publish escaped plain text and commit only when a mess
   assert.match(content, /Камни &amp; пыль/);
   assert.deepEqual(await executeEnemyAction(action, { chatMessage: { create: async () => null } }),
     { status: "cancelled" });
+});
+
+function currentCard() {
+  const hero = actorFixture();
+  const activity = activityFixture({ uses: { max: 5, recovery: [{ period: "lr" }] } });
+  const item = itemFixture({ type: "equipment", activities: [activity] });
+  item.parent = hero;
+  activity.item = item;
+  const deltas = { item: { [item.id]: [
+    { keyPath: "system.activities.use.uses.spent", delta: 2 },
+    { keyPath: "system.uses.spent", delta: 1 },
+    { keyPath: "system.activities.other.uses.spent", delta: 5 }
+  ] } };
+  const message = { type: "usage", uuid: "ChatMessage.x", author: { id: "player-1" },
+    system: { item: { uuid: item.uuid }, activity: { id: activity.id, uuid: activity.uuid }, deltas },
+    flags: { dnd5e: { use: { consumed: deltas } } } };
+  const docs = new Map([hero, item, activity].map(doc => [doc.uuid, doc]));
+  const read = (patch = {}) => submissionFromChatMessage({ ...message, ...patch },
+    { party: [{ actorUuid: hero.uuid, actorId: hero.id }], submissions: {} },
+    { actors: new Map([[hero.id, hero]]), fromUuid: resolverFixture(docs) });
+  return { read, hero, activity, item, message, docs };
+}
+
+test("6.0 usage reads author, sources and just the current delta set", async () => {
+  const { read, hero, activity, item } = currentCard();
+  for (const flags of [undefined, {}]) {
+    const result = await read(flags ? { flags } : {});
+    assert.equal(result?.userId, "player-1");
+    assert.equal(result.actorUuid, hero.uuid);
+    assert.equal(result.id, "ChatMessage.x:" + item.uuid);
+    assert.equal(result.activityUuid, activity.uuid);
+    assert.equal(result.resource.spentCharges, 3);
+    assert.equal(result.difficultyReduction, 1.5);
+    assert.equal(result.chargeCountNeedsReview, false);
+  }
+});
+
+test("Activity links resolve the owning item, world Item links work and invalid links stay inert", async () => {
+  const { read, item, activity, docs } = currentCard();
+  const link = uuid => read({ type: "base", system: {}, flags: {}, content: "@UUID[" + uuid + "]" });
+  const result = await link(activity.uuid);
+  assert.equal(result?.itemUuid, item.uuid);
+  assert.equal(result.activityUuid, activity.uuid);
+  assert.equal(result.chargeCountNeedsReview, true);
+  docs.set("Item.world", itemFixture({ uuid: "Item.world" }));
+  assert.equal((await link("Item.world")).itemUuid, "Item.world");
+  assert.equal(await link("Actor.hero.Item.item-1.Activity.missing"), null);
+  assert.equal(await link("Actor.hero"), null);
+});
+
+test("6.0 does not submit follow-up rolls, private chat or a different actor's activity", async () => {
+  const { read, item, hero, message } = currentCard();
+  const content = "@UUID[" + item.uuid + "]";
+  for (const patch of [{ type: "damage" }, { type: "attack" }, { type: "save" }, { whisper: ["gm"] }, { blind: true }]) {
+    assert.equal(await read({ content, ...patch }), null);
+  }
+  assert.equal(await read({ system: { ...message.system, activity: { uuid: "Actor.other.Item.x.Activity.use" } } }), null);
+  hero.testUserPermission = () => assert.fail("must not check an absent author");
+  assert.equal((await read({ author: null })).actorUuid, "");
+  item.parent = actorFixture({ id: "other" });
+  assert.equal(await read({ content, speaker: { actor: hero.id } }), null);
+});
+
+test("5.2 cards reject follow-up rolls identified only by flags.dnd5e.roll.type", async () => {
+  const { read, item } = currentCard();
+  const legacy = { type: "base", system: {}, content: "@UUID[" + item.uuid + "]" };
+  for (const type of ["attack", "damage", "healing", "save"]) {
+    const flags = { dnd5e: { item: { uuid: item.uuid }, roll: { type } } };
+    assert.equal(await read({ ...legacy, flags }), null);
+  }
+  const flags = { dnd5e: { item: { uuid: item.uuid }, messageType: "usage", use: {} } };
+  assert.equal((await read({ ...legacy, flags })).itemUuid, item.uuid);
+});
+
+test("invalid UUID lookups are inert, legacy author IDs resolve without passing a string to the permission check", async () => {
+  const { item, hero } = currentCard();
+  const player = { id: "player-1" };
+  const session = { party: [{ actorUuid: hero.uuid, actorId: hero.id }] };
+  const message = { uuid: "ChatMessage.bad", user: player.id, content: "@UUID[" + item.uuid + "]" };
+  const deps = { users: new Map([[player.id, player]]), actors: new Map([[hero.id, hero]]) };
+  assert.equal(await submissionFromChatMessage(message, session, { ...deps, fromUuid() { throw Error("bad UUID"); } }), null);
+  hero.testUserPermission = user => user === player;
+  const result = await submissionFromChatMessage(message, session, { ...deps, fromUuid: () => item });
+  assert.equal(result.actorUuid, hero.uuid);
+});
+
+test("item-local device IDs select one exact Activity even with repeated labels and no source UUID", async () => {
+  const device = itemFixture({ id: "wand", uuid: "Actor.hero.Item.wand", activities: ["a", "b"].map(id =>
+    activityFixture({ id, uuid: "Actor.hero.Item.wand.Activity." + id })) });
+  const enemy = { ...actorFixture(), items: [{ id: "other", system: { activities: [activityFixture()] } }, device] };
+  const { actions } = await snapshotEnemyActor(enemy, [], { actorAdapter: { fromActor: () => ({
+    actions: [{ sourceId: "wand", id: "wand-b", name: "Use" }]
+  }) } });
+  assert.equal(actions[0].itemUuid, device.uuid);
+  assert.equal(actions[0].activityUuid, device.uuid + ".Activity.b");
+  assert.equal(actions[0].activityId, "b");
+});
+
+test("a stale exact Activity never falls through to the only remaining one", async () => {
+  let used = 0;
+  const item = itemFixture({ activities: [{ ...activityFixture(), use: async () => { used++; return {}; } }] });
+  const fromUuid = async uuid => uuid === item.uuid ? item : null;
+  for (const source of [{ activityId: "old" }, { activityUuid: item.uuid + ".Activity.old" }]) {
+    const result = await executeEnemyAction({ itemUuid: item.uuid, ...source }, { fromUuid });
+    assert.equal(result.status, "failed");
+  }
+  assert.equal(used, 0);
+});
+
+test("spending one charge of a seven-charge item at dawn costs half a point", async () => {
+  const hero = actorFixture();
+  const item = itemFixture({ type: "equipment", uses: { max: 7, recovery: [{ period: "dawn" }] } });
+  item.parent = hero;
+  const submission = await submissionFromChatMessage(messageFixture({ activityUuid: "", flags: {
+    use: { consumed: { item: { [item.id]: [{ keyPath: "system.uses.spent", delta: 1 }] } } }
+  } }), { party: [{ actorUuid: hero.uuid }], submissions: {} }, {
+    fromUuid: resolverFixture(new Map([[item.uuid, item]])), actors: { get: () => hero }
+  });
+  assert.equal(submission.difficultyReduction, 0.5);
+  assert.equal(submission.resource.dawnOnce, false);
+  assert.equal(submission.chargeCountNeedsReview, false);
+});
+
+test("the 6.0 use card prices the actual slot and ignores cantrip scaling, invalid values and plain links",async()=>{
+  const {read,item,message}=currentCard();
+  item.type="spell";
+  for(const [level,scaling,expected] of [[3,4,7],[3,3,6],[0,4,0],[1,8,9],[5,-1,5],[3,7,3],[4,1.5,4],[2,"bad",2]]) {
+    item.system.level=level;
+    const row=await read({system:{...message.system,scaling}});
+    assert.equal(row.resource.spellLevel,expected,String(scaling));
+    assert.equal(row.endsEncounter,expected>=7);
+    if(expected===6) assert.equal(row.difficultyReduction,9);
+    assert.equal(item.system.level,level);
+  }
+  item.system.level=3;
+  const row=await read({type:"base",system:{scaling:4},content:"@UUID["+item.uuid+"]",flags:{}});
+  assert.equal(row.resource.spellLevel,3);
+});
+
+test("SRD snapshot prices direct spell dice with level, beam count, damage parts and original formulas",async()=>{
+  const {srdSources}=await import("../scripts/srd/effects.mjs");
+  const actor=actorFixture({id:"mage",type:"npc"});
+  const damage={"disintegrate":75,"magic-missile":10.5,"scorching-ray":21,"ice-storm":23,"fire-bolt":11,"flame-strike":28};
+  actor.items=Object.keys(damage).map(key=>{
+    const {uuid,level}=srdSources.find(s=>s.key===key);
+    return {id:key,uuid:actor.uuid+".Item."+key,_stats:{compendiumSource:uuid},name:key,type:"spell",system:{level}};
+  });
+  const snapshot=await snapshotEnemyActor(actor,[{maxHP:60}]);
+  for(const [name,expected] of Object.entries(damage)){
+    const row=snapshot.actions.find(a=>a.name===name);
+    assert.ok(row,name);
+    assert.equal(row.metrics.expectedDamage,expected,name);
+    assert.equal(row.approximate,false);
+    if(name==="disintegrate")assert.equal(row.cost,15);
+  }
+  const kept=await snapshotEnemyActor(actor,[{maxHP:60}],{actorAdapter:{fromActor:()=>({actions:[
+    {id:"custom",type:"srd",srd:{key:"disintegrate"},damageFormula:"1d6+1"}
+  ]})}});
+  assert.equal(kept.actions[0].metrics.expectedDamage,4.5);
+});
+test("no compendium chat card and no commitment when the saved action was deleted or replaced",async()=>{
+  const itemUuid="Compendium.dnd5e.monsters.Actor.mage.Item.spell";
+  const action={itemUuid,activityUuid:itemUuid+".Activity.cast",activityId:"cast",name:"Spell"};
+  let posted=0;
+  for (const stale of [null,{uuid:itemUuid+".Activity.other",id:"other"}]) {
+    const result=await executeEnemyAction(action,{fromUuid:async()=>stale,chatMessage:{create:async()=>{posted++;return {uuid:"ChatMessage.stale"};}}});
+    assert.equal(result.status,"failed");
+  }
+  assert.equal(posted,0);
 });

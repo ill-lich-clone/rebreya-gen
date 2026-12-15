@@ -132,3 +132,41 @@ test("clear removes only the exact revision and basket fingerprint", async () =>
   assert.equal(actor.writes.at(-1), null);
   assert.equal(store.load(actor).rows.length, 0);
 });
+
+test("flush waits for a save already started by the timer and chains a later edit", async () => {
+  const actor = actorFixture();
+  const timers = [];
+  const store = new PurchaseDraftStore({ schedule: callback => { timers.push(callback); return callback; }, cancel() {} });
+  const original = actor.update.bind(actor);
+  let release;
+  const barrier = new Promise(resolve => { release = resolve; });
+  actor.update = async changes => { await barrier; return original(changes); };
+  const row = { rowId: "item", sourceUuid: "Item.x", name: "X", img: "", quantity: 2, unitPrice: { value: 1, denomination: "gp" } };
+  const edit = store.queueSave(actor, { rows: [row] }, { expectedRevision: 0 });
+  timers.shift()();
+  const flushing = store.flush(actor.id);
+  const later = store.queueSave(actor, { rows: [{ ...row, quantity: 4 }] }, { expectedRevision: 0 });
+  const latest = store.flush(actor.id);
+  release();
+  const [first, current, final, saved] = await Promise.all([edit, flushing, later, latest]);
+  assert.equal(current?.revision, first.revision);
+  assert.equal(saved.revision, 2);
+  assert.equal(final.rows[0].quantity, 4);
+  assert.equal(store.load(actor).rows[0].quantity, 4);
+});
+
+test("revision checks protect a document while another store awaits actor.update", async () => {
+  const actor = actorFixture();
+  const first = new PurchaseDraftStore();
+  const second = new PurchaseDraftStore();
+  let release;
+  const barrier = new Promise(resolve => { release = resolve; });
+  const original = actor.update.bind(actor);
+  actor.update = async changes => { await barrier; return original(changes); };
+  const left = first.save(actor, { rows: [] }, { expectedRevision: 0 });
+  const right = second.save(actor, { rows: [] }, { expectedRevision: 0 });
+  release();
+  await left;
+  await assert.rejects(right, PurchaseDraftConflictError);
+  assert.equal(actor.writes.length, 1);
+});

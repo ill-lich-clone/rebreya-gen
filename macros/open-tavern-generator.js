@@ -1,0 +1,1 @@
+RebreyaGen.openTavernGenerator();

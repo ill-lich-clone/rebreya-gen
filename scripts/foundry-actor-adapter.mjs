@@ -1,3 +1,26 @@
+import {chompSource} from "./combat/swallow-origin.mjs"
+import {glarePower,mummySequence} from "./combat/mummy-origin.mjs"
+import {duergarWeapon} from "./combat/duergar.mjs"
+import {swarmBite} from "./combat/swarm.mjs"
+import {npcPoison} from "./combat/monster-ammunition.mjs"
+import {rangedPair,separateSequences} from "./combat/monster-sequence.mjs"
+import {hitSaveData,gripData} from "./combat/monster-hit.mjs"
+import {monsterItem,linkMonsterDrain,tentacleReach,monsterPower,monsterOrigin,drainsStrength,dragonBreath,secondaryBreath,markDragonDamage,markLegendaryArea,fieryTouch,presenceForSequence,disabledSequence,legendaryDetect} from "./combat/monster-origin.mjs"
+import {actionsBySource,monsterActionCard} from "./combat/monster-coverage.mjs"
+import {srdRule} from "./srd/rules.mjs"
+import {normalizeWeapon,ordinaryWeaponActivity} from "./srd/weapon-action-profiles.mjs"
+import { weaponProfile } from "./srd/magic-weapons.mjs"
+import { applySrdFeatures, describeSrdItem } from "./srd/effects.mjs"
+import { spellMethod,slotFree,npcSpellCosts } from "./srd/components.mjs"
+import { isHeroPreview } from "./heroes/hero-factory.mjs"
+import {waterWeaponTags} from "./scene/water.mjs"
+import { feetPerUnit } from "./scene/units.mjs"
+import { abilityItems, abilityArmor, adjusted } from "./srd/ability-items.mjs"
+import { deviceSources } from "./srd/equipment.mjs"
+import { getAbilityMods, getSaveBonuses, statValue, equipmentAC } from "./combat/actor-stats.mjs"
+import { availableWeapon, unarmedStrike } from "./combat/equipped.mjs"
+import { activityCosts } from "./combat/resources.mjs"
+import { blessFields } from "./combat/bless.mjs"
 import { CombatActionModel, CombatantModel, clampInteger, cleanFormula } from "./combat-simulator.mjs"
 import { normalizeCr } from "./encounter-math.mjs"
 
@@ -50,14 +73,16 @@ class FoundryActorAdapter {
 
     static fromToken(token, { team = null } = {}) {
         const document = token?.document ?? token
-        const actor = token?.actor ?? document?.actor ?? null
+        let actor
+        try { actor=token?.actor ?? (document!==token ? document?.actor : null) }
+        catch { return null }
         if (!actor) return null
         const grid = getTokenGridData(document)
         const position = getTokenGridPosition(document, grid)
         const size = getTokenSize(document, actor)
 
         return this.fromActor(actor, {
-            team: team ?? inferTeam(actor),
+            team: team ?? (document?.disposition===1 ? "party" : document?.disposition===-1 ? "enemy" : inferTeam(actor)),
             tokenId: document?.id ?? token?.id ?? "",
             quantity: 1,
             source: {
@@ -69,31 +94,53 @@ class FoundryActorAdapter {
         })
     }
 
-    static fromActor(actor, { team = null, tokenId = "", quantity = 1, source = {} } = {}) {
+    static fromActor(actor, { team = null, tokenId = "", quantity = 1, source = {}, trial = false } = {}) {
         const inferredTeam = team ?? inferTeam(actor)
         const level = getActorLevel(actor)
-        const cr = normalizeCr(actor?.system?.details?.cr ?? actor?.system?.details?.cr?.value ?? actor?.system?.details?.challenge, "")
-        const maxHP = getActorMaxHP(actor, { team: inferredTeam, cr, level })
+        const details = actor?.system?.details
+        const rating = details?.cr?.value ?? details?.cr ?? details?.challenge
+        const cr = rating == null || rating === "" ? "" : normalizeCr(rating, "")
+        const items=collectionContents(actor?.items)
+        const devices=deviceSources(items)
         const abilities = getAbilityMods(actor)
-        const saveBonuses = getSaveBonuses(actor)
+        const gear=abilityItems(actor,devices.origins,abilities)
+        const dice=actor.type==="character" ? level : statValue(actor.system?.attributes?.hd?.max,0)
+        const health=gear?.con?.delta ? gear.con.delta*dice : 0
+        const originalHP=getActorMaxHP(actor,{team:inferredTeam,cr,level})
+        const maxHP=Math.max(1,originalHP+health)
         const proficiencyBonus = getProficiencyBonus(actor, level, cr)
-        const passiveEffects = getActorPassiveEffects(actor, { level, proficiencyBonus })
-        const actions = getActorActions(actor, {
+        const saveBonuses = getSaveBonuses(actor, abilities, proficiencyBonus,gear)
+        const context = {
+            paladin:paladinClass(actor,items),
+            spellStats:new WeakMap(),items,gear,
             team: inferredTeam,
             cr,
             level,
             abilityMods: abilities,
             saveBonuses,
             proficiencyBonus
-        })
+        }
+        const passiveEffects = getActorPassiveEffects(actor,context)
+        const actions = getActorActions(actor, context)
         const warnings = []
 
-        if (!actions.length) warnings.push("не удалось распознать действия")
+        if (!actions.length) warnings.push("не удалось распознать действия. Добавлена расчётная «Базовая атака».")
         if (!actor?.system?.attributes?.hp) warnings.push("не удалось распознать HP")
         if (Array.isArray(source.warnings)) warnings.push(...source.warnings)
-        const movement = getActorMovement(actor)
+        const attributes=actor.system?.attributes ?? {}
+        const conditions=getActorConditions(actor)
+        const exhaustion=conditions.find(c=>c.id==="exhaustion")?.level ?? 0
+        const movement=actorMovement(actor,attributes.movement,exhaustion)
+        const hp=attributes.hp
+        const zero=readNumber(hp?.value,maxHP)<=0
+        const death=zero ? attributes.death : null
+        const stable=zero && (conditions.some(c=>c.id==="stable") || death?.success>=3)
+        const prepared=exhaustion>=4 && (actor.hasConditionEffect?.("halfHealth") ?? Number.isFinite(hp?.effectiveMax))
+        const hpAdjustment=readNumber(hp?.tempmax,0)
+        const base=prepared ? (maxHP-hpAdjustment)*2 : maxHP-hpAdjustment
+        const raw=actor._source?.system?.attributes?.hp?.max
 
-        return new CombatantModel({
+        const fighter = new CombatantModel({
             id: actor.uuid || actor.id,
             baseId: actor.uuid || actor.id,
             name: actor.name ?? "Участник",
@@ -102,19 +149,29 @@ class FoundryActorAdapter {
             tokenId,
             img: source.img || actor.img || "icons/svg/mystery-man.svg",
             maxHP,
-            currentHP: readNumber(actor?.system?.attributes?.hp?.value, maxHP),
+            baseMaxHP:(prepared && raw===base+1 ? raw : base)+hpAdjustment,
+            hpAdjustment,
+            currentHP: health && !zero ? Math.max(1,readNumber(hp?.value,originalHP)+health) : readNumber(hp?.value,originalHP),
+            dead:death?.failure>=3 || conditions.some(c=>c.id==="dead"),
+            lifeState:stable ? "stable" : undefined,
+            deathSuccesses:stable ? 0 : death?.success,
+            deathFailures:death?.failure>=3 ? 3 : stable ? 0 : death?.failure,
             tempHP: readNumber(actor?.system?.attributes?.hp?.temp, 0),
-            AC: getActorAC(actor, { team: inferredTeam, cr, level }),
-            initiativeBonus: readNumber(actor?.system?.attributes?.init?.mod, abilities.dex ?? 0),
+            AC: getActorAC(actor, context),
+            initiativeBonus: Number.isFinite(attributes.init?.total)
+                ? adjusted(attributes.init.total,gear?.dex?.delta)
+                : readNumber(adjusted(attributes.init?.mod,gear?.dex?.delta), abilities.dex ?? 0),
             proficiencyBonus,
             saveBonuses,
             abilityMods: abilities,
+            strength:gear?.str?.value ?? actor.system?.abilities?.str?.value,
             movement,
             cr,
             level,
             quantity: quantity || source.count || 1,
             position: source.position,
             size: source.size ?? getActorSize(actor),
+            depth: source.depth ?? actor.prototypeToken?.depth ?? 1,
             actions: actions.length ? actions : [buildFallbackAction({ team: inferredTeam, cr, level, abilityMods: abilities, proficiencyBonus })],
             riders: getActorRiders(actor, {
                 level,
@@ -128,11 +185,38 @@ class FoundryActorAdapter {
             resistances: getTraitValues(actor, "dr"),
             vulnerabilities: getTraitValues(actor, "dv"),
             immunities: getTraitValues(actor, "di"),
-            conditions: getActorConditions(actor),
+            conditions: conditions.filter(c=>c.id!=="stable" && c.id!=="dead"),
             conditionImmunities: getTraitValues(actor, "ci"),
             passiveEffects,
-            warnings
+            warnings,
+            refuge: actor.flags?.["rebreya-gen"]?.refuge,
+            stealth: adjusted(actor.system?.skills?.ste?.total,gear?.dex?.delta),
+            passivePerception: adjusted(actor.system?.skills?.prc?.passive,gear?.wis?.delta),
+            senses: actor.system?.attributes?.senses
         })
+        applySrdFeatures(fighter, actor, {CombatActionModel, items, devices, gear, spellStats:context.spellStats, preview:trial && isHeroPreview(actor),
+            proficiency:item=>getItemProficiencyBonus(item,actor,context),
+            monsterSave:(item,id)=>readMonsterSave(item,actor,context,id),
+            resolveCost:(formula,item,activity)=>resolveFormulaReferences(formula,actor,context,item,activity)})
+        if (context.paladin.level && fighter.actions.some(a=>a.effect?.kind==="lay-on-hands" && !a.srd?.key))
+            fighter.warnings.push("Наложение рук — упрощённое лечение по уровню паладина. Без карточки умения весь запас доступен за одно применение.")
+        if (fighter.srd?.kind==="ooze" && fighter.actions.some(a=>a.srd?.split)) fighter.srd.split=true
+        if (fighter.srd && monsterOrigin(actor)==="z85EsGS2GVWj46qE" && fighter.actions.some(a=>
+            a.srd?.key==="guardian-shield" && a.executable && !a.disabled)) fighter.srd.guardianShield=true
+        if (monsterOrigin(actor)==="qZyLwdx7lj5d1wfD" && fighter.srd)
+            fighter.srd.tendrilsSpent=fighter.actions.find(a=>a.srd?.tendril)?.srd.spent
+        if (fighter.srd?.ammoKinds?.includes("thrown")) addThrownSequences(fighter,actor,context)
+        if (actor.type==="npc" && items.length) {
+            const owner=monsterOrigin(actor),byId=actionsBySource(fighter)
+            for (const item of items) {
+                if (item.type==="spell" || !item.system?.activities) continue
+                const activities=collectionContents(item.system.activities)
+                const card=monsterActionCard(owner,item,activities,byId,fighter.srd?.monster)
+                if (card && !card.mapped && !card.via && activities.some(a=>a && !a.disabled))
+                    fighter.warnings.push((item.name || card.key)+" — нет отдельного действия в симуляторе")
+            }
+        }
+        return fighter
     }
 
     static fromManualRow(row = {}, team = "enemy") {
@@ -175,8 +259,11 @@ class FoundryActorAdapter {
 }
 
 function getActorActions(actor, context) {
-    const items = collectionContents(actor?.items)
-    const actions = collectionContents(actor?.items)
+    const items = context.items
+    context={...context,charismaWeapon:hasCharismaWeaponFeature(actor,items),
+        crossbowExpert:items.some(i=>i.type==="feat" && i.system?.identifier==="crossbow-expert"),
+        gunner:items.some(i=>i.type==="feat" && i.system?.identifier==="gunner")}
+    const actions = items
         .filter(item => isSupportedActionItem(item))
         .flatMap(item => mapItemActions(item, actor, context))
         .filter(Boolean)
@@ -187,6 +274,10 @@ function getActorActions(actor, context) {
         ])
         .filter(Boolean)
 
+    if (!actions.length && (actor?.type==="character" ||
+        items.some(i=>i.type==="weapon" && !availableWeapon(i)))) {
+        actions.push(new CombatActionModel(unarmedStrike(context)))
+    }
     const actionSet = actor?.type === "npc"
         ? applyNpcMultiattack(actions, actor, context)
         : applyExtraAttack(actions, actor, context)
@@ -246,8 +337,8 @@ function getActorRiders(actor, context = {}) {
     return dedupeRiders([...divineSmites, ...radiantSoul])
 }
 
-function getActorPassiveEffects(actor, context = {}) {
-    const itemPassives = collectionContents(actor?.items)
+function getActorPassiveEffects(actor, context) {
+    const itemPassives = context.items
         .flatMap(item => [
             mapRelentlessRagePassive(item, actor, context),
             mapGreatWeaponMasterPassive(item, actor, context),
@@ -270,7 +361,7 @@ function getDerivedClassPassiveEffects(actor, context = {}) {
 }
 
 function mapLayOnHandsAction(actor, context = {}, existingActions = []) {
-    const paladinLevel = getPaladinLevel(actor) || 0
+    const paladinLevel = context.paladin.level
     if (paladinLevel < 1) return null
     if (existingActions.some(action => hasActionTag(action, "lay-on-hands") || normalizeText(action?.name).includes("lay on hands") || normalizeText(action?.name).includes("\u043d\u0430\u043b\u043e\u0436\u0435\u043d\u0438\u0435 \u0440\u0443\u043a"))) return null
 
@@ -279,7 +370,7 @@ function mapLayOnHandsAction(actor, context = {}, existingActions = []) {
         id: `${actor?.uuid || actor?.id || "paladin"}-lay-on-hands`,
         name: "Lay on Hands",
         type: "heal",
-        actionSlot: "bonus",
+        actionSlot: context.paladin.rules==="2014" ? "action" : "bonus",
         healingFormula: String(pool),
         range: 5,
         uses: 1,
@@ -297,8 +388,8 @@ function mapLayOnHandsAction(actor, context = {}, existingActions = []) {
 }
 
 function mapAuraOfProtectionPassive(actor, context = {}) {
-    const paladinLevel = getPaladinLevel(actor) || 0
-    if (paladinLevel < 7) return null
+    const paladinLevel = context.paladin.level
+    if (paladinLevel < 6) return null
     const charismaBonus = Math.max(1, readNumber(context?.abilityMods?.cha ?? getAbilityMods(actor).cha, 0))
     return {
         id: `${actor?.uuid || actor?.id || "paladin"}-aura-of-protection`,
@@ -308,7 +399,7 @@ function mapAuraOfProtectionPassive(actor, context = {}) {
         sourceName: "Aura of Protection",
         auraRadius: paladinLevel >= 18 ? 30 : 10,
         saveBonusFormula: String(charismaBonus),
-        saveAbilities: ["str", "dex", "con", "int", "wis", "cha"],
+        saveAbilities: ["str", "dex", "con", "int", "wis", "cha", "death"],
         tags: ["feature", "paladin", "aura", "saveBonus"]
     }
 }
@@ -339,7 +430,10 @@ function dedupeRiders(riders) {
 
 function isDivineSmiteItem(item) {
     if (!["feat", "spell"].includes(item?.type)) return false
+    const source=describeSrdItem(item)
+    if (source) return source.key==="divine-smite"
     const raw = `${item?.system?.identifier ?? ""} ${item?.identifier ?? ""} ${item?.name ?? ""}`.toLowerCase()
+    if (/radiant-strikes|improved[ -]?divine[ -]?smite|улучшенная божественная кара/.test(raw)) return false
     const text = normalizeText(`${raw} ${stripHtml(item?.system?.description?.value ?? "")}`)
     return raw.includes("divinesmite")
         || raw.includes("divine-smite")
@@ -355,12 +449,11 @@ function mapRadiantSoulRider(item, actor, context = {}) {
     if (!isRadiantSoulItem(item)) return null
 
     const level = clampInteger(context.level || getActorLevel(actor), 1, 20, 1)
+    const abilityMods = context.abilityMods ?? getAbilityMods(actor)
+    const proficiencyBonus = context.proficiencyBonus ?? getProficiencyBonus(actor, level, context.cr ?? "")
     const riderContext = {
-        ...context,
-        level,
-        abilityMods: context.abilityMods ?? getAbilityMods(actor),
-        saveBonuses: context.saveBonuses ?? getSaveBonuses(actor),
-        proficiencyBonus: context.proficiencyBonus ?? getProficiencyBonus(actor, level, context.cr ?? "")
+        ...context, level, abilityMods, proficiencyBonus,
+        saveBonuses: context.saveBonuses ?? getSaveBonuses(actor, abilityMods, proficiencyBonus)
     }
     const damageParts = collectionContents(item?.system?.activities)
         .flatMap(activity => getActivityDamageParts(activity, item, actor, riderContext))
@@ -414,7 +507,7 @@ function mapRelentlessRagePassive(item, actor, context = {}) {
         saveAbility: "con",
         dc: 10,
         barbarianLevel,
-        restoreFormula: String(barbarianLevel * 2),
+        restoreFormula: describeSrdItem(item)?.key==="relentless-rage" ? "1" : String(barbarianLevel * 2),
         tags: ["passive", "rage", "relentless-rage"]
     }
 }
@@ -507,7 +600,7 @@ function isPreparedOrAlwaysSpell(item, actor) {
     if (prepared > 0) return true
     if (item?.system?.preparation?.prepared === true) return true
 
-    const method = String(item?.system?.method ?? item?.system?.preparation?.mode ?? "").toLowerCase()
+    const method = spellMethod(item)
     if (["always", "atwill", "innate", "pact"].includes(method)) return true
 
     return false
@@ -521,9 +614,7 @@ function spellConsumesSlot(item) {
     if (item?.type !== "spell") return false
     if (getSpellLevel(item) <= 0) return false
 
-    const method = String(item?.system?.method ?? item?.system?.preparation?.mode ?? "").toLowerCase()
-    if (["atwill", "innate"].includes(method)) return false
-    return true
+    return !slotFree(item)
 }
 
 function mapRageAction(item, actor, context) {
@@ -675,29 +766,13 @@ function mapKnownSpellEffectAction(item, actor, context = {}) {
         sourceImg: item?.img ?? "",
         targetCount: 1,
         targetMode: "self",
-        range: readNumber(item?.system?.range?.value, 30),
+        range: rangeFeet(item, null, 30),
         atWill: false,
         consumesResource: consumesSpellSlot,
         tags: ["spell", "effect", "concentration", kind]
     }
 
-    if (kind === "bless") return new CombatActionModel({
-        ...base,
-        targetCount: 3,
-        targetMode: "allies",
-        range: 30,
-        effect: {
-            kind,
-            label: item?.name || "Bless",
-            concentration: true,
-            durationRounds: 10,
-            targetTeam: "allies",
-            attackBonusFormula: "1d4",
-            saveBonusFormula: "1d4",
-            upcastTargets: true,
-            tags: ["concentration", "buff", "bless"]
-        }
-    })
+    if (kind === "bless") return new CombatActionModel({ ...base, ...blessFields(item?.name) })
 
     if (kind === "hunters-mark") return new CombatActionModel({
         ...base,
@@ -707,7 +782,7 @@ function mapKnownSpellEffectAction(item, actor, context = {}) {
             kind,
             label: item?.name || "Hunter's Mark",
             concentration: true,
-            durationRounds: 100,
+            durationRounds: 600,
             targetTeam: "enemy",
             applyToCaster: true,
             weaponDamageParts: [{ formula: "1d6", type: "" }],
@@ -879,23 +954,341 @@ function isTwilightSanctuaryItem(item) {
         || (text.includes("svyatil") && (text.includes("sumerech") || text.includes("provedenie-energii") || text.includes("provedenie energii")))
 }
 
+function linkedMonsterSave(activities,item,actor,context,skip) {
+    if (actor?.type!=="npc" || item.type!=="weapon" || item.system?.source?.rules!=="2014"
+        || !activities.some(a=>getActivityType(a)==="attack")) return
+    for (const activity of activities) {
+        if (activity.disabled || getActivityType(activity)!=="save" || skip?.has(activity.id ?? activity._id)) continue
+        const ability=getActivitySaveAbility(activity)
+        if (!ability) continue
+        const statuses=new Set()
+        const effects=collectionContents(item.effects)
+        for (const link of collectionContents(activity.effects)) {
+            const effect=effects.find(e=>(e.id ?? e._id)===(link._id ?? link.id))
+            for (const status of collectionContents(effect?.statuses)) statuses.add(status)
+        }
+        const parts=collectionContents(activity.damage?.parts).map(part=>({
+            formula:getDamagePartFormula(part),type:getDamagePartType(part)
+        })).filter(p=>p.formula)
+        const check=hitSaveData(actor,item,activity,parts,statuses,activities)
+        if (!check) continue
+        check.damageParts=resolveDamageParts(check.damageParts,actor,context,item,activity)
+        check.ability=ability
+        const dc=activity.save.dc
+        check.dc=check.sleep && dc?.value==null && Number(dc?.formula)>0 ? Number(dc.formula) :
+            getActivitySaveDC(activity,actor,context,item)
+        return {activity,check}
+    }
+}
+
+// The generic effect/reaction recognizers also handle homebrew spells
+// without an SRD grant. Preserve their actual NPC use limit at import.
+function priceGenericSpell(action,item,actor,context) {
+    if (actor?.type!=="npc" || !slotFree(item) || describeSrdItem(item)) return action
+    const costs=npcSpellCosts(item,actor,(formula,doc,activity)=>resolveFormulaReferences(formula,actor,context,doc,activity))
+    return costs?.length ? new CombatActionModel({...action,costs}) : action
+}
+
+function readMonsterSave(item,actor,context,id) {
+    const activity=collectionContents(item.system.activities).find(a=>a.type==="save" && !a.disabled && (a.id ?? a._id)===id)
+    if (!activity) return
+    const ability=getActivitySaveAbility(activity)
+    const dc=getActivitySaveDC(activity,actor,context,item)
+    if (!ability || !Number.isFinite(dc)) return
+    const parts=getActivityDamageParts(activity,item,actor,context).map(({type,formula})=>({type,formula}))
+    const radius=readFormulaNumber(activity.target?.template?.size,actor,context,0,item,activity)
+    return {ability,dc,parts,...(radius>0 && {radius,half:isSaveHalfActivity(activity,item)})}
+}
+
+function bodyPower(specific,activity,activities,item,actor,context) {
+    const find=id=>activities.find(a=>!a.disabled && (a.id ?? a._id)===id)
+    const part=a=>a && getActivityDamageParts(a,item,actor,context)[0]
+    const hit=part(activity)
+    if (!hit) return
+    const data={...specific,hit,ability:getActivitySaveAbility(activity)}
+    if (specific.inBody==="air") {
+        const other=find("k9fqQYuxbnT3pwT3")
+        const rock=part(find("NrSJOK3Mb0qPtERy"))
+        // The 2014 item references an absent object-collision activity and
+        // repeats the main damage on both auxiliary rolls.
+        if (rock && rock.formula!=="3d8") data.collision=rock
+        if (other) data.collisionDC=getActivitySaveDC(other,actor,context,item)
+    } else {
+        const check=find("QoSOLmJfjlxffpld")
+        const dc=check?.check?.dc
+        data.escapeDC=readFormulaNumber(dc?.value ?? dc?.formula,actor,context,14,item,check)
+        data.start=part(find("3Ed1FjdlOVvPPqS8"))
+    }
+    return data
+}
+
+function mapMonsterPower({activity,key,specific,rider,check:save,bite,attack},activities,item,actor,context) {
+    if (key==="monster-teleport" && collectionContents(activity.consumption?.targets).some(t=>t.type==="spellSlots")) return
+    if (key==="swallow") {
+        if (collectionContents(activity.consumption?.targets).some(t=>t.type==="spellSlots") ||
+            [rider,save].some(a=>a && (a.uses?.max || collectionContents(a.consumption?.targets).length))) return
+        const parts=getActivityDamageParts(rider,item,actor,context)
+        if (!parts.length || parts.some(p=>!p.formula || getDamagePartType(p)!=="acid")) return
+        const saveDC=save ? getActivitySaveDC(save,actor,context,item) : specific.saveDC
+        if (save && (getActivitySaveAbility(save)!=="con" || !(saveDC>0))) return
+        specific={...specific,saveDC,acid:joinFormulaParts(parts.map(p=>p.formula))}
+    }
+    if ((specific?.innateVeil || key==="variable-illumination" || key==="consume-life" || key==="quasit-scare") &&
+        [activity,rider].some(a=>a && collectionContents(a.consumption?.targets).some(t=>t.type==="spellSlots"))) return
+    if (key==="consume-life" || key==="quasit-scare") {
+        if (getActivitySaveAbility(activity)!==(key==="consume-life"?"con":"wis")) return
+        if (rider) {
+            const healing=getActivityHealingFormula(rider,item)
+            if (!healing) return
+            const prices=collectionContents(rider.consumption?.targets)
+            const healingCosts=prices.length || rider.uses?.max ? activityCosts(item,rider,actor,prices,
+                formula=>resolveFormulaReferences(formula,actor,context,item,rider)) : []
+            specific={...specific,healing,healingCosts}
+        }
+    }
+    if (key==="divine-eminence") {
+        const prices=collectionContents(activity.consumption?.targets)
+        if (prices.length!==1 || prices[0].type!=="spellSlots" || Number(prices[0].value)!==1 ||
+            Number(prices[0].target)!==1 || prices[0].scaling?.mode!=="level") return
+        const ids=["PaQtao21YjjGVqKB","tfpaZ6OFBFw27RbT","PgUQuuROJAyV6QEP"]
+        const eminence={}
+        for (const e of collectionContents(item.effects)) {
+            const n=ids.indexOf(e.id??e._id)+1
+            if (!n || e.disabled || n>Number(activity.consumption.scaling?.max||3)) continue
+            const part=collectionContents(e.system?.changes??e.changes).find(p=>p.key==="system.bonuses.mwak.damage")
+            const dice=/^(\d+d\d+)\[radiant\]$/i.exec(String(part?.value??""))
+            if (dice) eminence[n]=dice[1]
+        }
+        if (!Object.keys(eminence).length) return
+        specific={...specific,eminence}
+    }
+    if (specific?.native && (specific.ability && specific.ability!==getActivitySaveAbility(activity) ||
+        !specific.eminence &&
+        collectionContents(activity.consumption?.targets).some(t=>t.type==="spellSlots"))) return
+    if (specific?.inBody) {
+        specific=bodyPower(specific,activity,activities,item,actor,context)
+        if (!specific) return
+    }
+    if (key==="djinni-whirlwind") {
+        const find=id=>activities.find(a=>!a.disabled && (a.id ?? a._id)===id)
+        const save=find("HFesW3NEjtAzAnz1"),move=find("gtStP2vVpkp7MMw5"),pull=find("LlBHDTeLFiSXeSPL")
+        if (!save) return
+        const dc=pull?.check?.dc
+        const template=activity.target?.template
+        specific={...specific,saveDC:getActivitySaveDC(save,actor,context,item),ability:getActivitySaveAbility(save),
+            escapeDC:readFormulaNumber(dc?.value ?? dc?.formula,actor,context,18,item,pull),
+            radius:readFormulaNumber(template?.size,actor,context,5,item,activity),
+            height:readFormulaNumber(template?.height,actor,context,30,item,activity),
+            moveRange:move ? rangeFeet(item,move,60) : 0}
+    }
+    const rule=srdRule(key), uses=item.system.uses ?? {}
+    const id=item.id ?? item._id
+    const recharge=getRechargeValue(uses,item.system.recharge)
+    const web=key==="monster-web"
+    const check=web && activities.find(a=>a.type==="check")
+    const dc=check?.check?.dc
+    const saveDC=web ? readFormulaNumber(dc?.value ?? dc?.formula,actor,context,12,item,check) :
+        getActivitySaveDC(activity,actor,context,item)
+    const costs=specific?.eminence ? [] : activityCosts(item,activity,actor,collectionContents(activity.consumption?.targets).filter(t=>
+        !(recharge && t.type==="itemUses" && !t.target)),formula=>resolveFormulaReferences(formula,actor,context,item,activity))
+    if ((specific?.teleport==="unicorn" || key==="stunning-screech") && !costs.some(c=>c.key==="uses:"+id && c.cost>0 && !c.error)) return
+    if (specific?.spores) {
+        const hit=activities.find(a=>!a.disabled && (a.id??a._id)===specific.spores && a.type==="damage" &&
+            a.activation?.type==="special")
+        const part=collectionContents(hit?.damage?.parts)[0]
+        const formula=part && resolveFormulaReferences(getDamagePartFormula(part),actor,context,item,hit)
+        if (!formula || getDamagePartType(part)!=="poison") return
+        specific={...specific,formula}
+    }
+    if (specific?.monsterField) {
+        const template=activity.target?.template
+        const radius=readFormulaNumber(template?.size,actor,context,0,item,activity)
+        if (template?.type!=="radius" || !(radius>0 && Number.isFinite(radius))) return
+        if (key!=="kraken-ink" && !costs.some(c=>c.key==="uses:"+id && c.cost>0 && !c.error)) return
+        specific={...specific,radius}
+        if (specific.fieldSave) {
+            const check=activities.find(a=>!a.disabled && (a.id??a._id)===specific.fieldSave &&
+                a.type==="save" && a.activation?.type==="special")
+            if (!check || getActivitySaveAbility(check)!=="con") return
+            const dc=getActivitySaveDC(check,actor,context,item)
+            if (!(dc>0)) return
+            specific={...specific,saveDC:dc,ability:"con"}
+            if (key==="kraken-ink") {
+                const part=collectionContents(check.damage?.parts)[0]
+                const formula=part && resolveFormulaReferences(getDamagePartFormula(part),actor,context,item,check)
+                if (!formula || getDamagePartType(part)!=="poison" || check.damage.onSave!=="half") return
+                specific={...specific,formula}
+            }
+        }
+    }
+    if (specific?.continueSong) {
+        const bonus=activities.find(a=>!a.disabled && (a.id??a._id)===specific.continueSong &&
+            a.activation?.type==="bonus" && a.type==="utility" && !collectionContents(a.consumption?.targets).length)
+        specific={...specific,continueSong:bonus ? bonus.uuid || id+"-"+specific.continueSong : null}
+    }
+    if (specific?.pulse) {
+        const radius=readFormulaNumber(activity.target?.template?.size,actor,context,0,item,activity)
+        if (!(radius>0 && Number.isFinite(radius)) ||
+            specific.ability && (getActivitySaveAbility(activity)!==specific.ability || !(saveDC>0)) ||
+            collectionContents(activity.consumption?.targets).some(t=>t.type==="spellSlots")) return
+        specific={...specific,radius}
+    }
+    if (specific?.smother) {
+        const crush=activities.find(a=>(a.id??a._id)==="tXy9M85ms0HKs6R0" && !a.disabled &&
+            a.activation?.type==="special" && a.type==="damage")
+        const part=collectionContents(crush?.damage?.parts)[0]
+        const formula=part && resolveFormulaReferences(getDamagePartFormula(part),actor,context,item,crush)
+        if (!formula || getDamagePartType(part)!=="bludgeoning") return
+        const link=collectionContents(actor.items).find(i=>(i.id??i._id)==="Jwm0r4Us1rwS6XfV")
+        const transfer=link && monsterItem(link,monsterOrigin(actor),"0npeEcwmiVMdwGMV") &&
+            collectionContents(link.system.activities).some(a=>!a.disabled && (a.id??a._id)==="zCjol5maXdc3qylg" &&
+                a.activation?.type==="special" && a.type==="damage")
+        specific={...specific,crush:formula,transfer:transfer ? link.name : ""}
+    }
+    if (specific?.spittle) {
+        const radius=readFormulaNumber(activity.target?.template?.size,actor,context,0,item,activity)
+        if (!(radius>0 && saveDC>0)) return
+        specific={...specific,radius}
+    }
+    if (specific?.tendril) {
+        const card=collectionContents(actor.items).find(t=>(t.id??t._id)==="hQLj7Zzuva4M9KzH")
+        const check=collectionContents(card?.system?.activities).find(a=>(a.id??a._id)==="tmKWsSAfWOtSqU7h" && !a.disabled)
+        if (card && (!check || card.system.source?.rules!=="2014")) return
+        const uses=card?.system?.uses
+        specific={...specific,limit:clampInteger(uses?.max,1,6,6),spent:clampInteger(uses?.spent,0,6,0),
+            breakDC:readFormulaNumber(check?.check?.dc?.formula,actor,context,15,card,check)}
+    }
+    const normal=rangeFeet(item,activity,rule.range || 30)
+    return new CombatActionModel({
+        id:activity.uuid || id+"-"+(activity.id ?? activity._id), name:item.name, sourceName:item.name,
+        sourceId:id,sourceUuid:item.uuid,img:item.img,type:"srd",actionSlot:activity.activation?.type || "action",
+        legendaryCost:activity.activation?.type==="legendary"?activity.activation.value:1,
+        range:specific?.pulse || specific?.monsterField ? specific.radius : specific?.native ? normal : specific?.teleport ? normal : bite ? rangeFeet(bite,attack,5) : web ? normal*2 : key==="djinni-whirlwind" || specific?.mutualGaze || key==="quasit-scare" || key==="consume-life" ? normal : rule.range,
+        saveAbility:specific?.ability ?? (specific?.mutualGaze ? getActivitySaveAbility(activity) : rule.ability),saveDC:specific?.saveDC ?? saveDC,
+        attackBonus:web || specific?.gripStrike ? getActivityAttackBonus(activity,item,actor,context) : 0,
+        isAoE:!!rule.size,aoeShape:rule.shape,areaSize:specific?.spittle ? specific.radius : rule.size,targetCount:rule.size ? 20 : 1,
+        areaOrigin:rule.shape==="cone"?"self":"",aoeAngle:90,
+        costs:recharge ? costs.filter(c=>c.key!=="uses:"+id) : costs,
+        recharge,rechargeKey:recharge?item.uuid || id:"",rechargeCharged:!recharge || !uses.max || getUsesRemaining(uses)>0,
+        tags:specific?.gripStrike ? ["feature","weaponAttack","melee","mwak"] : web ? ["feature","weaponAttack","ranged","rwak"] : ["feature"],
+        srd:{key,...specific,...(web && {normalRange:normal})}
+    })
+}
+
 function mapItemActions(item, actor, context) {
+    if (item?.type==="weapon" && !availableWeapon(item)) return []
     if (!isPreparedOrAlwaysSpell(item, actor)) return []
     if (isRadiantSoulItem(item) || isRelentlessRageItem(item) || isGreatWeaponMasterItem(item) || isRecklessAttackItem(item) || isRageBeyondDeathItem(item) || isWoundedRageItem(item)) return []
     const knownSpellEffect = mapKnownSpellEffectAction(item, actor, context)
-    if (knownSpellEffect) return [knownSpellEffect]
+    if (knownSpellEffect) return [priceGenericSpell(knownSpellEffect,item,actor,context)]
     const twilightSanctuary = mapTwilightSanctuaryAction(item, actor, context)
     if (twilightSanctuary) return [twilightSanctuary]
 
-    const activities = collectionContents(item?.system?.activities)
+    let activities = collectionContents(item?.system?.activities)
+    const activityActions = []
+    if (actor?.type==="npc" && item.type==="weapon" && ["bTiw89tDx64zTqDk","7p94WH1WPMhF1ZP9"].includes(item.id??item._id)) {
+        const grip=monsterPower(actor,item,activities)
+        if (grip) {
+            const action=!grip.skip && item.system?.type?.value==="natural" && mapMonsterPower(grip,activities,item,actor,context)
+            return action ? [action] : []
+        }
+    }
+    if (actor?.type==="npc" && item.type==="feat") {
+        if (legendaryDetect(actor,item,activities)) {
+            const id=item.id ?? item._id
+            return [new CombatActionModel({
+                id:id+":detect",sourceId:id,sourceUuid:item.uuid ?? "",name:item.name,type:"srd",
+                actionSlot:"legendary",legendaryCost:1,targetMode:"self",tags:["feature"],srd:{key:"legendary-detect"}
+            })]
+        }
+        const power=item.system?.identifier==="dreadful-glare" ? glarePower(actor,item,activities) :
+            monsterPower(actor,item,activities)
+        if (power) {
+            const action=!power.skip && mapMonsterPower(power,activities,item,actor,context)
+            if (action) activityActions.push(action)
+            if (!power.handled) return activityActions
+            activities=activities.filter(a=>!power.handled.includes(a.id??a._id))
+            if (!activities.length) return activityActions
+        }
+    }
     const reactionAction = mapReactionSpellAction(activities[0], item, { force: true })
-    if (reactionAction) return [reactionAction]
+    if (reactionAction) return [...activityActions,priceGenericSpell(reactionAction,item,actor,context)]
 
-    const activityActions = activities
-        .map(activity => mapActivityAction(activity, item, actor, context))
-        .filter(Boolean)
+    const profile=item.type==="weapon" && weaponProfile(item,actor,activities)
+    if (profile && !profile.effect.active) context={...context,suppressWeaponMagic:true}
+    const linked = activities.length>1 && linkedMonsterSave(activities,item,actor,context,profile?.skip)
+    const touch=activities.length>1 && actor.type==="npc" && fieryTouch(actor,item,activities)
+    const dragon=item.type==="feat" && actor.type==="npc" && dragonBreath(actor,item)
+    const clay=(item.id??item._id)==="vEEJei0CNaNbfQ2w" && monsterOrigin(actor)==="YOqhbf8WsX0jH9Fu" &&
+        monsterItem(item,"YOqhbf8WsX0jH9Fu") && activities.find(a=>(a.id??a._id)==="aKCXvq5B0g2Ted3T" &&
+            !a.disabled && a.type==="save" && getActivitySaveAbility(a)==="con" && a.activation?.type==="special")
+    let skipLegacy=false
+    for (const activity of activities) {
+        if (activity.disabled && actor?.type==="npc" && item.type==="feat") {
+            skipLegacy=true
+            continue
+        }
+        if (dragon) {
+            if (activity.disabled) continue
+            const variant=secondaryBreath(actor,activity)
+            if (variant) {
+                const action=mapMonsterPower(variant,activities,item,actor,context)
+                const {size}=variant.specific
+                action.range=action.areaSize=size
+                action.uses=action.usesRemaining=0
+                action.consumesResource=action.recharge>0
+                if (activity.name && activity.name!==item.name) action.name=item.name+": "+activity.name
+                if (variant.key!=="repulsion-breath") action.tags.push("inhaled")
+                activityActions.push(action)
+                continue
+            }
+        }
+        if (item.type==="weapon") {
+            const type=getActivityType(activity)
+            // Escape checks and delayed spawns share their parent weapon.
+            // Its base damage is not a second attack or a legacy action.
+            if (activity.disabled || actor?.type==="npc" && (type==="check" || type==="summon") &&
+                !activity.damage?.includeBase && !activity.damage?.parts?.length &&
+                !activity.damage?.formula && !activity.healing?.formula && !activity.healing?.parts?.length) {
+                skipLegacy=true
+                continue
+            }
+        }
+        if (activity===clay || activity===linked?.activity || activity===touch?.burn || profile?.skip?.has(activity.id ?? activity._id)) continue
+        const primary=profile && (activity.id ?? activity._id)===(profile.primary ?? "dnd5eactivity000")
+        const data=primary ? ordinaryWeaponActivity(profile.effect,activity) : activity
+        const action=mapActivityAction(data,item,actor,primary && profile.staffBase ? {...context,staffBase:true} : context)
+        if (!action) continue
+        if (actor?.type==="npc") linkMonsterDrain(actor,item,activity,action)
+        if (linked && action.type==="attack") action.hitSave=linked.check
+        if (dragon && action.type==="save") markDragonDamage(actor,item,activity,action)
+        if (actor.type==="npc" && action.actionSlot==="legendary") markLegendaryArea(actor,item,activity,action)
+        if (action.type==="attack" && actor.type==="npc") {
+            if (touch && (activity.id ?? activity._id)===touch.hit) {
+                const part=collectionContents(touch.burn.damage?.parts)[0]
+                const formula=part && resolveFormulaReferences(getDamagePartFormula(part),actor,context,item,touch.burn)
+                if (formula) action.srd={...action.srd,burn:{formula,type:getDamagePartType(part) || "fire"}}
+            }
+            if (clay && (activity.id??activity._id)==="BvArXzjf1Nf9tlsz")
+                action.srd={...action.srd,clayDC:getActivitySaveDC(clay,actor,context,item)}
+            if (drainsStrength(actor,item,activity)) action.srd={...action.srd,strengthDrain:true}
+            if ((item.id??item._id)==="lfUDtJ8hdeULQzqa" && (activity.id??activity._id)==="OvjlXOIYK3BASh3A" &&
+                monsterOrigin(actor)==="8pX2JhWUpTNNRBVx" && monsterItem(item,"8pX2JhWUpTNNRBVx"))
+                action.srd={...action.srd,absorbKill:true}
+            const grip=gripData(actor,item,activity)
+            if (grip) {
+                action.srd={...action.srd,...grip}
+                if (grip.constrictDC) action.conditionPayload=null
+            }
+        }
+        if (primary && action.type==="attack") {
+            normalizeWeapon(action,profile.effect)
+            action.srd={...action.srd,weaponEffect:profile.effect}
+        }
+        activityActions.push(action)
+    }
 
-    if (activityActions.length) return activityActions
+    if (activityActions.length || skipLegacy || dragon || profile?.primary) return activityActions
 
     const legacyAction = mapLegacyItemAction(item, actor, context)
     if (legacyAction) return [legacyAction]
@@ -923,10 +1316,18 @@ function mapUnsupportedPreparedSpellAction(item, activity, actor, context) {
         img: activity?.img || item?.img || "",
         sourceImg: item?.img ?? activity?.img ?? "",
         targetCount: target.targetCount,
-        range: target.range || readNumber(activity?.range?.value ?? item?.system?.range?.value, 0),
+        range: target.range || rangeFeet(item, activity, 0),
         disabled: true,
         tags: ["spell", "utility", "unsupported"]
     })
+}
+
+// A spell attack can be a monster activity stored as a weapon. It is
+// magical, but does not cast a spell, pay a slot or count as a weapon hit.
+function sourceAttackTags(item,tags) {
+    if (item.type==="spell") return ["spell"]
+    if (tags.includes("msak") || tags.includes("rsak")) return ["spellAttack"]
+    return item.type==="weapon" ? ["weapon","weaponAttack"] : ["weapon"]
 }
 
 function mapLegacyItemAction(item, actor, context) {
@@ -936,12 +1337,19 @@ function mapLegacyItemAction(item, actor, context) {
     const damageParts = damageFormula ? [{ formula: damageFormula, type: damageType }] : []
     const save = item?.system?.save ?? {}
     const actionType = healingFormula ? "heal" : (save.ability || save.dc ? "save" : "attack")
-    const attackTags = actionType === "attack" ? [...new Set([...getLegacyAttackTags(item, actor, context), ...getWeaponPropertyTags(item)])] : []
+    const attackTags = actionType === "attack" ? [...new Set([...getLegacyAttackTags(item, actor, context), ...getWeaponPropertyTags(item,context)])] : []
+    // A legacy formula is already complete. The adapter adds no weapon bonus to it.
+    if (attackTags.length && usesWeaponBonuses(item,context)) attackTags.push("legacyWeaponRoll")
+    if (item?.type==="weapon" && (attackTags.includes("str") || attackTags.includes("finesse"))) {
+        const bonus=item.system.attack?.bonus ?? item.system.attackBonus
+        if (bonus!=null && bonus!=="" && !/@mod\b|@abilities\.str\.mod\b/.test(bonus)) attackTags.push("fixedAttack")
+        if (!/@mod\b|@abilities\.str\.mod\b/.test(getDamageFormula(item))) attackTags.push("fixedDamage")
+    }
     const target = normalizeTargetData(item?.system?.target ?? {})
     const sourceArea = isSourceCenteredRadiusActionName(item?.name, actionType)
     const isAoE = target.isAoE
     const saveHalf = actionType === "save" && isSaveHalfItem(item)
-    const usesData = item?.system?.uses ?? {}
+    const usesData = npcPoison(actor,item) ? {} : item?.system?.uses ?? {}
     const uses = readNumber(usesData.max, 0)
     const rechargeValue = getRechargeValue(usesData, item?.system?.recharge)
     const spellLevel = getSpellLevel(item)
@@ -979,16 +1387,20 @@ function mapLegacyItemAction(item, actor, context) {
         damageParts,
         targetCount: sourceArea ? 20 : target.targetCount,
         targetMode: "lowestHP",
-        range: target.range || readNumber(item?.system?.range?.value, 5),
+        ...attackDistance(item,null,attackTags,target.range || rangeFeet(item,null,5)),
         areaSize: sourceArea ? target.range || target.areaSize || 15 : target.areaSize,
         areaWidth: target.areaWidth,
+        areaHeight: target.areaHeight,
         aoeAngle: target.aoeAngle,
         areaOrigin: sourceArea ? "self" : target.areaOrigin,
         isAoE: isAoE || sourceArea,
         aoeShape: sourceArea ? "radius" : target.aoeShape,
+        costs: rechargeValue ? [] : activityCosts(item, {}, actor, [], formula => resolveFormulaReferences(formula, actor, context, item)),
         uses,
         usesRemaining: getUsesRemaining(usesData),
         recharge: rechargeValue,
+        rechargeKey: rechargeValue ? item?.uuid || item?.id : "",
+        rechargeCharged: !rechargeValue || !uses || getUsesRemaining(usesData)>0,
         atWill: !uses && !rechargeValue,
         consumesResource: uses > 0 || rechargeValue > 0,
         attacks: actionType === "attack"
@@ -1007,8 +1419,7 @@ function mapLegacyItemAction(item, actor, context) {
             }]
             : [],
         tags: [
-            item.type === "spell" ? "spell" : "weapon",
-            item.type === "weapon" ? "weaponAttack" : "",
+            ...sourceAttackTags(item,attackTags),
             ...attackTags,
             isAoE ? "aoe" : "",
             saveHalf ? "saveHalf" : "",
@@ -1021,6 +1432,8 @@ function mapLegacyItemAction(item, actor, context) {
 function mapActivityAction(activity, item, actor, context) {
     const type = getActivityType(activity)
     const damageParts = getActivityDamageParts(activity, item, actor, context)
+    const swarm=type==="attack" && swarmBite(actor,item,activity,damageParts[0])
+    const duergarDie=type==="attack" && duergarWeapon(actor,item,activity,damageParts[0],context.abilityMods?.str)
     const sleepAction = mapSleepAction(activity, item, actor, context, damageParts)
     if (sleepAction) return sleepAction
 
@@ -1030,9 +1443,31 @@ function mapActivityAction(activity, item, actor, context) {
     const damageFormula = joinFormulaParts(damageParts.map(part => part.formula))
     const healingFormula = resolveFormulaReferences(getActivityHealingFormula(activity, item), actor, context, item, activity)
     const hasSave = hasActivitySave(activity)
+    // Save-only activities often have no generic damage action. Carry numeric
+    // overrides to the SRD action by Item identity, independently of its name.
+    let preparedDC
+    if (item.type==="spell" && context.spellStats && (type==="save" || hasSave)) {
+        const dc=activity.save?.dc
+        if (dc?.value!=null || dc?.formula || (dc?.calculation && !["initial","spellcasting"].includes(dc.calculation))) {
+            preparedDC=getActivitySaveDC(activity,actor,context,item)
+            const row=context.spellStats.get(item) ?? {}
+            if (preparedDC>0) row.saveDC??=preparedDC
+            if (dc?.formula || dc?.value!=null && !dc.calculation) row.fixedDC=true
+            context.spellStats.set(item,row)
+        }
+    }
     const conditionPayload = getActivityConditionPayload(activity, item)
     const actionType = healingFormula ? "heal" : (type === "save" || (type === "damage" && hasSave) ? "save" : (type === "damage" ? "damage" : "attack"))
-    const attackTags = actionType === "attack" ? [...new Set([...getActivityAttackTags(activity, item, actor, context), ...getWeaponPropertyTags(item)])] : []
+    const attackTags = actionType === "attack" ? [...new Set([...getActivityAttackTags(activity, item, actor, context), ...getWeaponPropertyTags(item,context)])] : []
+    if (item?.type==="weapon" && activity.attack?.flat) attackTags.push("fixedAttack")
+    if (usesWeaponBonuses(item,context) &&
+        (activity.damage?.includeBase===false || !getDamagePartFormula(item.system.damage?.base)))
+        attackTags.push("noWeaponBase")
+    if (!duergarDie && item?.type==="weapon" && (attackTags.includes("str") || attackTags.includes("finesse"))) {
+        const source=getDamagePartFormula(item.system.damage?.base)
+        if (activity.damage?.includeBase===false || !/@mod\b|@abilities\.str\.mod\b/.test(source) &&
+            (item.system.damage?.base?.custom?.enabled || hasExplicitDamageBonus(source))) attackTags.push("fixedDamage")
+    }
     const reactionAction = mapReactionSpellAction(activity, item)
     if (reactionAction && !damageFormula && !healingFormula) return reactionAction
 
@@ -1042,18 +1477,26 @@ function mapActivityAction(activity, item, actor, context) {
     const target = getActivityTarget(activity, item)
     const isAoE = target.isAoE
     const saveHalf = actionType === "save" && isSaveHalfActivity(activity, item)
-    const usesData = hasUsesData(activity?.uses) ? activity.uses : item?.system?.uses ?? {}
+    const usesData = npcPoison(actor,item) ? {} : hasUsesData(activity?.uses) ? activity.uses : item?.system?.uses ?? {}
     const uses = readNumber(usesData.max, 0)
     const rechargeValue = getRechargeValue(usesData, item?.system?.recharge)
     const spellLevel = getSpellLevel(item)
     const consumesSpellSlot = spellConsumesSlot(item)
     const attackBonus = getActivityAttackBonus(activity, item, actor, context)
-    const saveDC = getActivitySaveDC(activity, actor, context, item)
+    if (type==="attack" && item.type==="spell" && context.spellStats) {
+        const row=context.spellStats.get(item) ?? {}
+        row.attackBonus??=attackBonus
+        if (activity.attack?.flat) row.fixedAttack=true
+        context.spellStats.set(item,row)
+    }
+    const saveDC = preparedDC ?? getActivitySaveDC(activity, actor, context, item)
     const damageType = getActivityDamageType(activity, item, damageParts)
     const attackName = activity?.name && activity.name !== item?.name
         ? `${item.name}: ${activity.name}`
         : item?.name ?? activity?.name ?? "Действие"
     const sourceArea = isSourceCenteredRadiusActionName(attackName, actionType)
+    const distance=attackDistance(item,activity,attackTags,target.range || rangeFeet(item,activity,5),actor)
+    if (duergarDie) distance.srd={...distance.srd,duergarDie}
 
     return new CombatActionModel({
         id: activity?.uuid || `${item?.uuid || item?.id}-${activity?._id || activity?.id || type}`,
@@ -1078,22 +1521,30 @@ function mapActivityAction(activity, item, actor, context) {
         damageType,
         damageParts,
         targetCount: sourceArea ? 20 : target.targetCount,
-        targetMode: "lowestHP",
-        range: target.range || readNumber(activity?.range?.value ?? item?.system?.range?.value, 5),
+        targetMode: actionType==="heal" && activity.activation?.type==="legendary" &&
+            activity.target?.affects?.type==="self" ? "self" : "lowestHP",
+        ...distance,
+        ...(swarm && {srd:swarm,reach:0,range:0}),
         areaSize: sourceArea ? target.range || target.areaSize || 15 : target.areaSize,
         areaWidth: target.areaWidth,
+        areaHeight: target.areaHeight,
         aoeAngle: target.aoeAngle,
         areaOrigin: sourceArea ? "self" : target.areaOrigin,
         isAoE: isAoE || sourceArea,
         aoeShape: sourceArea ? "radius" : target.aoeShape,
+        costs: rechargeValue ? [] : activityCosts(item, activity, actor, collectionContents(activity?.consumption?.targets),
+            formula => resolveFormulaReferences(formula, actor, context, item, activity)),
         uses,
         usesRemaining: getUsesRemaining(usesData),
         recharge: rechargeValue,
+        rechargeKey: rechargeValue ? (usesData===activity?.uses ? activity.uuid || activity.id : item?.uuid || item?.id) : "",
+        rechargeCharged: !rechargeValue || !uses || getUsesRemaining(usesData)>0,
         atWill: !uses && !rechargeValue,
         consumesResource: uses > 0 || rechargeValue > 0,
         attacks: actionType === "attack"
             ? [{
                 name: item?.name ?? attackName,
+                ...(swarm && {reach:0}),
                 attackBonus,
                 damageFormula,
                 damageType,
@@ -1107,8 +1558,7 @@ function mapActivityAction(activity, item, actor, context) {
             }]
             : [],
         tags: [
-            item?.type === "spell" ? "spell" : "weapon",
-            item?.type === "weapon" ? "weaponAttack" : "",
+            ...sourceAttackTags(item,attackTags),
             ...attackTags,
             type,
             isAoE ? "aoe" : "",
@@ -1162,7 +1612,7 @@ function mapBladeCantripAction(activity, item, actor, context, preparedDamagePar
         damageParts,
         targetCount: 1,
         targetMode: "lowestHP",
-        range: readNumber(activity?.range?.value ?? item?.system?.range?.value, weaponAction.range || 5),
+        range: rangeFeet(item, activity, weaponAction.range || 5),
         atWill: true,
         attacks: [{
             ...weaponAttack,
@@ -1221,9 +1671,10 @@ function mapSleepAction(activity, item, actor, context, preparedDamageParts = nu
         damageParts,
         targetCount: Math.max(20, target.targetCount || 1),
         targetMode: "lowestHP",
-        range: target.range || readNumber(activity?.range?.value ?? item?.system?.range?.value, 90),
+        range: target.range || rangeFeet(item, activity, 90),
         areaSize: target.areaSize || 20,
         areaWidth: target.areaWidth,
+        areaHeight: target.areaHeight,
         aoeAngle: target.aoeAngle,
         isAoE: true,
         aoeShape: target.aoeShape || "sphere",
@@ -1325,8 +1776,18 @@ function getActivityDamageFormula(activity, item, actor, context) {
 }
 
 function getActivityDamageParts(activity, item, actor, context) {
+    if (context?.suppressWeaponMagic && getActivityType(activity)==="attack")
+        return resolveDamageParts(getLocalActivityDamageParts(activity,item,actor,context),actor,context,item,activity)
     const prepared = getPreparedDamageParts(activity)
-    if (prepared.length) return resolveDamageParts(prepared, actor, context, item, activity)
+    if (prepared.length) {
+        if (context.gear) for (const part of prepared) {
+            const bonus=preparedDamageGain(activity,item,actor,context,part.formula)
+            if (!bonus) continue
+            part.formula="("+part.formula+") + "+bonus
+            break
+        }
+        return resolveDamageParts(prepared, actor, context, item, activity)
+    }
 
     const configured = getActivityConfiguredDamageParts(activity, item, actor, context)
     if (configured.length) return configured
@@ -1340,6 +1801,8 @@ function getActivityDamageParts(activity, item, actor, context) {
 function getLocalActivityDamageParts(activity, item, actor, context) {
     const parts = []
     const type = getActivityType(activity)
+    if (context.staffBase && type==="attack")
+        return [{formula:appendWeaponDamageBonuses("1d6",activity,item,actor,context),type:"bludgeoning"}]
     const includeBase = activity?.damage?.includeBase !== false
     const baseFormula = includeBase ? getDamagePartFormula(item?.system?.damage?.base) : ""
     if (baseFormula) {
@@ -1353,7 +1816,9 @@ function getLocalActivityDamageParts(activity, item, actor, context) {
     if (Array.isArray(damageParts)) {
         for (const part of damageParts) {
             const formula = getDamagePartFormula(part)
-            if (formula && formula !== baseFormula) {
+            // dnd5e inserts a marked copy of the base part while preparing the
+            // Activity. Equal dice on a second part are still additional damage.
+            if (formula && !(baseFormula && (part.base===true || part===item.system.damage.base))) {
                 parts.push({
                     formula,
                     type: getDamagePartType(part)
@@ -1375,17 +1840,39 @@ function getLocalActivityDamageParts(activity, item, actor, context) {
     return parts
 }
 
+const usesAbility=/@(?:mod|(?:abilities\.[a-z]{3}\.mod)|spellmod|spell\.mod)\b/i
+
+function preparedGain(activity,item,actor,context) {
+    if (!context.gear || activity.attack?.flat || activity.attack?.ability==="none") return 0
+    const key=getActivityAbility(activity,item,actor,context)
+    return context.gear[key]?.delta || 0
+}
+
+function preparedDamageGain(activity,item,actor,context,formula) {
+    if (!context.gear || !isWeaponActivityAttack(activity,item) || activity.damage?.includeBase===false ||
+        usesAbility.test(formula)) return 0
+    const base=item.system.damage?.base
+    const die=/\b(\d+)d(\d+)\b/i.exec(formula)
+    if (!die || base?.custom?.enabled || Number(base?.number)!==Number(die[1]) ||
+        Number(base?.denomination)!==Number(die[2])) return 0
+    return preparedGain(activity,item,actor,context)
+}
+
 function getActivityConfiguredDamageParts(activity, item, actor, context) {
     try {
         if (typeof activity?.getDamageConfig !== "function") return []
         const config = activity.getDamageConfig()
         const typeHints = getLocalActivityDamageParts(activity, item, actor, context).map(part => part.type)
-        const rollContext = getActivityFormulaContext(activity, item, actor, { ...context, magicalBonus: getMagicBonus(item) })
+        const rollContext = getActivityFormulaContext(activity, item, actor, { ...context, magicalBonus: getMagicBonus(item,context) })
         return (config?.rolls ?? [])
-            .map((roll, index) => ({
-                formula: resolveFormulaReferences(joinFormulaParts(roll?.parts ?? []), actor, rollContext, item, activity),
-                type: cleanFormula(roll?.damageType ?? roll?.type ?? roll?.options?.type ?? typeHints[index] ?? "")
-            }))
+            .map((roll, index) => {
+                const formula=joinFormulaParts(roll?.parts ?? [])
+                const gain=index ? 0 : preparedDamageGain(activity,item,actor,context,formula)
+                return {
+                    formula:resolveFormulaReferences(gain ? "("+formula+") + "+gain : formula,actor,rollContext,item,activity),
+                    type:cleanFormula(roll?.damageType ?? roll?.type ?? roll?.options?.type ?? typeHints[index] ?? "")
+                }
+            })
             .filter(part => part.formula)
     } catch (_error) {
         return []
@@ -1495,18 +1982,25 @@ function getDamagePartType(part) {
 function appendWeaponDamageBonuses(formula, activity, item, actor, context) {
     const parts = [formula]
     const type = getActivityType(activity)
-    const isWeaponAttack = item?.type === "weapon" && type === "attack"
+    const actionType=getActivityActionType(activity,item)
+    const naturalSpell=item?.system?.type?.value==="natural" && (actionType==="msak" || actionType==="rsak")
+    const isWeaponAttack = item?.type === "weapon" && type === "attack" && !naturalSpell
     const deterministic = !/\d*d\d+/i.test(formula)
     const rollContext = getActivityFormulaContext(activity, item, actor, context)
 
-    if (isWeaponAttack && !deterministic && !/@mod\b/.test(formula) && !hasExplicitDamageBonus(formula)) {
+    const flatBase=deterministic && item?.system?.type?.baseItem==="blowgun" && String(formula).trim()==="1" &&
+        item._stats?.compendiumSource?.startsWith("Compendium.dnd5e.items.Item.") && item.system.source?.rules!=="2024"
+    const base=item?.system?.damage?.base
+    const numericBonus=actor?.type==="npc" && !base?.custom?.enabled && !base?.formula &&
+        base?.number && base?.denomination && /^[-+]?\d+$/.test(base.bonus)
+    if (isWeaponAttack && (!deterministic || flatBase) && !/@mod\b/.test(formula) &&
+        !(actor?.type==="npc" && activity.attack?.ability==="none") && (numericBonus || !hasExplicitDamageBonus(formula))) {
         parts.push(String(getActivityAbilityModifier(activity, item, actor, rollContext)))
     }
 
-    const magic = getMagicBonus(item)
+    const magic = getMagicBonus(item,context)
     if (magic) parts.push(String(magic))
 
-    const actionType = getActivityActionType(activity, item)
     const actorDamageBonus = readFormulaNumber(actor?.system?.bonuses?.[actionType]?.damage, actor, rollContext, 0, item, activity)
     if (actorDamageBonus) parts.push(String(actorDamageBonus))
 
@@ -1519,6 +2013,7 @@ function hasExplicitDamageBonus(formula) {
 }
 
 function getActivityAttackBonus(activity, item, actor, context) {
+    if (context?.suppressWeaponMagic) return getLocalActivityAttackBonus(activity,item,actor,context)
     const configured = getActivityConfiguredAttackBonus(activity, item, actor, context)
     if (Number.isFinite(configured)) return configured
 
@@ -1530,7 +2025,7 @@ function getActivityAttackBonus(activity, item, actor, context) {
     }
 
     const prepared = parseSignedNumber(activity?.labels?.modifier ?? activity?.labels?.toHit ?? item?.labels?.modifier)
-    if (Number.isFinite(prepared)) return prepared
+    if (Number.isFinite(prepared)) return prepared+preparedGain(activity,item,actor,context)
 
     return getLocalActivityAttackBonus(activity, item, actor, context)
 }
@@ -1539,15 +2034,20 @@ function getActivityConfiguredAttackBonus(activity, item, actor, context) {
     try {
         if (typeof activity?.getAttackData !== "function") return NaN
         const { parts } = activity.getAttackData()
-        const rollContext = getActivityFormulaContext(activity, item, actor, { ...context, magicalBonus: getMagicBonus(item) })
-        return readFormulaNumber(joinFormulaParts(parts ?? []), actor, rollContext, NaN, item, activity)
+        const rollContext = getActivityFormulaContext(activity, item, actor, { ...context, magicalBonus: getMagicBonus(item,context) })
+        const formula=joinFormulaParts(parts ?? [])
+        const gain=context.gear && !usesAbility.test(formula) ? preparedGain(activity,item,actor,context) : 0
+        return readFormulaNumber(formula,actor,rollContext,NaN,item,activity)+gain
     } catch (_error) {
         return NaN
     }
 }
 
 function getActivityFormulaContext(activity, item, actor, context = {}) {
-    const ability = getFormulaAbilityOverride(activity, item, actor, context)
+    const npcAttack=actor?.type==="npc" && item?.type==="weapon" && getActivityType(activity)==="attack"
+    if (npcAttack && activity.attack?.ability==="none") return {...context,formulaMod:0}
+    const ability = npcAttack || context.gear && getActivityType(activity)==="attack" ? getActivityAbility(activity,item,actor,context) :
+        getFormulaAbilityOverride(activity, item, actor, context)
     if (!ability) return context
 
     const mod = readNumber(context.abilityMods?.[ability], NaN)
@@ -1578,9 +2078,12 @@ function getFormulaAbilityOverride(activity, item, actor, context = {}) {
 
 function getLocalActivityAttackBonus(activity, item, actor, context) {
     const fallback = estimateAttackBonus(context)
-    if (activity?.attack?.flat) return readFormulaNumber(activity.attack.bonus, actor, context, fallback, item, activity)
+    if (activity?.attack?.flat) {
+        if (actor?.type==="npc" && !cleanFormula(activity.attack.bonus)) return 0
+        return readFormulaNumber(activity.attack.bonus, actor, context, fallback, item, activity)
+    }
 
-    const magic = getMagicBonus(item)
+    const magic = getMagicBonus(item,context)
     const rollContext = getActivityFormulaContext(activity, item, actor, { ...context, magicalBonus: magic })
     const abilityMod = getActivityAbilityModifier(activity, item, actor, rollContext)
     const proficiency = getItemProficiencyBonus(item, actor, rollContext, activity)
@@ -1594,11 +2097,19 @@ function getLocalActivityAttackBonus(activity, item, actor, context) {
 
 function getActivityAbilityModifier(activity, item, actor, context) {
     const ability = getActivityAbility(activity, item, actor, context)
+    if (!ability && activity?.attack?.ability==="none") return 0
     return ability ? readNumber(context.abilityMods?.[ability], bestAbilityMod(context)) : bestAbilityMod(context)
 }
 
 function getActivityAbility(activity, item, actor, context) {
     const configured = activity?.attack?.ability
+    if (actor?.type==="npc" && item?.type==="weapon") {
+        if (configured==="none") return ""
+        if (configured && configured!=="spellcasting") return configured
+        if (!configured && item.system?.type?.value==="natural" && activity?.attack?.type?.classification!=="spell") {
+            return context.abilityMods?.dex>context.abilityMods?.str ? "dex" : "str"
+        }
+    }
     const weaponOverride = getWeaponAttackAbilityOverride(activity, item, actor, context, configured)
     if (weaponOverride) return weaponOverride
 
@@ -1607,11 +2118,16 @@ function getActivityAbility(activity, item, actor, context) {
     }
 
     if (configured && configured !== "none" && configured !== "spellcasting") return configured
+    if (item?.type==="spell" && activity?.attack?.type?.classification!=="weapon") {
+        const ability=item.system?.ability
+        return context.abilityMods?.[ability]!=null ? ability : getSpellcastingAbility(actor, context)
+    }
     if (configured === "spellcasting" || activity?.attack?.type?.classification === "spell") return getSpellcastingAbility(actor, context)
 
-    const attackType = activity?.attack?.type?.value ?? item?.system?.attackType
-    if (attackType === "ranged") return "dex"
-    if (attackType === "melee") return "str"
+    const attackType = getActivityActionType(activity, item)
+    if (attackType === "rwak" && actor?.type==="npc" && srdRock(item)) return "str"
+    if (attackType === "rwak") return "dex"
+    if (attackType === "mwak") return "str"
 
     return bestAbilityKey(context)
 }
@@ -1619,7 +2135,7 @@ function getActivityAbility(activity, item, actor, context) {
 function getWeaponAttackAbilityOverride(activity, item, actor, context, configured = "") {
     if (!isWeaponActivityAttack(activity, item)) return ""
     if (configured === "cha") return ""
-    if (!hasCharismaWeaponFeature(actor)) return ""
+    if (!(context.charismaWeapon ?? hasCharismaWeaponFeature(actor))) return ""
 
     const charismaMod = readNumber(context.abilityMods?.cha, NaN)
     if (!Number.isFinite(charismaMod)) return ""
@@ -1633,6 +2149,7 @@ function isWeaponActivityAttack(activity, item) {
     if (getActivityType(activity) !== "attack") return false
     const classification = activity?.attack?.type?.classification
     const actionType = getActivityActionType(activity, item)
+    if (actionType==="msak" || actionType==="rsak") return false
     return item?.type === "weapon"
         || classification === "weapon"
         || actionType === "mwak"
@@ -1640,24 +2157,22 @@ function isWeaponActivityAttack(activity, item) {
 }
 
 function getBaselineWeaponAbility(activity, item, context, configured = "") {
-    const attackType = activity?.attack?.type?.value ?? item?.system?.attackType
     if (isFinesseWeapon(item) && (!configured || configured === "str" || configured === "dex")) {
         const str = readNumber(context.abilityMods?.str, 0)
         const dex = readNumber(context.abilityMods?.dex, 0)
         return dex > str ? "dex" : "str"
     }
     if (configured && configured !== "none" && configured !== "spellcasting") return configured
-    if (attackType === "ranged") return "dex"
-    return "str"
+    return getActivityActionType(activity, item) === "rwak" ? "dex" : "str"
 }
 
 function isFinesseWeapon(item) {
     return new Set(getWeaponPropertyTags(item)).has("finesse")
 }
 
-function hasCharismaWeaponFeature(actor) {
-    if (getWarlockLevel(actor) <= 0) return false
-    if (collectionContents(actor?.items).some(isCharismaWeaponFeatureItem)) return true
+function hasCharismaWeaponFeature(actor,items=collectionContents(actor?.items)) {
+    if (getWarlockLevel(actor,items) <= 0) return false
+    if (items.some(isCharismaWeaponFeatureItem)) return true
 
     return Object.entries(actor?.system?.classes ?? {}).some(([key, value]) => {
         if (!isWarlockClassName(`${key} ${value?.identifier ?? ""} ${value?.name ?? ""} ${value?.label ?? ""}`)) return false
@@ -1666,6 +2181,10 @@ function hasCharismaWeaponFeature(actor) {
 }
 
 function isCharismaWeaponFeatureItem(item) {
+    // 2014 SRD descriptions mention pact weapons, damage, attacks and
+    // Charisma, but never grant this substitution. Keep authored traits.
+    const source=item?._stats?.compendiumSource || item?.flags?.core?.sourceId || item?.sourceId || item?.uuid
+    if (source?.startsWith?.("Compendium.dnd5e.") && item.system?.source?.rules!=="2024") return false
     const text = normalizeText([
         item?.name,
         item?.system?.identifier,
@@ -1699,15 +2218,33 @@ function getSpellcastingAbility(actor, context) {
 
 function getItemProficiencyBonus(item, actor, context, activity) {
     const term = item?.system?.prof?.term
-    if (term) return readFormulaNumber(term, actor, context, context.proficiencyBonus, item, activity)
-    if (actor?.type === "npc") return context.proficiencyBonus
+    if (term != null && term !== "") return readFormulaNumber(term, actor, context, context.proficiencyBonus, item, activity)
+    if (actor?.type === "npc") return context.proficiencyBonus * readNumber(item?.system?.proficient ?? 1,1)
 
+    // Compendium weapons with automatic proficiency may not have prepared
+    // a Proficiency object yet. An explicit 0 must still win over the trait.
+    if (item?.type === "weapon" && item.system?.proficient == null) {
+        const values = actor?.system?.traits?.weaponProf?.value
+        const type = item.system?.type
+        if (values && type?.value) {
+            const group = type.value.startsWith("simple") ? "sim" : type.value.startsWith("martial") ? "mar" : null
+            const trained = id => id && (values.has?.(id) || values.includes?.(id))
+            return trained(group) || trained(type.baseItem) || trained("all") || type.baseItem === "unarmed"
+                ? context.proficiencyBonus : 0
+        }
+    }
     const multiplier = readNumber(item?.system?.proficient, 1)
     return multiplier ? context.proficiencyBonus * multiplier : 0
 }
 
-function getMagicBonus(item) {
-    if (item?.system?.magicAvailable === false) return 0
+function usesWeaponBonuses(item,context) {
+    if (item?.type!=="weapon") return false
+    const base=item.system?.type?.baseItem
+    return base==="longbow" || base==="shortbow" || getMagicBonus(item,context)>0
+}
+
+function getMagicBonus(item,context) {
+    if (context?.suppressWeaponMagic || item?.system?.magicAvailable === false) return 0
     return readNumber(item?.system?.magicalBonus ?? item?.system?.bonus, 0)
 }
 
@@ -1723,13 +2260,28 @@ function getActivityActionType(activity, item) {
     }
 
     const attackType = activity?.attack?.type
-    if (attackType?.classification === "spell") return attackType.value === "melee" ? "msak" : "rsak"
-    if (attackType?.classification === "weapon" || item?.type === "weapon") return attackType?.value === "ranged" ? "rwak" : "mwak"
+    if (attackType?.classification === "spell" || item?.type==="spell" && !attackType?.classification) {
+        const mode=attackType?.value || item?.system?.attackType
+        if (mode) return mode==="melee" || mode==="msak" ? "msak" : "rsak"
+        // Raw monster activities have not inherited their item's attack mode.
+        return item?.type==="spell" || ["simpleR","martialR","siege"].includes(item?.system?.type?.value) ? "rsak" : "msak"
+    }
+    if (attackType?.classification === "weapon" || item?.type === "weapon") {
+        const mode = attackType?.value || item?.system?.attackType
+        if (!mode) return inferItemAttackType(item)
+        return mode === "ranged" || mode === "rwak" ? "rwak" : "mwak"
+    }
     return "mwak"
 }
 
 function getActivityAttackTags(activity, item, actor, context) {
-    return getAttackStyleTags(getActivityActionType(activity, item), getActivityAbility(activity, item, actor, context))
+    const style=getActivityActionType(activity,item)
+    const tags=getAttackStyleTags(style,getActivityAbility(activity,item,actor,context))
+    // The spike is catchable but already spends its own stock. Mark it before
+    // constructing any multiattack, without adding an ordinary ammo cost.
+    if (style==="rwak" && actor?.type==="npc" && item?.system?.identifier==="tail-spike" &&
+        item.system.type?.value==="natural") tags.push("projectile")
+    return tags
 }
 
 function getLegacyAttackTags(item, actor, context) {
@@ -1748,13 +2300,19 @@ function getAttackStyleTags(actionType, ability = "") {
     return [...new Set(tags.filter(Boolean))]
 }
 
-function getWeaponPropertyTags(item) {
+function getWeaponPropertyTags(item,context={}) {
     if (item?.type !== "weapon") return []
     const rawProperties = [
         ...collectionContents(item?.system?.properties),
         ...collectionContents(item?.system?.type?.properties)
     ].map(value => normalizeText(value).replace(/\s+/g, "-"))
-    const tags = []
+    const base=item.system?.type?.baseItem || item.system?.identifier || ""
+    const tags = waterWeaponTags(base)
+    if (rawProperties.includes("thr")) tags.push("thrown")
+    if (rawProperties.includes("lod") && !(context.crossbowExpert && /crossbow/i.test(base)) &&
+        !(context.gunner && /firearm|pistol|musket/i.test(base))) tags.push("loading","noExtraAttack")
+    if (item.system?.identifier==="rock") tags.push("rock")
+    if (item.system?.type?.value==="siege" || item.flags?.["rebreya-gen"]?.siegeProjectile===true) tags.push("siegeProjectile")
     if (rawProperties.some(value => ["hvy", "heavy", "\u0442\u044f\u0436\u0435\u043b\u043e\u0435"].includes(value))) tags.push("heavy")
     if (rawProperties.some(value => ["two", "two-handed", "twohanded", "\u0434\u0432\u0443\u0440\u0443\u0447\u043d\u043e\u0435"].includes(value))) tags.push("twoHanded")
     if (rawProperties.some(value => ["rch", "reach", "\u0434\u043b\u0438\u043d\u043d\u043e\u0435"].includes(value))) tags.push("reach")
@@ -1762,22 +2320,30 @@ function getWeaponPropertyTags(item) {
     return [...new Set(tags)]
 }
 
+const srdRock=item=>item?.system?.identifier==="rock" && item.system.source?.rules==="2014"
 function inferItemAttackType(item) {
+    if (srdRock(item)) return "rwak"
     if (item?.type === "spell") return "rsak"
+    const kind = item?.system?.type?.value
+    if (kind === "simpleR" || kind === "martialR" || collectionContents(item?.system?.properties).includes("amm")) return "rwak"
+    if (kind === "simpleM" || kind === "martialM" || kind === "natural") return "mwak"
     const text = normalizeText(`${item?.system?.type?.value ?? ""} ${item?.system?.type?.baseItem ?? ""} ${item?.system?.type?.subtype ?? ""} ${item?.name ?? ""}`)
     if (text.includes("ranged") || text.includes("bow") || text.includes("crossbow") || text.includes("sling") || text.includes("dart")) return "rwak"
     return "mwak"
 }
 
 function getActivitySaveDC(activity, actor, context, item) {
-    const prepared = readNumber(activity?.save?.dc?.value, NaN)
-    if (Number.isFinite(prepared)) return prepared
-
+    const prepared = readNumber(activity?.save?.dc?.value ?? NaN, NaN)
     const calculation = activity?.save?.dc?.calculation
+    if (Number.isFinite(prepared)) {
+        if (!context.gear || !calculation || activity.save.dc.formula) return prepared
+        const ability=calculation==="spellcasting" || calculation==="initial" ? getSpellcastingAbility(actor,context) : calculation
+        return prepared+(context.gear[ability]?.delta || 0)
+    }
     if (calculation && calculation !== "initial") {
         const ability = calculation === "spellcasting" ? getSpellcastingAbility(actor, context) : calculation
         const abilityDc = readNumber(actor?.system?.abilities?.[ability]?.dc, NaN)
-        if (Number.isFinite(abilityDc)) return abilityDc
+        if (Number.isFinite(abilityDc)) return abilityDc+(context.gear?.[ability]?.delta || 0)
         return 8 + context.proficiencyBonus + readNumber(context.abilityMods?.[ability], 0)
     }
 
@@ -1828,6 +2394,35 @@ function getActivitySaveAbility(activity) {
     return ""
 }
 
+// Prepared dnd5e activities flatten value to the maximum. Keep the item
+// bands for inherited attacks and honor the original data of an override.
+function attackDistance(item,activity,tags,fallback,actor) {
+    if (item?.type!=="weapon" || !tags.length) return {range:fallback}
+    const override=activity?.range?.override
+    const range=override ? (activity._source?.range ?? activity.range) : item.system?.range
+    const scale=feetPerUnit(range?.units)
+    const normal=readNumber(range?.value,0)*scale
+    const limit=Math.max(normal,readNumber(range?.long,0)*scale)
+    if (tags.includes("ranged") && normal>0) return {range:limit,srd:{normalRange:normal}}
+    if (tags.includes("melee") && tags.includes("thrown") && !override && normal>0) {
+        const reach=readNumber(range.reach,0)*scale || (tags.includes("reach") ? 10 : 5)
+        return {range:reach,reach,srd:{throwRange:{normal,limit}}}
+    }
+    if (actor?.type==="npc" && tags.includes("melee") && !override) {
+        const native=tentacleReach(actor,item,activity)
+        const reach=native ?? (range?.reach!=null ? Number(range.reach)*scale :
+            tags.includes("reach") ? 10 : fallback || 5)
+        if (Number.isFinite(reach)) return {range:reach,reach}
+    }
+    return {range:fallback}
+}
+
+function rangeFeet(item, activity, fallback) {
+    const range=activity?.range?.value!=null ? activity.range : item?.system?.range
+    const value=readNumber(range?.value,NaN)
+    return Number.isFinite(value) ? value*feetPerUnit(range?.units) : fallback
+}
+
 function getActivityTarget(activity, item) {
     return normalizeTargetData(activity?.target ?? item?.system?.target ?? {}, activity?.range ?? item?.system?.range ?? {})
 }
@@ -1839,7 +2434,8 @@ function normalizeTargetData(target = {}, range = {}) {
     const legacyType = String(target.type ?? "").trim()
     const areaTypes = ["circle", "cone", "cube", "cylinder", "line", "radius", "sphere", "square", "wall"]
     const isAoE = areaTypes.includes(templateType) || areaTypes.includes(legacyType)
-    const templateSize = firstPositiveNumber(template.size, template.distance, template.value, target.distance, target.size)
+    const unit=feetPerUnit(template.units ?? target.units)
+    const templateSize = firstPositiveNumber(template.size, template.distance, template.value, target.distance, target.size)*unit
     const targetCount = isAoE
         ? Math.max(2, readNumber(affects.count || template.count || target.value, 2))
         : Math.max(1, readNumber(affects.count || target.value, 1))
@@ -1848,11 +2444,12 @@ function normalizeTargetData(target = {}, range = {}) {
         isAoE,
         targetCount,
         aoeShape: isAoE ? templateType || legacyType : "",
-        areaSize: templateSize || (isAoE ? readNumber(target.value, 0) : 0),
-        areaWidth: readNumber(template.width, 5),
+        areaSize: templateSize || (isAoE ? readNumber(target.value, 0)*unit : 0),
+        areaWidth: readNumber(template.width, 5/unit)*unit,
+        areaHeight: readNumber(template.height, 0)*unit,
         aoeAngle: readNumber(template.angle, 0),
         areaOrigin: String(template.origin ?? target.origin ?? "").trim(),
-        range: firstPositiveNumber(range?.value, templateSize, target.value)
+        range: firstPositiveNumber(readNumber(range?.value)*feetPerUnit(range?.units), templateSize, readNumber(target.value)*unit)
     }
 }
 
@@ -1898,7 +2495,7 @@ function resolveFormulaReferences(formula, actor, context = {}, item = null, act
     const activityRollData = getActivityRollData(activity)
     return text.replace(/@([a-zA-Z0-9_.-]+)/g, (_match, path) => {
         const value = readFormulaReference(path, rollData, itemRollData, activityRollData, actor, item, activity, context)
-        return value === null || value === undefined || value === "" ? "0" : String(value)
+        return value === null || value === undefined || value === "" ? _match : String(value)
     })
 }
 
@@ -1918,6 +2515,11 @@ function readFormulaNumber(value, actor, context, fallback = 0, item = null, act
 
 function readFormulaReference(path, rollData, itemRollData, activityRollData, actor, item, activity, context) {
     if (path === "mod" && context?.formulaMod !== undefined) return context.formulaMod
+    if (context?.gear) {
+        const ref=/^abilities\.(\w{3})\.(value|mod)$/.exec(path)
+        if (ref && context.gear[ref[1]]) return ref[2]==="value" ? context.gear[ref[1]].value : context.abilityMods[ref[1]]
+        if (path==="spellmod" || path==="spell.mod") return context.abilityMods[getSpellcastingAbility(actor,context)]
+    }
 
     const candidates = [
         getPropertyValue(activityRollData, path),
@@ -2018,13 +2620,22 @@ function getExtraAttackCount(actor, context) {
     })
     if (!feature) return 1
 
+    const fighterLevel = getFighterLevel(actor)
+    if (fighterLevel >= 5) return fighterLevel >= 20 ? 4 : fighterLevel >= 11 ? 3 : 2
+    if (fighterLevel) {
+        const contributes=(key,cls)=>{
+            const level=readNumber(cls?.levels ?? cls?.level,0)
+            if (level<5) return false
+            const name=normalizeText([key,cls?.identifier,cls?.name,cls?.label].join(" "))
+            return /barbarian|paladin|ranger|monk|варвар|паладин|следопыт|монах/.test(name) ||
+                level>=6 && /bard|бард/.test(name)
+        }
+        return collectionContents(actor?.items).some(i=>i?.type==="class" && contributes(i.name,i.system)) ||
+            Object.entries(actor?.system?.classes ?? {}).some(([key,cls])=>contributes(key,cls)) ? 2 : 1
+    }
     const text = normalizeText(`${feature.name} ${stripHtml(feature?.system?.description?.value ?? "")}`)
     if (hasCountWord(text, ["4", "four", "четыре"])) return 4
     if (hasCountWord(text, ["3", "three", "три"])) return 3
-
-    const fighterLevel = getFighterLevel(actor)
-    if (fighterLevel >= 20) return 4
-    if (fighterLevel >= 11) return 3
 
     return context.level >= 5 ? 2 : 1
 }
@@ -2080,16 +2691,21 @@ function isClericClassName(value) {
     return text.includes("cleric") || text.includes("\u0436\u0440\u0435\u0446")
 }
 
-function getPaladinLevel(actor) {
-    const classItemLevel = collectionContents(actor?.items)
-        .filter(item => item?.type === "class" && isPaladinClassName(`${item?.name ?? ""} ${item?.system?.identifier ?? ""} ${item?.identifier ?? ""}`))
-        .reduce((highest, item) => Math.max(highest, readNumber(item?.system?.levels ?? item?.system?.level, 0)), 0)
-
-    const classDataLevel = Object.entries(actor?.system?.classes ?? {})
-        .filter(([key, value]) => isPaladinClassName(`${key} ${value?.identifier ?? ""} ${value?.name ?? ""} ${value?.label ?? ""}`))
-        .reduce((highest, [_key, value]) => Math.max(highest, readNumber(value?.levels ?? value?.level, 0)), 0)
-
-    return Math.max(classItemLevel, classDataLevel)
+function paladinClass(actor,items) {
+    // The aura and fallback healing use the same class. Prefer the embedded
+    // class's edition when system.classes also supplies derived levels.
+    let level=0,rules
+    for (const item of items) {
+        if (item?.type!=="class" || !isPaladinClassName(`${item.name ?? ""} ${item.system?.identifier ?? ""} ${item.identifier ?? ""}`)) continue
+        level=Math.max(level,readNumber(item.system?.levels ?? item.system?.level,0))
+        rules??=item.system?.source?.rules
+    }
+    for (const [key,value] of Object.entries(actor?.system?.classes ?? {})) {
+        if (!isPaladinClassName(`${key} ${value?.identifier ?? ""} ${value?.name ?? ""} ${value?.label ?? ""}`)) continue
+        level=Math.max(level,readNumber(value?.levels ?? value?.level ?? value,0))
+        rules??=value?.source?.rules ?? value?.system?.source?.rules
+    }
+    return {level,rules}
 }
 
 function isPaladinClassName(value) {
@@ -2097,8 +2713,8 @@ function isPaladinClassName(value) {
     return text.includes("paladin") || text.includes("\u043f\u0430\u043b\u0430\u0434\u0438\u043d")
 }
 
-function getWarlockLevel(actor) {
-    const classItemLevel = collectionContents(actor?.items)
+function getWarlockLevel(actor,items) {
+    const classItemLevel = items
         .filter(item => item?.type === "class" && isWarlockClassName(`${item?.name ?? ""} ${item?.system?.identifier ?? ""} ${item?.identifier ?? ""}`))
         .reduce((highest, item) => Math.max(highest, readNumber(item?.system?.levels ?? item?.system?.level, 0)), 0)
 
@@ -2119,32 +2735,92 @@ function hasCountWord(text, values) {
     return new RegExp(`(?<![\\p{L}\\p{N}])(?:${escaped})(?![\\p{L}\\p{N}])`, "u").test(normalizeText(text))
 }
 
+// Thrown variants are created by equipment import, after the item's
+// primary multiattack has been parsed. Reference the same live variant.
+function addThrownSequences(fighter,actor,context) {
+    const melee=fighter.actions.find(a=>a.components?.length && a.tags.includes("multiattack"))
+    if (!melee || fighter.actions.some(a=>a.components?.length && a.tags.includes("ranged"))) return
+    const source=collectionContents(actor.items).find(i=>(i.id ?? i._id)===melee.sourceId)
+    if (source?.system?.source?.rules!=="2014" || source.system.identifier!=="multiattack" ||
+        !rangedPair(stripHtml(getItemDescription(source)))) return
+    const options=fighter.actions.filter(a=>a.actionSlot==="action" && a.srd?.thrownPool && a.tags.includes("ranged"))
+    if (options.length!==1) return
+    const action=options[0]
+    const plan={attacks:repeatAttackParts(action.attacks,2),components:repeatActionComponent(action,2)}
+    const row=sequenceAction(source,plan,fighter.actions,context,actor,"throw")
+    fighter.actions.push(row)
+}
+
 function applyNpcMultiattack(actions, actor, context) {
     const items = collectionContents(actor?.items)
-    const itemIndex = buildItemIndex(items)
+    const itemIndex = buildItemIndex(items,actor)
     const actionIndex = buildActionIndex(actions)
-    const linkedUtilityActions = buildLinkedUtilityActions(items, actionIndex, itemIndex)
+    const linkedUtilityActions = buildLinkedUtilityActions(items, actionIndex, itemIndex, actor)
     const withLinkedActions = mergeActions(actions, linkedUtilityActions)
     const multiattackItems = findMultiattackItems(actor)
     const multiActions = multiattackItems
-        .map(item => buildMultiattackAction(item, withLinkedActions, actionIndex, itemIndex, context))
+        .flatMap(item => buildMultiattackAction(item, withLinkedActions, actionIndex, itemIndex, context, actor))
         .filter(Boolean)
 
     return mergeActions([...multiActions, ...withLinkedActions], [])
 }
 
-function buildMultiattackAction(multiattack, actions, actionIndex, itemIndex, context) {
+function buildMultiattackAction(multiattack, actions, actionIndex, itemIndex, context, actor) {
+    const activities=collectionContents(multiattack.system?.activities)
+    if (disabledSequence(actor,multiattack,activities)) return []
+    const id=multiattack.id??multiattack._id
+    if (id==="swlYyGYwkdNzuRkG" && monsterOrigin(actor)==="rUg5JMnKNnZNBAq9" &&
+        (!monsterItem(multiattack,"rUg5JMnKNnZNBAq9","EqoLg8T8EHvhJgKE") || !activities.some(a=>
+            !a.disabled && (a.id??a._id)==="PNSvDHvNCMsHXYWm" && a.type==="utility" && a.activation?.type==="action"))) return []
+    const claw=id==="OtOJ4eSobUE30d2S" && monsterOrigin(actor)==="P6qC8jB3pnEH0tIE"
+    const bites=id==="qlBBeTku9uoaEv8G" && monsterOrigin(actor)==="8pX2JhWUpTNNRBVx"
+    if (claw || bites) {
+        const weapon=actions.find(a=>claw ? a.srd?.claw : a.srd?.absorbKill)
+        if (!weapon || !monsterItem(multiattack,monsterOrigin(actor),"EqoLg8T8EHvhJgKE") ||
+            !activities.some(a=>!a.disabled && (a.id??a._id)===(claw?"dnd5eactivity000":"5dMFDsyuT2WTYruy") &&
+                a.activation?.type==="action" && a.type==="utility" && Number(a.activation.value)===1)) return []
+        return [sequenceAction(multiattack,{attacks:claw ? [...weapon.attacks,...weapon.attacks] : weapon.attacks,
+            components:repeatActionComponent(weapon,claw?2:1),afterGrip:claw?"chuul-tentacles":"blinding-spittle"},actions,context,actor,0)]
+    }
+    const pair=mummySequence(actor,multiattack,activities,actionIndex.exact)
+    if (pair) return [sequenceAction(multiattack,{
+        attacks:pair.fist.attacks,components:repeatActionComponent(pair.fist,1),glareId:pair.gaze.id
+    },actions,context,actor,0)]
     const rawText = getItemDescription(multiattack)
-    const linkedPlan = buildLinkedMultiattackPlan(rawText, actionIndex, itemIndex)
-    const fallbackPlan = linkedPlan?.attacks?.length ? linkedPlan : buildTextMultiattackPlan(multiattack, actions)
-    if (!fallbackPlan || fallbackPlan.attacks.length <= 1) return null
+    const standard=multiattack.system?.source?.rules==="2014" && multiattack.system.identifier==="multiattack"
+    const linkedPlan = buildLinkedMultiattackPlan(rawText, actionIndex, itemIndex, standard ? actions : null)
+    const fallbackPlan = linkedPlan ?? buildTextMultiattackPlan(multiattack, actions)
+    const plans=Array.isArray(fallbackPlan) ? fallbackPlan : [fallbackPlan]
+    return plans.filter(plan=>plan?.attacks?.length>1).map((plan,i)=>
+        sequenceAction(multiattack,plan,actions,context,actor,i))
+}
+
+function sequenceAction(multiattack,fallbackPlan,actions,context,actor,index) {
 
     const components = fallbackPlan.components?.length ? fallbackPlan.components : attacksToComponents(fallbackPlan.attacks)
     const representative = pickBestAction(components.length ? components : actions.filter(action => action.type === "attack")) ?? buildFallbackAction(context)
+    // The sequence has its own cost. Never inherit the cost or condition
+    // payload of the attack used for its illustration and reach.
+    const activities=collectionContents(multiattack.system?.activities)
+    const activity=activities.find(a=>a.activation?.type==="action") ?? activities[0] ?? {}
+    const uses=hasUsesData(activity.uses) ? activity.uses : multiattack.system?.uses ?? {}
+    const recharge=getRechargeValue(uses,multiattack.system?.recharge)
+    const own={
+        sourceId:multiattack.id ?? multiattack._id ?? "",sourceUuid:multiattack.uuid ?? "",
+        costs:recharge ? [] : activityCosts(multiattack,activity,actor,collectionContents(activity.consumption?.targets),
+            formula=>resolveFormulaReferences(formula,actor,context,multiattack,activity)),
+        recharge,rechargeCharged:!recharge || !uses.max || getUsesRemaining(uses)>0,
+        rechargeKey:recharge ? multiattack.uuid || multiattack.id : "",
+        uses:readNumber(uses.max,0),usesRemaining:getUsesRemaining(uses),
+        spellLevel:0,requiresSpellSlot:false,consumesSpellSlot:false,consumesResource:false,
+        atWill:true,componentActionId:"",conditionPayload:null,hitSave:undefined,
+        srd:(multiattack.id??multiattack._id)==="swlYyGYwkdNzuRkG" && actions.some(a=>a.srd?.nimbus) ? {nimbusFirst:true} :
+            fallbackPlan.afterGrip ? {afterGrip:fallbackPlan.afterGrip} : fallbackPlan.glareId ? {glareId:fallbackPlan.glareId} : presenceForSequence(multiattack,actions,activity)
+    }
     const alternatives = (fallbackPlan.alternatives ?? [])
         .filter(plan => plan.attacks.length > 1)
         .map((plan, index) => new CombatActionModel({
-            ...representative,
+            ...representative, ...own,
             id: `${multiattack.uuid || multiattack.id || "multiattack"}-alternative-${index + 1}`,
             name: `${multiattack.name ?? "Мультиатака"}: вариант ${index + 1}`,
             type: "attack",
@@ -2159,9 +2835,9 @@ function buildMultiattackAction(multiattack, actions, actionIndex, itemIndex, co
         }))
 
     return new CombatActionModel({
-        ...representative,
-        id: `${multiattack.uuid || multiattack.id || representative.id}-multiattack`,
-        name: multiattack.name ?? "Мультиатака",
+        ...representative, ...own,
+        id: `${multiattack.uuid || multiattack.id || representative.id}-multiattack${index ? "-"+index : ""}`,
+        name: index ? `${multiattack.name ?? "Мультиатака"} (${representative.name})` : multiattack.name ?? "Мультиатака",
         type: "attack",
         actionSlot: "action",
         sourceId: multiattack.id ?? multiattack._id ?? "",
@@ -2177,73 +2853,81 @@ function buildMultiattackAction(multiattack, actions, actionIndex, itemIndex, co
     })
 }
 
-function buildItemIndex(items) {
-    const index = new Map()
+function buildItemIndex(items,actor) {
+    const exact = new Map(), aliases = new Map()
     for (const item of items) {
-        const keys = [
-            item?.id,
-            item?._id,
-            item?.uuid,
-            item?.system?.identifier,
-            item?.identifier,
-            normalizeText(item?.name)
-        ].filter(Boolean)
-        for (const key of keys) index.set(String(key).replace(/^\./, ""), item)
+        for (const key of [item.id,item._id,item.uuid]) if (key) exact.set(key,item)
+        for (const key of [item.system?.identifier,item.identifier,normalizeText(item.name)]) if (key) aliases.set(key,item)
     }
-    return index
+    const id=actor.id ?? actor._id
+    return {exact,aliases,actor,owner:id ? "Actor."+id : ""}
 }
 
 function buildActionIndex(actions) {
-    const index = new Map()
-    for (const action of actions) {
-        const keys = [
-            action.sourceId,
-            action.sourceUuid,
-            action.sourceName,
-            action.id,
-            normalizeText(action.sourceName),
-            normalizeText(action.name)
-        ].filter(Boolean)
-        for (const key of keys) {
-            const normalized = String(key).replace(/^\./, "")
-            if (!index.has(normalized)) index.set(normalized, [])
-            index.get(normalized).push(action)
-        }
+    const exact = new Map(), aliases = new Map()
+    const add=(index,key,action)=>{
+        if (!key) return
+        const list=index.get(key)
+        if (!list) index.set(key,[action])
+        else if (list.at(-1)!==action) list.push(action)
     }
-    return index
+    for (const action of actions) {
+        add(exact,action.sourceId,action)
+        add(exact,action.sourceUuid,action)
+        add(aliases,action.id,action)
+        add(aliases,action.sourceName,action)
+        add(aliases,normalizeText(action.sourceName),action)
+        add(aliases,normalizeText(action.name),action)
+    }
+    return {exact,aliases}
 }
 
-function buildLinkedUtilityActions(items, actionIndex, itemIndex) {
+function buildLinkedUtilityActions(items, actionIndex, itemIndex, actor) {
     const actions = []
     for (const item of items) {
         if (isMultiattackItem(item)) continue
         const activities = collectionContents(item?.system?.activities)
-        const utilityActivities = activities.filter(activity => getActivityType(activity) === "utility")
+        const utilityActivities = activities.filter(activity => !activity.disabled && getActivityType(activity) === "utility")
+        if (!utilityActivities.length) continue
+        const pair=mummySequence(actor,item,activities,actionIndex.exact,true)
+        if (pair) {
+            actions.push(cloneLinkedAction(pair.fist,item,activities[0],"legendary"))
+            const look=cloneLinkedAction(pair.gaze,item,activities[0],"legendary")
+            look.id+="-glare"
+            look.name=pair.gaze.name
+            actions.push(look)
+            continue
+        }
         const rawText = getItemDescription(item)
-        if (!rawText || !utilityActivities.length) continue
-
+        if (!rawText) continue
+        let links
         for (const activity of utilityActivities) {
             const slot = activity?.activation?.type ?? item?.system?.activation?.type ?? "action"
             if (!["legendary", "mythic", "reaction", "lair", "bonus"].includes(slot)) continue
-            const linked = parseItemLinks(rawText)
+            const linked = (links ??= parseItemLinks(rawText,itemIndex))
                 .map(link => resolveLinkedAction(link, actionIndex, itemIndex))
                 .find(action => action && hasDamagePayload(action))
             if (!linked) continue
-            actions.push(cloneLinkedAction(linked, item, activity, slot))
+            const copy=cloneLinkedAction(linked, item, activity, slot)
+            if (linked.srd?.swallowBite && chompSource(monsterOrigin(actor),item,activity))
+                copy.srd={...copy.srd,chomp:true}
+            actions.push(copy)
         }
     }
     return actions
 }
 
-function buildLinkedMultiattackPlan(rawText, actionIndex, itemIndex) {
-    const links = parseItemLinks(rawText)
-    if (!links.length) return null
+function buildLinkedMultiattackPlan(rawText, actionIndex, itemIndex, standardActions) {
+    const links = parseItemLinks(rawText,itemIndex)
+    if (!links.length && !standardActions) return null
 
     const components = []
     const replacementEntries = []
+    let missingSource=false
 
     for (const link of links) {
         const action = resolveLinkedAction(link, actionIndex, itemIndex)
+        if (!action && itemIndex.exact.has(link.key)) missingSource=true
         if (!action || !hasDamagePayload(action)) continue
         const entry = {
             link,
@@ -2255,8 +2939,17 @@ function buildLinkedMultiattackPlan(rawText, actionIndex, itemIndex) {
         else components.push(entry)
     }
 
+    if (missingSource && !components.length) return []
+    if (standardActions && !replacementEntries.length) {
+        const attacks=standardActions.filter(a=>a.type==="attack" && a.actionSlot==="action")
+        const groups=separateSequences(rawText,components,attacks)
+        if (groups) return groups.map(entries=>({
+            attacks:flattenLinkedEntries(entries),
+            components:entries.flatMap(entry=>repeatActionComponent(entry.action,entry.count))
+        }))
+    }
     const attacks = flattenLinkedEntries(components)
-    if (attacks.length <= 1) return null
+    if (attacks.length <= 1) return missingSource ? [] : null
 
     const alternatives = replacementEntries
         .map(entry => buildReplacementPlan(rawText, entry, components))
@@ -2274,32 +2967,45 @@ function buildTextMultiattackPlan(multiattack, actions) {
     if (!attackActions.length) return null
 
     const text = normalizeText(`${multiattack.name} ${stripHtml(getItemDescription(multiattack))}`)
-    const attacks = []
-
+    const attacks = [],components = []
     for (const action of attackActions) {
         const count = inferMultiattackCountForAction(text, action)
         if (count <= 0) continue
         attacks.push(...repeatAttackParts(action.attacks, count))
+        components.push(...repeatActionComponent(action,count))
     }
 
     if (!attacks.length && /multiattack|мультиатака|совершает|makes/i.test(text)) {
         const best = pickBestAction(attackActions)
-        if (best) attacks.push(...repeatAttackParts(best.attacks, 2))
+        if (best) {
+            attacks.push(...repeatAttackParts(best.attacks,2))
+            components.push(...repeatActionComponent(best,2))
+        }
     }
 
     return attacks.length > 1
-        ? { attacks, components: attacksToComponents(attacks), alternatives: [] }
+        ? { attacks, components, alternatives: [] }
         : null
 }
 
-function parseItemLinks(rawText) {
+function embeddedKey(key,itemIndex) {
+    const split=key.lastIndexOf(".Item.")
+    if (split>0) {
+        const owner=key.slice(0,split),{actor}=itemIndex
+        if (owner===itemIndex.owner || owner===actor.uuid || owner===actor._stats?.compendiumSource)
+            return key.slice(split+6)
+    }
+    return key
+}
+
+function parseItemLinks(rawText,itemIndex) {
     const text = String(rawText ?? "")
     const links = []
     const itemRegex = /\[\[\/item\s+([^\]\s]+)(?:[^\]]*)\]\](?:\{([^}]+)\})?/gi
     let match = itemRegex.exec(text)
     while (match) {
         links.push({
-            key: String(match[1] ?? "").trim().replace(/^\./, ""),
+            key: embeddedKey(String(match[1] ?? "").trim().replace(/^\./, ""),itemIndex),
             label: String(match[2] ?? "").trim(),
             index: match.index,
             end: match.index + match[0].length
@@ -2323,21 +3029,29 @@ function parseItemLinks(rawText) {
 }
 
 function resolveLinkedAction(link, actionIndex, itemIndex) {
-    const item = itemIndex.get(link.key) ?? itemIndex.get(normalizeText(link.label))
-    const candidates = [
-        ...(actionIndex.get(link.key) ?? []),
-        ...(item ? actionIndex.get(item.id) ?? [] : []),
-        ...(item ? actionIndex.get(item._id) ?? [] : []),
-        ...(item ? actionIndex.get(item.uuid) ?? [] : []),
-        ...(item ? actionIndex.get(normalizeText(item.name)) ?? [] : []),
-        ...(actionIndex.get(normalizeText(link.label)) ?? [])
-    ].filter(Boolean)
-
+    // A localized title may be shared by several attacks. An embedded ID
+    // narrows the choice to one source even if that source is disabled.
+    const item=itemIndex.exact.get(link.key)
+    const direct=actionIndex.exact.get(link.key)
+    const byItem=i=>i && (actionIndex.exact.get(i.id) ?? actionIndex.exact.get(i._id) ?? actionIndex.exact.get(i.uuid))
+    let candidates=direct ?? byItem(item)
+    if (!item && !direct) {
+        const label=normalizeText(link.label)
+        const named=itemIndex.aliases.get(link.key) ?? itemIndex.aliases.get(label)
+        candidates=[
+            ...(actionIndex.aliases.get(link.key) ?? []),
+            ...(byItem(named) ?? []),
+            ...(named && actionIndex.aliases.get(normalizeText(named.name)) || []),
+            ...(actionIndex.aliases.get(label) ?? [])
+        ]
+    }
+    if (!candidates?.length) return null
     return pickBestAction(candidates.filter(action => action.actionSlot === "action" || !action.actionSlot)) ?? pickBestAction(candidates)
 }
 
 function inferLinkedCount(rawText, link) {
-    const before = normalizeText(rawText.slice(Math.max(0, link.index - 110), link.index))
+    const fragment = rawText.slice(Math.max(0,link.index-110),link.index)
+    const before = normalizeText(fragment.slice(fragment.search(/[.!?;][^.!?;]*$/)+1))
     const count = findLastCountWord(before)
     return count || 1
 }
@@ -2397,6 +3111,7 @@ function repeatActionComponent(action, count) {
     return Array.from({ length: Math.max(1, count) }, (_entry, index) => new CombatActionModel({
         ...action,
         id: `${action.id}-component-${index + 1}`,
+        componentActionId: action.id,
         alternatives: []
     }))
 }
@@ -2479,6 +3194,7 @@ function findMultiattackItems(actor) {
 }
 
 function isMultiattackItem(item) {
+    if (item?.system?.identifier==="multiattack" && item.system.source?.rules==="2014") return true
     const name = normalizeText(item?.name)
     if (name.includes("multiattack") || name.includes("мультиатака")) return true
     const description = normalizeText(stripHtml(item?.system?.description?.value ?? ""))
@@ -2662,6 +3378,7 @@ function getPropertyValue(data, path) {
 
 function buildFallbackAction(context) {
     return new CombatActionModel({
+        id: "fallback-basic-attack",
         name: "Базовая атака",
         type: "attack",
         attackBonus: estimateAttackBonus(context),
@@ -2736,19 +3453,11 @@ function getTokenSize(document = {}, actor = null) {
     return getActorSize(actor)
 }
 
-function getActorMovement(actor) {
-    const movement = actor?.system?.attributes?.movement ?? {}
-    return {
-        walk: readNumber(movement.walk, 30),
-        fly: readNumber(movement.fly, 0)
-    }
-}
-
 function getActorSize(actor) {
     const raw = normalizeText(actor?.system?.traits?.size ?? actor?.system?.details?.size ?? "")
     const size = {
-        tiny: 1,
-        tiny1: 1,
+        tiny: .5,
+        tiny1: .5,
         sm: 1,
         small: 1,
         med: 1,
@@ -2759,19 +3468,50 @@ function getActorSize(actor) {
         huge: 3,
         grg: 4,
         gargantuan: 4,
-        "\u043a\u0440\u043e\u0448\u0435\u0447\u043d\u044b\u0439": 1,
+        "\u043a\u0440\u043e\u0448\u0435\u0447\u043d\u044b\u0439": .5,
         "\u043c\u0430\u043b\u0435\u043d\u044c\u043a\u0438\u0439": 1,
         "\u0441\u0440\u0435\u0434\u043d\u0438\u0439": 1,
         "\u0431\u043e\u043b\u044c\u0448\u043e\u0439": 2,
         "\u043e\u0433\u0440\u043e\u043c\u043d\u044b\u0439": 3,
         "\u0433\u0440\u043e\u043c\u0430\u0434\u043d\u044b\u0439": 4
     }[raw] ?? 1
-    return { width: size, height: size }
+    const proto = actor?.type==="npc" ? actor.prototypeToken : null
+    const width = readNumber(proto?.width, 0)
+    const height = readNumber(proto?.height, 0)
+    return {width:width>0 ? width : size,height:height>0 ? height : size}
+}
+
+function actorMovement(actor,movement,exhaustion) {
+    if (!movement?.speeds || !actor.hasConditionEffect) return movement
+    const half=exhaustion>=2 && actor.hasConditionEffect("halfMovement")
+    const stopped=actor.hasConditionEffect("noMovement")
+    const crawl=actor.hasConditionEffect("crawl") && !actor.statuses?.has?.("exceedingCarryingCapacity")
+    if (!stopped && !crawl && !half) return movement
+
+    // dnd5e prepares immobilized speeds as zero. Restore only the suppressed
+    // modes. The simulator applies temporary conditions separately each turn.
+    const base=(actor.system?._source ?? actor._source?.system)?.attributes?.movement?.speeds
+    const overrides=actor.overrides?.system?.attributes?.movement?.speeds
+    const speeds={}
+    for (const [key,value] of Object.entries(movement.speeds)) {
+        const prepared=readNumber(value)
+        if (prepared || !(stopped || crawl && key!=="walk")) {
+            speeds[key]=prepared*(half ? 2 : 1)
+            continue
+        }
+        const raw=overrides?.[key] ?? (base?.[key] || movement.fromSpecies?.[key])
+        const speed=readFormulaNumber(raw,actor,{})
+        if (!(speed>0)) { speeds[key]=0; continue }
+        const bonus=readFormulaNumber(movement.bonus,actor,{})
+        const multiplier=readFormulaNumber(movement.multiplier,actor,{},1)
+        speeds[key]=Math.max(0,(speed+bonus)*multiplier)
+    }
+    return {units:movement.units,speeds}
 }
 
 function getActorMaxHP(actor, context) {
     return clampInteger(
-        actor?.system?.attributes?.hp?.max ?? actor?.system?.attributes?.hp?.value,
+        actor?.system?.attributes?.hp?.effectiveMax ?? actor?.system?.attributes?.hp?.max ?? actor?.system?.attributes?.hp?.value,
         1,
         9999,
         estimateHP(context)
@@ -2779,7 +3519,16 @@ function getActorMaxHP(actor, context) {
 }
 
 function getActorAC(actor, context) {
-    return clampInteger(actor?.system?.attributes?.ac?.value ?? actor?.system?.attributes?.ac?.flat, 1, 60, estimateAC(context))
+    const ac = actor?.system?.attributes?.ac
+    const prepared = statValue(ac?.value, statValue(ac?.flat))
+    if (prepared != null) return clampInteger(prepared+abilityArmor(context.items,ac.calc,context.abilityMods,context.gear), 1, 60, estimateAC(context))
+    const dex = actor?.system?.abilities?.dex
+    if ((ac?.calc === "default" || ac?.calc==="unarmoredMonk" || ac?.calc==="unarmoredBarb" ||
+        actor?.type === "npc" && !ac?.calc)
+        && statValue(dex?.mod,statValue(dex?.value)) != null) {
+        return clampInteger(equipmentAC(context.items,context.abilityMods.dex,ac?.calc,context.abilityMods), 1, 60, estimateAC(context))
+    }
+    return estimateAC(context)
 }
 
 function getActorLevel(actor) {
@@ -2796,22 +3545,14 @@ function getActorLevel(actor) {
 function getProficiencyBonus(actor, level, cr) {
     const prof = readNumber(actor?.system?.attributes?.prof, 0)
     if (prof) return prof
-    if (actor?.type === "npc") return Math.max(2, Math.ceil((crToNumber(cr) + 3) / 4))
+    if (actor?.type === "npc") return Math.max(2, 1 + Math.ceil(crToNumber(cr) / 4))
     return Math.max(2, Math.ceil(level / 4) + 1)
 }
 
-function getAbilityMods(actor) {
-    const abilities = actor?.system?.abilities ?? {}
-    return Object.fromEntries(["str", "dex", "con", "int", "wis", "cha"].map(key => [key, readNumber(abilities[key]?.mod, 0)]))
-}
-
-function getSaveBonuses(actor) {
-    const abilities = actor?.system?.abilities ?? {}
-    return Object.fromEntries(["str", "dex", "con", "int", "wis", "cha"].map(key => [key, readNumber(abilities[key]?.save, readNumber(abilities[key]?.mod, 0))]))
-}
-
 function getActorSaveDC(actor, context) {
-    return readNumber(actor?.system?.attributes?.spelldc, 8 + context.proficiencyBonus + Math.max(context.abilityMods.int ?? 0, context.abilityMods.wis ?? 0, context.abilityMods.cha ?? 0))
+    const dc=readNumber(actor?.system?.attributes?.spelldc,NaN)
+    if (Number.isFinite(dc)) return dc+(dc && context.gear?.[getSpellcastingAbility(actor,context)]?.delta || 0)
+    return 8 + context.proficiencyBonus + Math.max(context.abilityMods.int ?? 0, context.abilityMods.wis ?? 0, context.abilityMods.cha ?? 0)
 }
 
 function getResources(actor) {
@@ -2833,6 +3574,7 @@ function getSpellSlots(actor) {
         slots[level] ??= { value: 0, max: 0 }
         slots[level].value += current
         slots[level].max += Math.max(max, current)
+        if (key==="pact") slots[level].pact={value:current,max:Math.max(max,current)}
     }
     return slots
 }
@@ -2847,7 +3589,7 @@ function getTraitValues(actor, key) {
 const CONDITION_IDS = new Set([
     "blinded", "charmed", "deafened", "exhaustion", "frightened", "grappled",
     "incapacitated", "invisible", "paralyzed", "petrified", "poisoned", "prone",
-    "restrained", "stunned", "unconscious"
+    "restrained", "stunned", "surprised", "unconscious"
 ])
 
 function canonicalConditionId(value) {
@@ -2864,20 +3606,25 @@ function conditionStatusRow(value) {
 
 function conditionSourceIds(effect) {
     const origin = cleanFormula(effect?.origin)
+    const token=origin.match(/(?:^|\.)Token\.([^.]+)/i)?.[1]
+    const actor=origin.match(/(?:^|\.)Actor\.([^.]+)/i)?.[1]
     return {
-        sourceCombatantId: origin.match(/(?:^|\.)Actor\.([^.]+)/i)?.[1] ?? origin,
+        sourceKind:token ? "token" : actor ? "actor" : undefined,
+        sourceCombatantId: token || actor || origin,
         sourceActionId: origin.match(/(?:^|\.)Item\.([^.]+)/i)?.[1] ?? cleanFormula(effect?.id ?? effect?._id)
     }
 }
 
 function getActorConditions(actor) {
-    return collectionContents(actor?.effects).flatMap(effect => {
+    const conditions = collectionContents(actor?.effects).filter(effect=>!effect.disabled && !effect.isSuppressed).flatMap(effect => {
         const source = conditionSourceIds(effect)
         const statuses = effect?.statuses instanceof Set
             ? [...effect.statuses]
             : Array.isArray(effect?.statuses) ? effect.statuses : [effect?.statusId, effect?.system?.statusId]
         return statuses.map(conditionStatusRow).filter(Boolean).map(status => ({
             id: status.id,
+            ...(status.id==="exhaustion" && {level:effect.system?.level ?? effect.flags?.dnd5e?.exhaustionLevel}),
+            sourceKind: source.sourceKind,
             sourceCombatantId: source.sourceCombatantId,
             sourceActionId: source.sourceActionId,
             durationRounds: clampInteger(effect?.duration?.rounds, 0, 100, 0),
@@ -2885,6 +3632,17 @@ function getActorConditions(actor) {
             supported: status.supported
         }))
     })
+    for (const id of actor?.statuses ?? []) {
+        const row=conditionStatusRow(id)
+        if(row && !conditions.some(c=>c.id===row.id)) conditions.push(row)
+    }
+    const exhaustion=clampInteger(actor?.system?.attributes?.exhaustion,0,6,0)
+    if (exhaustion>0) {
+        const existing=conditions.find(c=>c.id==="exhaustion")
+        if (existing) existing.level=exhaustion
+        else conditions.push({id:"exhaustion",level:exhaustion})
+    }
+    return conditions
 }
 
 function getActivityConditionPayload(activity, item) {

@@ -1,0 +1,307 @@
+:root {
+  color-scheme: dark;
+}
+
+html,
+body {
+  min-height: 100%;
+  background: #171410 !important;
+  color: #f3eadb !important;
+  font-size: 14px;
+  line-height: 1.35;
+}
+
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  background:
+    linear-gradient(180deg, rgba(15, 12, 9, 0.94), rgba(24, 20, 15, 0.9)),
+    url("../img/t1.jpg") center center / cover no-repeat;
+}
+
+#mainContainer {
+  width: 100%;
+  min-height: 100%;
+  margin: 0;
+  padding: 12px;
+}
+
+#menu {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  padding: 10px;
+  margin: -12px -12px 12px;
+  background: rgba(15, 12, 9, 0.96);
+  border-bottom: 1px solid rgba(222, 184, 115, 0.24);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+}
+
+button,
+.bt,
+input[type=checkbox] + label {
+  min-height: 32px;
+  border: 1px solid rgba(226, 187, 118, 0.42);
+  border-radius: 4px;
+  background: #3c3329;
+  color: #f8ead0;
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.08) inset, 0 2px 8px rgba(0, 0, 0, 0.22);
+  text-shadow: none;
+}
+
+button:hover,
+.bt:hover,
+input[type=checkbox] + label:hover {
+  background: #554533;
+  border-color: rgba(247, 205, 128, 0.68);
+}
+
+.ttg-primary-action,
+.ttg-start-button {
+  background: #7d5627;
+  border-color: #d5a75d;
+  color: #fff5de;
+  font-weight: 700;
+}
+
+#tavern {
+  gap: 12px;
+  align-items: flex-start;
+  justify-content: center;
+}
+
+.table {
+  flex: 1 1 33rem;
+  min-width: 320px;
+  max-width: 35rem;
+  padding: 0;
+  overflow: visible;
+}
+
+.table .line {
+  margin: 0 0 6px;
+  border: 1px solid rgba(242, 202, 126, 0.16);
+  border-radius: 4px;
+  background: rgba(42, 36, 29, 0.94);
+  color: #f3eadb;
+  font-size: 1.05rem;
+  text-shadow: none;
+}
+
+.table .line:hover {
+  background: rgba(54, 46, 36, 0.98);
+}
+
+.table .line:first-child {
+  background: #463a2c;
+  border-color: rgba(242, 202, 126, 0.28);
+  color: #ffe0a3;
+  font-weight: 700;
+}
+
+.table .line .header {
+  width: 22%;
+  color: #ffd993;
+  font-size: 0.94rem;
+  line-height: 1.25;
+}
+
+.table .line .value {
+  width: 51%;
+  color: #fff6e8;
+  overflow-wrap: anywhere;
+}
+
+.table .line .bt_place {
+  width: 7%;
+  padding-top: 5px;
+}
+
+.table button,
+.table input[type=checkbox] + label {
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1rem;
+  text-shadow: none;
+}
+
+input[type=checkbox]:checked + label {
+  background: #7a562b;
+  color: #fff5de;
+  border-color: #d6aa5f;
+  padding: 0;
+}
+
+select {
+  min-height: 30px;
+  max-width: 100%;
+  border: 1px solid rgba(226, 187, 118, 0.42);
+  border-radius: 3px;
+  background: #211b16;
+  color: #fff4df;
+  text-shadow: none;
+}
+
+select option {
+  background: #211b16;
+  color: #fff4df;
+  text-shadow: none;
+}
+
+a {
+  color: #f1c679 !important;
+}
+
+#infoText {
+  display: none;
+}
+
+.mod_win {
+  width: min(34rem, calc(100% - 2rem));
+  max-height: calc(100vh - 2rem);
+  overflow: auto;
+  background: #241e18;
+  color: #f3eadb;
+  border-color: rgba(226, 187, 118, 0.42);
+}
+
+.ttg-start {
+  min-height: calc(100vh - 120px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 32px 12px;
+}
+
+.ttg-table-drop-target,
+.ttg-theme-drop-target {
+  outline: 1px dashed rgba(226, 187, 118, 0.25);
+  outline-offset: -4px;
+}
+
+.ttg-table-drop-target.ttg-drop-hover,
+.ttg-theme-drop-target.ttg-drop-hover {
+  background: rgba(98, 70, 36, 0.98);
+  outline-color: rgba(255, 218, 143, 0.9);
+}
+
+.ttg-table-drop-target.ttg-has-custom-table,
+.ttg-theme-drop-target.ttg-has-custom-table {
+  border-color: rgba(126, 174, 232, 0.36);
+}
+
+.ttg-drop-hint,
+.ttg-rolltable-source,
+.ttg-theme-loading,
+.ttg-drop-error {
+  display: block;
+  color: #c9a96b;
+  font-size: 0.86rem;
+}
+
+.ttg-rolltable-result {
+  margin-bottom: 4px;
+}
+
+.ttg-rolltable-source::before {
+  content: "Таблица: ";
+  opacity: 0.8;
+}
+
+.ttg-drop-error {
+  color: #ffad8f;
+}
+
+#ttg_export_state {
+  margin-left: 4px;
+  color: #dfcdb5;
+  font-size: 0.92rem;
+}
+
+#ttg_export_state.ttg-export-ok {
+  color: #b7e0a8;
+}
+
+#ttg_export_state.ttg-export-error {
+  color: #ffad8f;
+}
+
+.ttg-busy {
+  opacity: 0.72;
+  pointer-events: none;
+}
+
+.ttg-remove-field {
+  color: #ffd0bd;
+}
+
+.ttg-remove-field:hover {
+  border-color: rgba(255, 173, 143, 0.68);
+  color: #fff3ed;
+}
+
+.ttg-custom-reroll-place .ttg-reroll-custom-field {
+  opacity: 0.82;
+}
+
+.ttg-start-panel {
+  width: min(42rem, 100%);
+  padding: 24px;
+  border: 1px solid rgba(226, 187, 118, 0.32);
+  border-radius: 6px;
+  background: rgba(36, 30, 24, 0.94);
+  box-shadow: 0 18px 45px rgba(0, 0, 0, 0.35);
+  color: #f3eadb;
+}
+
+.ttg-start-title {
+  margin-bottom: 8px;
+  color: #ffe0a3;
+  font-size: 1.6rem;
+  font-weight: 700;
+}
+
+.ttg-start-panel p {
+  margin: 0 0 18px;
+  color: #dfcdb5;
+}
+
+.ttg-start-button {
+  min-height: 42px;
+  padding: 0 18px;
+  font-size: 1.05rem;
+}
+
+@media only screen and (max-width: 760px) {
+  #mainContainer {
+    padding: 8px;
+  }
+
+  #menu {
+    margin: -8px -8px 10px;
+  }
+
+  .table {
+    min-width: 100%;
+    max-width: 100%;
+  }
+
+  .table .line .header,
+  .table .line .value {
+    width: 100%;
+  }
+
+  .table .line .bt_place {
+    width: 33.333%;
+  }
+}

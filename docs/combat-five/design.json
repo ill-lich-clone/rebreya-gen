@@ -1,0 +1,24 @@
+{
+  "version": "1.7.81",
+  "runtime": "70632babeee36b4cea9c00172f7e0a2c6b1f6eedcf2471f369dc0ca9501d3deb",
+  "node": "24.15.0",
+  "seed": "rebreya-5v5:control-01",
+  "created": "2026-12-14T05:29:44.309Z",
+  "scenes": {
+    "open": {
+      "n": 24000,
+      "sha256": "aa969f1a757c1fd82e5efc64de6f1f5865448be05916198ea0eec38d0eb50ae9",
+      "decoded": "730fbc6300b16e29076a7c008503a7f86dbd0cbbc698c99cd5cdaa2614683ef8"
+    },
+    "goblins": {
+      "n": 18000,
+      "sha256": "3b095fa35200379620c20c479859c27b1d6be34814e8c124781190d7a90e5aa7",
+      "decoded": "bf91d3cee2ff26381817d83c1b5c6cf5fecc1f5459d8725474bbc7beba655c95"
+    },
+    "control": {
+      "n": 18000,
+      "sha256": "bd37e030bcb94cb0fe2b67fb51ff99be82cf734031f3b21fa1e1533ace84c020",
+      "decoded": "fd9113a6ee98f1a839a9985a5c942fe0f1d3b2ac092269140bb470344baca97a"
+    }
+  }
+}

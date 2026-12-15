@@ -29,12 +29,14 @@ function validSession(value) {
     && Array.isArray(value.events) && Array.isArray(value.processedEventIds));
 }
 
-function normalizeStore(value) {
+function normalizeStore(value, writing = false) {
+  if (value == null) return clone(DEFAULT_QUICK_ENCOUNTER_STORE);
   if (!value || typeof value !== "object"
     || value.schemaVersion !== QUICK_ENCOUNTER_SCHEMA_VERSION
-    || !Number.isInteger(value.revision) || value.revision < 0
+    || !Number.isSafeInteger(value.revision) || value.revision < 0 || (writing && value.revision === Number.MAX_SAFE_INTEGER)
     || !Array.isArray(value.archive)
     || !(value.active === null || validSession(value.active))) {
+    if (writing) throw Object.assign(new Error("Не удалось прочитать версию или сессию быстрого столкновения. Архив сохранён. Проверьте версию модуля и резервную копию мира."), { code: "encounter-store-invalid" });
     return clone(DEFAULT_QUICK_ENCOUNTER_STORE);
   }
   return {
@@ -85,14 +87,18 @@ export class QuickEncounterStore {
     return user;
   }
 
-  #read() {
-    return normalizeStore(this.#settings?.get?.(MODULE_ID, QUICK_ENCOUNTER_SETTING_KEY));
+  #read(writing = true) {
+    return normalizeStore(this.#settings?.get?.(MODULE_ID, QUICK_ENCOUNTER_SETTING_KEY), writing);
   }
 
-  async #persist(next) {
-    await this.#settings?.set?.(MODULE_ID, QUICK_ENCOUNTER_SETTING_KEY, clone(next));
+  async #persist(next, completed = null) {
+    if (typeof this.#settings?.set !== "function") throw new Error("Хранилище быстрых столкновений недоступно.");
+    await this.#settings.set(MODULE_ID, QUICK_ENCOUNTER_SETTING_KEY, clone(next));
     const persisted = clone(next);
-    for (const listener of this.#listeners) listener(clone(persisted));
+    for (const listener of this.#listeners) {
+      try { listener(clone(persisted), completed && clone(completed)); }
+      catch (error) { console.warn("rebreya-gen | Ошибка обновления окна быстрого столкновения", error); }
+    }
     return persisted;
   }
 
@@ -103,7 +109,7 @@ export class QuickEncounterStore {
   }
 
   async load() {
-    return this.#read();
+    return this.#read(false);
   }
 
   createDraft(input = {}) {
@@ -146,7 +152,7 @@ export class QuickEncounterStore {
           ? [...current.archive.slice(-49), compactCompletedSession(reduced)]
           : current.archive
       };
-      await this.#persist(next);
+      await this.#persist(next, completed ? reduced : null);
       return clone(reduced);
     });
   }

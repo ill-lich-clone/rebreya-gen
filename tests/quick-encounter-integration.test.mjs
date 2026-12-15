@@ -74,6 +74,7 @@ test("only the active owner GM turns a party chat card into one queued submissio
   const store = storeFixture();
   const dependencies = {
     store,
+    system: () => ({ id: "dnd5e", version: "5.2.5" }),
     currentUser: () => ({ id: "gm-1", isGM: true }),
     submissionFromChatMessage: async () => ({ id: "ChatMessage.m1:Actor.hero.Item.i1" })
   };
@@ -91,7 +92,7 @@ test("players non-owner GMs and inactive sessions enqueue nothing", async () => 
   ]) {
     const store = storeFixture(active);
     await handleQuickEncounterChatMessage(messageFixture(), {
-      store, currentUser: () => user, submissionFromChatMessage: async () => ({ id: "submission" })
+      store, system: () => ({ id: "dnd5e", version: "6.0.6" }), currentUser: () => user, submissionFromChatMessage: async () => ({ id: "submission" })
     });
     assert.equal(store.events.length, 0);
   }
@@ -166,8 +167,44 @@ test("composition root preserves prior API and adds quick encounter entries", as
   assert.equal(moduleRecord.api.QuickEncounterApplication, RebreyaQuickEncounterApplication);
 });
 
-test("manifest is 1.6.1 without a hard dnd5e relationship", async () => {
+test("manifest has a semantic version without a hard dnd5e relationship", async () => {
   const manifest = JSON.parse(await readFile(new URL("../module.json", import.meta.url), "utf8"));
-  assert.equal(manifest.version, "1.6.1");
+  assert.match(manifest.version, /^\d+\.\d+\.\d+$/u);
   assert.equal(manifest.relationships?.requires, undefined);
+});
+
+test("6.0 owner can open, unsupported versions leave an old session untouched", async () => {
+  resetQuickEncounterIntegrationForTests();
+  const owner = { currentUser: () => ({ id: "gm-1", isGM: true }) };
+  const deps = { ...owner, system: () => ({ id: "dnd5e", version: "6.0.6" }) };
+  assert.equal(canUseQuickEncounter(deps), true);
+  const app = { rendered: true };
+  assert.equal(await openQuickEncounter({ ...deps, openApplication: () => app }), app);
+  for (const system of [{ id: "dnd5e", version: "6.1.0" }, { id: "pf2e", version: "6.0.6" }]) {
+    assert.equal(await handleQuickEncounterChatMessage(messageFixture(), {
+      ...owner, system: () => system, store: { load: () => assert.fail("read unsupported store") }
+    }), null);
+  }
+});
+
+test("connection and deletion hooks refresh only a visible non-owner window for the specific owner",async()=>{
+  resetQuickEncounterIntegrationForTests();
+  const hooks=hookRegistryFixture();
+  let count=0;
+  const app={rendered:true,session:{ownerUserId:"gm-2"},render(){count++}};
+  const deps={hooks,settings:settingsRegistrationFixture(),store:storeFixture(),currentUser:()=>({id:"gm-1",isGM:true}),
+    system:()=>({id:"dnd5e",version:"6.0.6"}),openApplication:async()=>app};
+  initializeQuickEncounterFeature(deps);
+  initializeQuickEncounterFeature(deps);
+  await openQuickEncounter(deps);
+  await hooks.call("userConnected",{id:"p"},false);
+  await hooks.call("deleteUser",{id:"other"});
+  assert.equal(count,0);
+  await hooks.call("userConnected",{id:"gm-2"},false);
+  await hooks.call("userConnected",{id:"gm-2"},true);
+  await hooks.call("deleteUser",{id:"gm-2"});
+  assert.equal(count,3);
+  app.rendered=false;
+  await hooks.call("deleteUser",{id:"gm-2"});
+  assert.equal(count,3);
 });

@@ -1,3 +1,6 @@
+import { extractTableResultText } from "./table-result.mjs";
+import { PurchaseDraftStore } from "./purchase/purchase-draft-store.mjs";
+import { basketFingerprint } from "./purchase/purchase-core.mjs";
 import {
   RebreyaEncounterCalculatorApplication,
   calculateEncounterDifficulty,
@@ -21,6 +24,12 @@ import {
   refreshOpenPurchaseApp
 } from "./purchase/purchase-app.mjs";
 import {
+  getPurchaseSettlementStore,
+  registerShoppingSettlementSetting
+} from "./purchase/purchase-settlement-store.mjs";
+import {
+  affectsCalendarActor,
+  affectsCalendarSetting,
   isPurchaseCurrencyActorChange,
   isPurchaseDraftActorChange,
   schedulePurchasePanelRegistration
@@ -174,12 +183,6 @@ async function rollTableDocument(table) {
     tableName: table.name,
     text
   };
-}
-
-function extractTableResultText(result) {
-  if (!result) return "";
-  if (typeof result.getChatText === "function") return result.getChatText();
-  return result.text ?? result.description ?? result.name ?? result._source?.text ?? "";
 }
 
 async function ensureTavernFolder() {
@@ -376,6 +379,44 @@ function registerModuleSceneControl(controls) {
   }
 }
 
+function resolveActor(actorOrId) {
+  if (actorOrId && typeof actorOrId === "object" && typeof actorOrId.update === "function") {
+    return actorOrId;
+  }
+  const idOrName = String(actorOrId ?? "").trim();
+  if (!idOrName) return null;
+  return globalThis.game?.actors?.get?.(idOrName)
+    ?? globalThis.game?.actors?.getName?.(idOrName)
+    ?? globalThis.game?.actors?.contents?.find?.(actor => actor.id === idOrName || actor.name === idOrName)
+    ?? null;
+}
+
+function resetActorPurchaseDraft(actorOrId) {
+  return resetPurchaseDraft(actorOrId, true);
+}
+
+function resetPendingPurchase(actorOrId) {
+  return resetPurchaseDraft(actorOrId, false);
+}
+
+async function resetPurchaseDraft(actorOrId, clearRows) {
+  const actor = resolveActor(actorOrId);
+  if (!actor) throw new Error("Персонаж не найден.");
+  const store = new PurchaseDraftStore();
+  const current = store.load(actor);
+  if (!clearRows && !current.pendingPurchase) return false;
+  if (current.pendingPurchase) {
+    await getPurchaseSettlementStore().releasePurchase({ actor, transactionId: current.pendingPurchase.transactionId });
+  }
+  const expectedRevision = current.revision;
+  if (clearRows) {
+    await store.clear(actor, { expectedRevision, fingerprint: basketFingerprint({ actorId: actor.id, rows: current.rows }) });
+  } else {
+    await store.save(actor, { ...current, pendingPurchase: null }, { expectedRevision });
+  }
+  return true;
+}
+
 const api = {
   open: openTavernGenerator,
   openTavernGenerator,
@@ -384,6 +425,8 @@ const api = {
   openEncounterSimulator,
   openQuickEncounter,
   openPurchaseApp,
+  resetActorPurchaseDraft,
+  resetPendingPurchase,
   canUseGenerator,
   canUseNpcGenerator,
   canUseEncounterCalculator,
@@ -408,6 +451,9 @@ Hooks.once("init", () => {
   globalThis.RebreyaGen = api;
   globalThis.TentaculusTavernGenerator = api;
   registerCombatBehaviorSettings();
+  registerShoppingSettlementSetting(game.settings, {
+    onChange: value => getPurchaseSettlementStore().notify(value)
+  });
   schedulePurchasePanelRegistration({ open: openPurchaseApp });
   initializeQuickEncounterFeature();
   registerQuickEncounterKeybinding();
@@ -457,13 +503,49 @@ Hooks.on("getSceneControlButtons", controls => {
 
 Hooks.once("ready", () => {
   schedulePurchasePanelRegistration({ open: openPurchaseApp });
+  const settlementStore = getPurchaseSettlementStore();
+  settlementStore.initializeSocket();
+  queueMicrotask(() => {
+    checkPurchaseCalendar();
+    void settlementStore.loadCities().catch(error => {
+      console.warn(`${MODULE_ID} | Не удалось загрузить города для закупки:`, error);
+    });
+  });
 });
 
+function checkPurchaseCalendar() {
+  void getPurchaseSettlementStore().checkCalendar().catch(error => {
+    console.warn(`${MODULE_ID} | Не удалось проверить календарь закупки:`, error);
+  });
+}
+
 Hooks.on("updateActor", (actor, changes) => {
+  if (affectsCalendarActor(actor, changes)) checkPurchaseCalendar();
   const draftChanged = isPurchaseDraftActorChange(changes);
   if (!draftChanged && !isPurchaseCurrencyActorChange(changes)) return;
   refreshOpenPurchaseApp(actor, { reloadDraft: draftChanged });
 });
+
+function rememberPurchaseOutcome(setting) {
+  if (setting?.key !== "rebreya-main.purchaseBasketJournal") return;
+  void getPurchaseSettlementStore().capturePurchaseOutcome(setting).catch(error => {
+    console.warn(`${MODULE_ID} | Ошибка сохранения подтверждения закупки`, error);
+  });
+}
+
+Hooks.on("updateSetting", (setting, changes) => {
+  if (Object.hasOwn(changes ?? {}, "value")) rememberPurchaseOutcome(setting);
+  if (affectsCalendarSetting(setting, changes)) checkPurchaseCalendar();
+});
+Hooks.on("createSetting", setting => {
+  rememberPurchaseOutcome(setting);
+  if (affectsCalendarSetting(setting)) checkPurchaseCalendar();
+});
+for (const hook of ["createActor", "deleteActor"]) {
+  Hooks.on(hook, actor => {
+    if (affectsCalendarActor(actor)) checkPurchaseCalendar();
+  });
+}
 
 export {
   RebreyaEncounterCalculatorApplication,

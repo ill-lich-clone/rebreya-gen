@@ -1,0 +1,63 @@
+import {canSee} from "../srd/core.mjs"
+
+// Track only active marks. Dropping a marked target is the trigger, even
+// if that target is healed before the caster takes the next turn.
+export function markTarget(state,actor,target,range) {
+    const marks=state.huntersMarks ??= new Map()
+    let owners=marks.get(target.id)
+    if (!owners) marks.set(target.id,owners=new Set())
+    const mark={targetId:target.id,range,afterTurn:null}
+    owners.add(mark)
+    actor.concentration.mark=mark
+}
+
+export function markDropped(state,target) {
+    const owners=state.huntersMarks?.get(target.id)
+    if (owners) for (const mark of owners) mark.afterTurn ??= state.srdTurn ?? 0
+}
+
+export function clearMark(state,caster) {
+    const mark=caster.concentration?.mark
+    if (!mark) return
+    const owners=state.huntersMarks?.get(mark.targetId)
+    if (owners?.delete(mark) && !owners.size) state.huntersMarks.delete(mark.targetId)
+    delete caster.concentration.mark
+}
+
+function transferable(state,actor) {
+    const mark=actor.concentration?.mark
+    return mark?.afterTurn!=null && (state.srdTurn ?? 0)>mark.afterTurn &&
+        actor.activeEffects.find(e=>e.kind==="hunters-mark" && e.targetId===mark.targetId &&
+            e.concentrationId===actor.concentration.id && e.remainingRounds>0)
+}
+
+function targets(sim,state,actor,action) {
+    const prior=actor.concentration.mark.targetId
+    return state.combatants.filter(t=>t.team!==actor.team && t.team!=="neutral" && t.id!==prior &&
+        !t.dead && t.currentHP>0 && t.engaged!==false && sim.canTarget(state,actor,t,action) && canSee({sim,state},actor,t))
+}
+
+export function moveMarkChoice(sim,state,actor) {
+    if (actor.bonusSpent || !transferable(state,actor)) return null
+    const {id,mark}=actor.concentration
+    const action={id:"transfer-"+id,transferMark:id,name:"Перенос метки охотника",type:"effect",
+        actionSlot:"bonus",executable:true,targetMode:"enemy",targetCount:1,range:mark.range,
+        tags:["mark"],consumesSpellSlot:false}
+    return sim.isActionAvailable(action,state.options,actor) && targets(sim,state,actor,action).length ? action : null
+}
+
+export function moveMark(sim,state,actor,action) {
+    const effect=transferable(state,actor)
+    if (!effect || actor.concentration.id!==action.transferMark) return false
+    const candidates=targets(sim,state,actor,action)
+    const target=sim.preferredMarkTarget(state,actor,candidates,effect) ??
+        candidates.sort((a,b)=>b.currentHP-a.currentHP)[0]
+    if (!target) return false
+    sim.consumeAction(actor,action)
+    clearMark(state,actor)
+    effect.targetId=target.id
+    markTarget(state,actor,target,action.range)
+    sim.emit(state,"action",actor,{actionId:action.id,name:action.name,targetId:target.id})
+    sim.log(state,actor.name+" переносит метку охотника на "+target.name)
+    return true
+}

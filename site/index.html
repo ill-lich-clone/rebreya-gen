@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+  <title>Таверна</title>
+  <meta name="description" content="Генератор таверн для D&D и других фэнтези RPG.">
+  <link href="fonts/FortAwesome/css/font-awesome.min.css" rel="stylesheet">
+  <link rel="stylesheet" type="text/css" href="css/tavern.css">
+  <link rel="stylesheet" type="text/css" href="css/foundry-overrides.css">
+  <link rel="shortcut icon" href="favicon.ico">
+  <style>
+    html,
+    body {
+      min-height: 100%;
+      margin: 0;
+      background: #f0e8dc;
+    }
+
+    #mainContainer {
+      box-sizing: border-box;
+    }
+
+    .ttg-foundry-note {
+      font-size: 0.9em;
+      opacity: 0.8;
+    }
+  </style>
+  <script src="js/jquery-1.11.3.min.js"></script>
+  <script src="js/tavern.js"></script>
+  <script src="js/update.js"></script>
+</head>
+<body>
+  <div id="mainContainer">
+    <div id="tavern"></div>
+    <div id="result"></div>
+    <div id="info_text" class="noprint">
+      <p>
+        Генератор таверн помогает получить массу подробностей о таверне: от личности хозяина, фирменных блюд и цен до настроения посетителей и случайных событий.
+      </p>
+      <p>
+        Кнопка [Сгенерировать] создает полностью новую таверну.
+      </p>
+      <p>
+        Кнопка [Перегенерировать] обновляет значения полей, у которых не отмечен чекбокс. Отмеченные чекбоксами поля считаются закрепленными.
+      </p>
+      <p>
+        Кнопка [<i class="fa fa-refresh" title="Обновить"></i>] напротив строки обновляет значение отдельного поля.
+      </p>
+      <p>
+        Чекбоксы [<i class="fa fa-check-square-o" title="Закреплен"></i>] закрепляют значения полей.
+      </p>
+      <p class="ttg-foundry-note">
+        Foundry-модуль использует материалы проекта <a style="color: #0288D1" href="https://github.com/Etignis/Tavern_Generator" target="_blank">Etignis/Tavern_Generator</a>, лицензия CC BY-NC-SA 3.0.
+      </p>
+    </div>
+  </div>
+</body>
+</html>

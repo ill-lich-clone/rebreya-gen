@@ -1,0 +1,11 @@
+{
+  "name": "rebreya-gen-build",
+  "private": true,
+  "scripts": {
+    "verify:combat": "python -X utf8 tools/verify-combat.py",
+    "build:npc-pack": "node tools/build-npc-rolltable-pack.mjs"
+  },
+  "devDependencies": {
+    "@foundryvtt/foundryvtt-cli": "3.0.4"
+  }
+}

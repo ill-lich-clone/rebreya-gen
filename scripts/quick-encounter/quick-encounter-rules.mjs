@@ -1,3 +1,5 @@
+import { formulaValue } from "../combat/formula.mjs";
+
 const SPELL_REDUCTIONS = Object.freeze({ 1: 1, 2: 2, 3: 3, 4: 5, 5: 6, 6: 9 });
 const ACTION_COSTS = Object.freeze([4, 10, 15, 20]);
 
@@ -26,15 +28,15 @@ export function pricePlayerResource(resource = {}) {
   if (kind === "spell" && SPELL_REDUCTIONS[spellLevel]) {
     return priced(SPELL_REDUCTIONS[spellLevel], false, `spell-${spellLevel}`, `Заклинание ${spellLevel} уровня.`);
   }
-  if (kind === "magic-item" && resource.dawnOnce === true) {
-    return priced(9, false, "magic-item-dawn", "Предмет восстанавливается на рассвете.");
+  if (kind === "magic-item" && resource.dawnOnce === true && !(Number(resource.usesMax) > 1)) {
+    return priced(9, false, "magic-item-dawn", "Предмет восстанавливается на рассвете, один раз за приключение.");
   }
   if (kind === "magic-item" && Number(resource.spentCharges) > 0) {
     return priced(Number(resource.spentCharges) / 2, false, "magic-item-charges", "Половина потраченных зарядов.");
   }
   const usesMax = Number(resource.usesMax ?? 0);
   const periods = new Set(resource.recoveryPeriods ?? []);
-  if (kind === "feature" && usesMax > 0 && usesMax === Number(resource.proficiencyBonus)) {
+  if (kind === "feature" && periods.has("lr") && !periods.has("sr") && usesMax > 0 && usesMax === Number(resource.proficiencyBonus)) {
     return priced(3, false, "proficiency-uses", "Число использований равно бонусу мастерства.");
   }
   if (kind === "feature" && usesMax >= 1 && usesMax <= 2 && periods.has("sr")) {
@@ -53,15 +55,8 @@ export function pricePlayerResource(resource = {}) {
 }
 
 export function averageFormula(formula) {
-  const pattern = /(\d*)d(\d+)|([+-]?\s*\d+(?:\.\d+)?)/gi;
-  let total = 0;
-  let matched = false;
-  for (const match of String(formula ?? "").matchAll(pattern)) {
-    matched = true;
-    if (match[2]) total += Number(match[1] || 1) * (Number(match[2]) + 1) / 2;
-    else total += Number(String(match[3]).replace(/\s+/g, ""));
-  }
-  return matched && Number.isFinite(total) ? Math.max(0, total) : 0;
+  const value = formulaValue(formula);
+  return Number.isFinite(value) ? Math.max(0, value) : 0;
 }
 
 export function medianPartyMaxHP(party = []) {
@@ -80,24 +75,29 @@ export function medianPartyMaxHP(party = []) {
 
 export function classifyEnemyAction(action = {}, party = []) {
   const hp = medianPartyMaxHP(party);
-  const attackDamage = (action.attacks ?? []).reduce(
-    (sum, attack) => sum + averageFormula(attack.damageFormula),
-    0
-  );
-  const expectedDamage = averageFormula(action.damageFormula) + attackDamage;
+  // The adapter also exports the aggregate formula for the same sequence.
+  const parts = (action.attacks ?? []).map(attack => attack.damageFormula).filter(value => String(value ?? "").trim());
+  const formulas = parts.length ? parts : [action.damageFormula];
+  let approximate = hp.approximate;
+  let expectedDamage = 0;
+  for (const formula of formulas) {
+    const value = formulaValue(formula);
+    if (Number.isFinite(value)) expectedDamage += Math.max(0, value);
+    else approximate = true;
+  }
   const ratio = expectedDamage / Math.max(1, hp.value);
   const targetCount = Math.max(1, Number(action.targetCount) || 1);
   let cost = 4;
   if (action.multiattack || (action.attacks?.length ?? 0) > 1 || ratio >= 0.15) cost = 10;
   if (ratio >= 0.35 || (action.ranged && action.heavy && ratio >= 0.25) || action.incapacitating) cost = 15;
   if (action.area && targetCount >= 2) cost = Math.max(cost, 15);
-  if (targetCount >= 3 || action.changesScene || (action.area && targetCount >= 2 && action.recharge)) cost = 20;
+  if (targetCount >= 3 || action.changesScene || (action.area && action.recharge)) cost = 20;
   if (action.area && targetCount >= 2 && ratio >= 0.25) cost = 20;
   return {
     cost,
     tier: ACTION_COSTS.indexOf(cost),
-    approximate: hp.approximate,
-    reason: buildEnemyActionReason({ expectedDamage, ratio, targetCount, action, cost }),
+    approximate,
+    reason: (approximate ? "Приблизительно. " : "") + buildEnemyActionReason({ expectedDamage, ratio, targetCount, action, cost }),
     metrics: { expectedDamage, hpBaseline: hp.value, damageRatio: ratio, targetCount }
   };
 }

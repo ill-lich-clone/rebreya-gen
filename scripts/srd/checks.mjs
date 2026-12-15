@@ -1,0 +1,243 @@
+import {armorRollPenalty} from "../combat/equipped.mjs"
+import {stealthBenefit} from "./stealth-items.mjs"
+import { adjustDamageForTraits } from "../combat/damage-traits.mjs"
+import { active, sizeRank, bardDie, canHear, canSee, detach, effect, has, knows, mod, usePool, takeReaction, canReact } from "./core.mjs"
+
+const physical = new Set(["str","dex","con"])
+function untrainedBonus(actor,ability) {
+    if (physical.has(ability) && knows(actor,"remarkable-athlete")) return Math.ceil(actor.proficiencyBonus/2)
+    return knows(actor,"jack-of-all-trades") ? Math.floor(actor.proficiencyBonus/2) : 0
+}
+
+// Read only skills used by the combat model. A prepared total can legitimately
+// be zero. With raw documents reconstruct proficiency, including expertise.
+export function importChecks(actor,system) {
+    const srd=actor.srd
+    srd.skills={}
+    for (const [key,defaultAbility] of Object.entries({ath:"str",acr:"dex",inv:"int",prc:"wis",ste:"dex",med:"wis"})) {
+        const data=system.skills?.[key]
+        const ability=data?.ability || defaultAbility
+        const value=Number(data?.value) || 0
+        const prof=value ? Math.floor(value*actor.proficiencyBonus) : untrainedBonus(actor,ability)
+        const total=Number.isFinite(data?.total) ? data.total+(srd.itemScores?.[ability]?.delta || 0) : mod(actor,ability)+prof
+        srd.skills[key]={ability,total,proficient:value>=1,min:Number(data?.roll?.min)||0,mode:Number(data?.roll?.mode)||0}
+    }
+    srd.strength=srd.itemScores?.str?.value || Number(system.abilities?.str?.value) || 10+2*mod(actor,"str")
+    updateSkillBonuses(srd)
+}
+export function updateSkillBonuses(srd) {
+    srd.investigation=srd.skills.inv.total
+    srd.grappleBonus=srd.skills.ath.total
+    srd.escapeBonus=Math.max(srd.grappleBonus,srd.skills.acr.total)
+}
+
+// Keep the modifier separate from training. Foundry totals can include
+// expertise and authored bonuses which should survive a change of body.
+export function formChecks(actor,original,bodyMods,retainsFeatures) {
+    const srd=actor.srd
+    for (const [key,skill] of Object.entries(srd.skills)) {
+        const previous=retainsFeatures && original.srd?.skills?.[key]
+        const adjusted=skill.total-bodyMods[skill.ability]+mod(actor,skill.ability)
+        if (!previous) {
+            skill.total=adjusted
+            continue
+        }
+        const before=previous.total-(original.abilityMods[previous.ability] ?? 0)+mod(actor,previous.ability)
+        if (!skill.proficient || before>=adjusted)
+            srd.skills[key]={...previous,total:before,proficient:skill.proficient || previous.proficient}
+        else skill.total=adjusted
+    }
+    updateSkillBonuses(srd)
+    const oldPerception=original.srd?.skills?.prc?.total ?? original.abilityMods.wis ?? 0
+    const passive=retainsFeatures && Number.isFinite(original.passivePerception) ? original.passivePerception-oldPerception : 10
+    actor.passivePerception=passive+srd.skills.prc.total
+    actor.stealth=srd.skills.ste.total
+}
+// Called only when an unsuppressed fear is present. Unknown sources
+// retain the original penalty until visibility can be determined.
+export function visibleFearSource(state,sim,actor) {
+    if (!state || !sim) return true
+    return actor.conditions.some(c=>{
+        if (c.calmId || (c.id ?? c.condition ?? c)!=="frightened") return false
+        const source=state.combatants.find(t=>t.id===c.sourceCombatantId)
+        return !source || canSee({state,sim},actor,source)
+    })
+}
+
+export function checkMode(ctx,actor,ability,opts={}) {
+    const rerollOne=knows(actor,"lucky")
+    if (ctx.state.options.useAdvantage===false) return rerollOne ? {rerollOne} : {}
+    const size=ability==="str" && effect(actor,"enlarge-reduce")
+    const enhance=effect(actor,"enhance-ability")
+    const mode=actor.srd?.skills?.[opts.skill]?.mode
+    const visual=opts.skill==="prc" && ability==="wis" && opts.activity==="sight"
+    const sunlight=visual && actor.srd?.monster?.sunlight && ctx.state.world?.sunlight?.(actor)
+    const sight=visual &&
+        (actor.srd?.wards?.eagleEyes || opts.subject?.srd?.wards?.elvenUp) && (opts.subject ? canSee(ctx,actor,opts.subject,true) : !has(actor,"blinded") && actor.sight?.visionMode!=="blindness")
+    const fear=has(actor,"frightened") && visibleFearSource(ctx.state,ctx.sim,actor)
+    return {
+        ...(rerollOne && {rerollOne}),
+        advantage:!!(opts.advantage || opts.skill==="ste" && ability==="dex" && stealthBenefit(actor,opts) ||
+            opts.activity==="climb" && opts.skill==="ath" && ability==="str" && !actor.srdMobilityBlocked && effect(actor,"climbing") ||
+            sight && actor.srd?.wards?.eagleEyes || mode===1 || (size && !size.reduced) || effect(actor,"foresight") ||
+            enhance && ability===(enhance.ability ?? "con") || ability==="str" && !(actor.srdRaging && actor.srd?.heavyArmor) && actor.activeEffects?.some(e=>e.kind==="rage")),
+        disadvantage:!!(opts.disadvantage || armorRollPenalty(actor.srd,ability) || ability==="str" && (actor.srdWeakened || actor.srdEffects?.some(e=>e.tendril)) || sunlight || sight && opts.subject?.srd?.wards?.elvenUp || (opts.skill==="ste" && actor.srd?.noisyArmor) || effect(actor,"hot-metal") || actor.srd?.monster?.fireAversion && effect(actor,"fire-aversion") || effect(actor,"eyebite")?.sickened || mode===-1 || size?.reduced || has(actor,"poisoned") || has(actor,"exhaustion") ||
+            fear || (ability==="str" || ability==="con") && !!effect(actor,"staff-of-withering") ||
+            ability && (actor.srdDisease?.ability===ability || effect(actor,"bestow-curse")?.ability===ability))
+    }
+}
+
+function rollCheck(ctx,actor,ability,opts) {
+    const skill=actor.srd?.skills?.[opts.skill]
+    let bonus=opts.total ?? skill?.total ?? ((opts.mod ?? mod(actor,ability))+untrainedBonus(actor,ability))
+    if (opts.skill==="ath" && ability==="str" && actor.srd?.wards?.climbingGloves &&
+        (opts.activity==="swim" || opts.activity==="climb")) bonus+=5
+    let die=ctx.roller.d20(checkMode(ctx,actor,ability,opts))
+    if (skill?.min) die=Math.max(die,skill.min)
+    if (skill?.proficient && knows(actor,"reliable-talent")) die=Math.max(die,10)
+    if (ability==="cha" && effect(actor,"glibness")) die=Math.max(15,die)
+    const floor=ability==="str" && knows(actor,"indomitable-might") ? (actor.srd.strength ?? 10+2*mod(actor,"str")) : -Infinity
+    return {actor,ability,die,bonus,floor,total:Math.max(floor,die+bonus)}
+}
+
+function improve(ctx,result,dc) {
+    const {actor}=result
+    if (!(result.total<dc)) return
+    const guide=effect(actor,"guidance")
+    const inspiration=effect(actor,"bardic-inspiration")
+    const bard=actor.srd?.poolKeys?.["bardic-inspiration"]
+    const luck=actor.srd?.poolKeys?.["dark-ones-own-luck"]
+    const dice=[
+        [guide,guide?4:0],
+        [inspiration,inspiration?bardDie(inspiration.actor):0],
+        [bard,knows(actor,"peerless-skill") && actor.pools[bard]>0 ? bardDie(actor):0],
+        [luck,knows(actor,"dark-ones-own-luck") && actor.pools[luck]>0 ? 10:0]
+    ]
+    let remaining=dice.reduce((sum,[,sides])=>sum+sides,0)
+    for (const [source,sides] of dice) {
+        if (result.total>=dc || result.total+remaining<dc) break
+        if (!sides) continue
+        remaining-=sides
+        if (typeof source==="string") {
+            if (!usePool(actor,source)) continue
+        } else detach(ctx,source)
+        result.total+=ctx.roller.die(sides)
+    }
+}
+
+// Team, range, hearing and reaction availability can all change between checks.
+// Only the roster, not eligibility, is shared between rolls within this run.
+function cuttingBards(state) {
+    if (state.bardRosterSize!==state.combatants.length) {
+        state.bardRosterSize=state.combatants.length
+        state.cuttingBards=state.combatants.filter(c=>knows(c,"cutting-words"))
+    }
+    return state.cuttingBards
+}
+
+export function cuttingWords(ctx,target,margin,reason="атака") {
+    const {actor,state,roller,sim}=ctx
+    if (margin<0 || margin>=12 || actor.team===target.team || actor.conditionImmunities?.includes("charmed") ||
+        effect(actor,"mind-blank")) return 0
+    for (const bard of cuttingBards(state)) {
+        if (bard.team!==target.team || !canReact(bard) || margin>=bardDie(bard) ||
+            !active(ctx,bard) || !canSee(ctx,bard,actor) || !canHear(ctx,actor,bard,60) ||
+            !usePool(bard,bard.srd.poolKeys?.["bardic-inspiration"])) continue
+        takeReaction(bard)
+        const penalty=roller.die(bardDie(bard))
+        sim.log(state,"[reaction] "+bard.name+" — Острое словцо, "+reason+" −"+penalty)
+        return penalty
+    }
+    return 0
+}
+// Only modify a fresh roll, once, before it is shared with other targets or
+// individual saves and resistances are applied. Source formulas stay intact.
+export function reduceDamageRoll(ctx,targets,parts) {
+    if (!cuttingBards(ctx.state).length || !parts.some(p=>p.amount>0 && /d\d+/i.test(p.formula))) return parts
+    for (const target of Array.isArray(targets)?targets:[targets]) {
+        if (target.team===ctx.actor.team || target.dead || ctx.castSaves?.sculpt?.has(target.id) ||
+            ctx.state.options.useResistances!==false && !parts.some(p=>p.amount>0 &&
+                adjustDamageForTraits(p.amount,p.type,target,p.magical,p.material)>0)) continue
+        let penalty=cuttingWords(ctx,target,0,"урон")
+        if (!penalty) continue
+        for (const part of parts) {
+            const applied=Math.min(penalty,Math.max(0,part.amount))
+            part.amount-=applied
+            penalty-=applied
+            if (!penalty) break
+        }
+        break
+    }
+    return parts
+}
+
+export function reduceSpellRoll(ctx,targets,formula,type,amount) {
+    if (!targets || !cuttingBards(ctx.state).length || ctx.castDamage?.maximum) return amount
+    return reduceDamageRoll(ctx,targets,[{amount,type,formula,magical:true}])[0].amount
+}
+
+function hinder(ctx,result,opponent,dc) {
+    if (!opponent || result.actor.controlledObject || result.floor>=dc || result.total<dc) return
+    result.total-=cuttingWords({...ctx,actor:result.actor},opponent,result.total-dc,"проверка")
+}
+function strokeOfLuck(result,dc) {
+    const {actor,die,total}=result
+    if (total>=dc || total-die+20<dc || !knows(actor,"stroke-of-luck")) return
+    if (!usePool(actor,actor.srd.poolKeys?.["stroke-of-luck"])) return
+    result.total+=20-die
+    result.die=20
+}
+function record(ctx,result,dc) {
+    if (ctx.state.options.showDebugRun) ctx.sim.emit(ctx.state,"check",result.actor,{
+        ability:result.ability,roll:result.die,bonus:result.bonus,total:result.total,dc,success:result.total>=dc
+    })
+    return result.total
+}
+export function check(ctx,actor,ability,dc,opts={}) {
+    const roll=rollCheck(ctx,actor,ability,opts)
+    improve(ctx,roll,dc)
+    hinder(ctx,roll,opts.opponent,dc)
+    strokeOfLuck(roll,dc)
+    return record(ctx,roll,dc)
+}
+export function spellCheck(ctx,actor,action,dc,opponent) {
+    return check(ctx,actor,action.srd?.castAbility || actor.srd?.ability || "int",dc,
+        {mod:action.srd?.castMod ?? actor.srd?.mod,opponent})
+}
+function grip(actor,escape) {
+    const srd=actor.srd
+    const dex=srd?.skills?.acr?.total ?? mod(actor,"dex")
+    const str=srd?.grappleBonus ?? mod(actor,"str")
+    const skill=escape && dex>str ? "acr" : "ath"
+    return {actor,skill,total:escape ? srd?.escapeBonus ?? Math.max(dex,str) : str,
+        ability:srd?.skills?.[skill]?.ability || (skill==="acr"?"dex":"str")}
+}
+export function objectContest(ctx,obj,target,{escape=false,shove=false}={}) {
+    const hand={actor:obj,ability:"str",total:mod(obj,"str"),advantage:sizeRank(target)<=2}
+    const other=grip(target,!shove)
+    return escape ? contest(ctx,other,hand) : contest(ctx,hand,other)
+}
+export function contest(ctx,left,right) {
+    const a=rollCheck(ctx,left.actor,left.ability,left)
+    const b=rollCheck(ctx,right.actor,right.ability,right)
+    // A tie maintains the status quo. Each side can improve only once.
+    if (a.total<=b.total) {
+        improve(ctx,a,b.total+1)
+        hinder(ctx,b,a.actor,a.total)
+    }
+    if (a.total>b.total) {
+        improve(ctx,b,a.total)
+        hinder(ctx,a,b.actor,b.total+1)
+    }
+    if (a.total<=b.total) strokeOfLuck(a,b.total+1)
+    if (a.total>b.total) strokeOfLuck(b,a.total)
+    record(ctx,a,b.total+1)
+    record(ctx,b,a.total)
+    return a.total>b.total
+}
+export function escapeDC(ctx,actor,dc,opponent) {
+    const choice=grip(actor,true)
+    return check(ctx,actor,choice.ability,dc,{...choice,opponent})>=dc
+}
+
+export const grappleContest=(ctx,actor,target,escape=false)=>contest(ctx,grip(actor,escape),grip(target,!escape))

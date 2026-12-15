@@ -30,6 +30,12 @@ function clone(value) {
   return structuredClone(value);
 }
 
+export function submissionPrice(value) {
+  if (typeof value !== "number" && (typeof value !== "string" || !value.trim())) return NaN;
+  const price = Number(value);
+  return price >= 0 && Number.isSafeInteger(price * 2) ? price : NaN;
+}
+
 function numericDifficulty(value) {
   const number = Number(value);
   return Number.isFinite(number) ? number : NaN;
@@ -86,7 +92,24 @@ export function createQuickEncounterSession(input = {}) {
   };
 }
 
+// Item IDs are local to an Actor. An older button without a UUID is usable
+// only if there is exactly one match anywhere in this session.
+export function findQuickEnemyAction(session, enemyUuid, actionId) {
+  if (!actionId) return null;
+  let found = null;
+  for (const enemy of session?.enemies ?? []) {
+    if (enemyUuid != null && enemy.actorUuid !== enemyUuid) continue;
+    for (const action of enemy.actions ?? []) {
+      if (action.id !== actionId) continue;
+      if (found) return null;
+      found = { enemy, action };
+    }
+  }
+  return found;
+}
+
 export function reduceQuickEncounter(state, event = {}, context = {}) {
+  if (event.sessionId != null && state.id !== event.sessionId) return state;
   if (!String(event.eventId ?? "").trim()) throw new Error("Событие быстрого энкаунтера требует eventId.");
   if (state.processedEventIds?.includes(event.eventId)) return state;
 
@@ -151,8 +174,8 @@ export function reduceQuickEncounter(state, event = {}, context = {}) {
     }
     case QUICK_ENCOUNTER_EVENTS.SUBMISSION_PRICED: {
       const submission = next.submissions[event.submissionId];
-      const value = numericDifficulty(event.difficultyReduction);
-      if (!submission || submission.status === "accepted" || !(value >= 0) || value * 2 % 1 !== 0) changed = false;
+      const value = submissionPrice(event.difficultyReduction);
+      if (!submission || submission.status === "accepted" || !Number.isFinite(value)) changed = false;
       else {
         submission.difficultyReduction = value;
         submission.requiresReview = false;
@@ -162,11 +185,14 @@ export function reduceQuickEncounter(state, event = {}, context = {}) {
     }
     case QUICK_ENCOUNTER_EVENTS.SUBMISSION_ACCEPTED: {
       const submission = next.submissions[event.submissionId];
-      const reduction = Number(submission?.difficultyReduction);
+      const reduction = Object.hasOwn(event, "difficultyReduction")
+        ? submissionPrice(event.difficultyReduction) : Number(submission?.difficultyReduction);
       if (!PLAYER_PHASES.has(next.phase) || !submission || submission.status !== "pending"
         || submission.availableRound > next.round || submission.difficultyReduction === null
         || !Number.isFinite(reduction) || reduction < 0) changed = false;
       else {
+        submission.difficultyReduction = reduction;
+        submission.requiresReview = false;
         submission.status = "accepted";
         submission.acceptedAt = now;
         next.currentDifficulty = Math.max(0, next.currentDifficulty - reduction);
@@ -203,8 +229,7 @@ export function reduceQuickEncounter(state, event = {}, context = {}) {
         changed = false;
         break;
       }
-      const enemy = next.enemies.find(candidate => candidate.actorUuid === event.enemyUuid);
-      const action = enemy?.actions?.find(candidate => candidate.id === event.actionId);
+      const action = findQuickEnemyAction(next, event.enemyUuid, event.actionId)?.action;
       if (!action) changed = false;
       else action.cost = Number(event.cost);
       break;
@@ -232,6 +257,10 @@ export function reduceQuickEncounter(state, event = {}, context = {}) {
       break;
     case QUICK_ENCOUNTER_EVENTS.ENEMY_ACTION_PENDING: {
       const cost = Number(event.cost);
+      const selected = findQuickEnemyAction(next, event.enemyUuid, event.actionId);
+      if ((event.enemyUuid != null || event.sessionId != null) && (!selected
+        || selected.enemy.available === false || selected.action.available === false
+        || selected.action.executable === false || Number(selected.action.cost) !== cost)) return state;
       const reserved = Object.values(next.purchases)
         .filter(purchase => purchase.status === "pending")
         .reduce((total, purchase) => total + Number(purchase.cost || 0), 0);
@@ -241,6 +270,7 @@ export function reduceQuickEncounter(state, event = {}, context = {}) {
         next.purchases[event.purchaseId] = {
           id: event.purchaseId,
           actionId: event.actionId,
+          ...(selected && { enemyUuid: selected.enemy.actorUuid, actionName: selected.action.name, enemyName: selected.enemy.name }),
           cost,
           status: "pending",
           round: next.round,
@@ -285,7 +315,7 @@ export function reduceQuickEncounter(state, event = {}, context = {}) {
       else next.ownerUserId = event.ownerUserId;
       break;
     case QUICK_ENCOUNTER_EVENTS.SESSION_COMPLETED:
-      if (next.status === "completed") changed = false;
+      if (next.status === "completed" || Object.values(next.purchases).some(purchase => purchase.status === "pending")) changed = false;
       else complete(next, now);
       break;
     default:

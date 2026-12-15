@@ -16,12 +16,24 @@ export class PurchaseDraftConflictError extends Error {
   }
 }
 
+// Foundry can deliver the update hook before actor.update resolves. Keep the
+// document busy until that write settles, even for a second application window.
+const writingDrafts = new WeakSet();
+
+async function writeDraft(actor, changes) {
+  if (writingDrafts.has(actor)) throw new PurchaseDraftConflictError();
+  writingDrafts.add(actor);
+  try { await actor.update(changes); }
+  finally { writingDrafts.delete(actor); }
+}
+
 export class PurchaseDraftStore {
   #cancel;
   #flagKey;
   #moduleId;
   #now;
   #pending = new Map();
+  #writing = new Map();
   #schedule;
   #userProvider;
 
@@ -67,7 +79,7 @@ export class PurchaseDraftStore {
       updatedAt: this.#now(),
       updatedBy: String(user?.id ?? "").trim()
     };
-    await actor.update({ flags: { [this.#moduleId]: { [this.#flagKey]: saved } } });
+    await writeDraft(actor, { flags: { [this.#moduleId]: { [this.#flagKey]: saved } } });
     return normalizePurchaseDraft(saved);
   }
 
@@ -78,13 +90,14 @@ export class PurchaseDraftStore {
     if (existing?.timer) this.#cancel(existing.timer);
     const deferred = {};
     deferred.promise = new Promise((resolve, reject) => Object.assign(deferred, { resolve, reject }));
-    const entry = existing ?? { actor, expectedRevision, waiters: [] };
+    const entry = existing ?? { actor, expectedRevision, waiters: [], previous: this.#writing.get(actorId) };
     entry.actor = actor;
     entry.value = normalizePurchaseDraft(value);
     entry.expectedRevision = existing ? existing.expectedRevision : expectedRevision;
     entry.waiters.push(deferred);
-    entry.timer = this.#schedule(() => { void this.flush(actorId); });
     this.#pending.set(actorId, entry);
+    // The individual queueSave promises already propagate any write error.
+    entry.timer = this.#schedule(() => { void this.flush(actorId).catch(() => {}); });
     return deferred.promise;
   }
 
@@ -92,21 +105,37 @@ export class PurchaseDraftStore {
     return this.queueSave(actor, value, { expectedRevision });
   }
 
+  hasQueuedEdit(actorId) {
+    return this.#pending.has(actorId) || this.#writing.has(actorId);
+  }
+
   async flush(actorId) {
     const id = String(actorId ?? "").trim();
     const entry = this.#pending.get(id);
-    if (!entry) return null;
+    if (!entry) return this.#writing.get(id)?.promise ?? null;
     this.#pending.delete(id);
     if (entry.timer) this.#cancel(entry.timer);
+    this.#writing.set(id, entry);
     try {
-      const saved = await this.save(entry.actor, entry.value, { expectedRevision: entry.expectedRevision });
+      entry.promise = this.#commitEntry(entry);
+      const saved = await entry.promise;
       entry.waiters.forEach(waiter => waiter.resolve(saved));
       return saved;
     }
     catch (error) {
       entry.waiters.forEach(waiter => waiter.reject(error));
       throw error;
+    } finally {
+      if (this.#writing.get(id) === entry) this.#writing.delete(id);
     }
+  }
+
+  async #commitEntry({ previous, actor, value, expectedRevision }) {
+    if (previous) {
+      const saved = await previous.promise;
+      if (previous.actor === actor && previous.expectedRevision === expectedRevision) expectedRevision = saved.revision;
+    }
+    return this.save(actor, value, { expectedRevision });
   }
 
   listAvailableActors(actors, { nonEmptyOnly = false } = {}) {
@@ -131,7 +160,9 @@ export class PurchaseDraftStore {
     if (currentFingerprint !== fingerprint) throw new PurchaseDraftConflictError("Черновик закупки уже содержит другие строки.");
     const user = this.#userProvider();
     if (user?.isGM !== true && actor?.isOwner !== true) throw new Error("У вас нет прав на черновик этого персонажа.");
-    await actor.update({ [`flags.${this.#moduleId}.-=${this.#flagKey}`]: null });
+    await writeDraft(actor, globalThis._del !== undefined
+      ? { flags: { [this.#moduleId]: { [this.#flagKey]: globalThis._del } } }
+      : { [`flags.${this.#moduleId}.-=${this.#flagKey}`]: null });
     return normalizePurchaseDraft();
   }
 }

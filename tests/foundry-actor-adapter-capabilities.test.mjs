@@ -165,3 +165,18 @@ test("CONDITION-2 condition metadata is executable and disclosed", () => {
   assert.equal(snapshot.combatants[0].actions[0].supportStatus, "supported");
   assert.equal(snapshot.combatants[0].actions[0].executable, true);
 });
+
+test("metric activity ranges and templates respect their own units and keep count dimensionless",()=>{
+  const spell=sleepSpell()
+  spell.name="Cloud"
+  const a=spell.system.activities[0]
+  Object.assign(a,{range:{value:9,units:"m"},target:{template:{type:"line",size:6,width:1.5,height:3,units:"m"},affects:{count:4}}})
+  a.damage.parts[0].type="cold"
+  const attack=FoundryActorAdapter.fromActor(fakeActor({items:[spell]})).actions.find(a=>a.name==="Cloud")
+  assert.ok(attack)
+  assert.ok(Math.abs(attack.range-9/.3048)<1e-6,attack.range)
+  assert.ok(Math.abs(attack.areaSize-6/.3048)<1e-6,attack.areaSize)
+  assert.ok(Math.abs(attack.areaWidth-1.5/.3048)<1e-6,attack.areaWidth)
+  assert.ok(Math.abs(attack.areaHeight-3/.3048)<1e-6,attack.areaHeight)
+  assert.equal(attack.targetCount,4)
+})

@@ -70,6 +70,19 @@ test("adding a world Item captures display data and dnd5e base price without mut
   assert.equal(addPurchaseItem(draft, rope).rows[0].quantity, 2);
 });
 
+test("rarity survives a persisted purchase draft without entering the Main basket payload", () => {
+  const mask = {
+    ...rope,
+    uuid: "Item.mask",
+    name: "Защитная маска",
+    system: { ...rope.system, rarity: "rare" }
+  };
+  const draft = addPurchaseItem(normalizePurchaseDraft(), mask, { randomId: () => "row-mask" });
+  const reloaded = normalizePurchaseDraft(draft);
+  assert.equal(reloaded.rows[0].rarity, "rare");
+  assert.equal(buildPurchasePayload(reloaded, { actorId: "actor-a", transactionId: "tx-a" }).rows[0].rarity, undefined);
+});
+
 test("row edits clamp quantity and accept only prices representable in whole copper", () => {
   const draft = addPurchaseItem(normalizePurchaseDraft(), rope, { randomId: () => "row-a" });
   const changed = updatePurchaseRow(draft, "row-a", {
@@ -120,4 +133,30 @@ test("buildPurchasePayload freezes the exact Main command shape", () => {
   });
   assert.equal(Object.isFrozen(payload), true);
   assert.equal(Object.isFrozen(payload.rows[0]), true);
+});
+
+test("decimal unit prices never default to free and quantity multiplies whole copper",()=>{
+  for (const [denomination,value,copper] of [["gp",0.29,29],["gp",0.1,10],["ep",0.58,29],["pp",0.001,1],["sp",1.1,11],["cp",0,0]]) {
+    const price={denomination,value};
+    const draft=addPurchaseItem({}, {...rope,system:{price}}, {randomId:()=>"decimal"});
+    const basket=updatePurchaseRow(draft,"decimal",{quantity:3});
+    assert.deepEqual(normalizePurchaseDraft(basket).rows[0].unitPrice,price);
+    assert.equal(calculateDraftTotalCopper(basket),3*copper);
+    const payload=buildPurchasePayload(basket,{actorId:"hero",transactionId:"purchase"});
+    assert.equal(priceToCopper(payload.rows[0].unitPrice),copper);
+    assert.equal(basketFingerprint({actorId:"hero",rows:basket.rows}),basketFingerprint(payload));
+    assert.equal(payload.rows[0].quantity,3);
+  }
+});
+
+test("an invalid source price or a total outside the whole-copper range cannot reach settlement",()=>{
+  for(const price of [{denomination:"gp",value:0.001},{denomination:"gp",value:0.29001},
+      {denomination:"ep",value:0.01},{denomination:"gp",value:-1},{denomination:"gp",value:Number.MAX_SAFE_INTEGER},
+      {denomination:"gp",value:""},{denomination:"unknown",value:0}]) {
+    assert.throws(()=>addPurchaseItem({}, {...rope,system:{price}}, {randomId:()=>"bad"}),/цен|медн/iu);
+  }
+  const draft=addPurchaseItem({},rope,{randomId:()=>"rope"});
+  assert.throws(()=>updatePurchaseRow(draft,"rope",{quantity:Number.MAX_SAFE_INTEGER}),/вели/iu);
+  draft.rows[0].quantity=Number.MAX_SAFE_INTEGER;
+  assert.throws(()=>buildPurchasePayload(draft,{actorId:"hero",transactionId:"purchase"}),/вели/iu);
 });

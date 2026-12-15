@@ -1,0 +1,1787 @@
+{
+  "version": "1.7.81",
+  "node": "24.15.0",
+  "runtime": "70632babeee36b4cea9c00172f7e0a2c6b1f6eedcf2471f369dc0ca9501d3deb",
+  "seed": "rebreya-5v5:control-01",
+  "scenes": {
+    "open": {
+      "preset": "730fbc6300b16e29076a7c008503a7f86dbd0cbbc698c99cd5cdaa2614683ef8",
+      "rows": [
+        {
+          "level": 0,
+          "first": {
+            "fighter": 24000
+          },
+          "rounds": 100442,
+          "attacks": 395833,
+          "injured": 208961,
+          "hides": 0,
+          "escapes": 0,
+          "covered": 68651,
+          "afterShot": 0,
+          "aimSteps": 0,
+          "ranged": 87166,
+          "quietLimit": 0,
+          "durations": {
+            "2": 280,
+            "3": 6970,
+            "4": 9553,
+            "5": 4286,
+            "6": 1738,
+            "7": 702,
+            "8": 308,
+            "9": 106,
+            "10": 57
+          },
+          "n": 24000,
+          "enemy": 3422,
+          "party": 20556,
+          "limit": 22,
+          "both": 0,
+          "noContact": 0,
+          "gain": 0,
+          "loss": 0,
+          "interval": [
+            0.13821694762292094,
+            0.1470641175187433
+          ],
+          "partyInterval": [
+            0.8520075424262931,
+            0.8608783524965236
+          ]
+        },
+        {
+          "level": 1,
+          "first": {
+            "fighter": 24000
+          },
+          "rounds": 106276,
+          "attacks": 484713,
+          "injured": 257017,
+          "hides": 0,
+          "escapes": 0,
+          "covered": 89959,
+          "afterShot": 0,
+          "aimSteps": 0,
+          "ranged": 401577,
+          "quietLimit": 0,
+          "durations": {
+            "1": 8,
+            "2": 1104,
+            "3": 4860,
+            "4": 8397,
+            "5": 5134,
+            "6": 2498,
+            "7": 1175,
+            "8": 521,
+            "9": 189,
+            "10": 114
+          },
+          "n": 24000,
+          "enemy": 9990,
+          "party": 13978,
+          "limit": 32,
+          "both": 0,
+          "noContact": 0,
+          "gain": 8048,
+          "loss": 1480,
+          "interval": [
+            0.4100275007826341,
+            0.4224993051085696
+          ],
+          "partyInterval": [
+            0.5761647330936353,
+            0.5886422211089514
+          ],
+          "delta": 0.27366666666666667,
+          "low": 0.2633829315440206,
+          "high": 0.28395040178931275,
+          "confirmed": true
+        },
+        {
+          "level": 2,
+          "first": {
+            "fighter": 21395,
+            "rogue": 523,
+            "wizard": 1971,
+            "ranger": 100,
+            "cleric": 11
+          },
+          "rounds": 108668,
+          "attacks": 498091,
+          "injured": 262830,
+          "hides": 0,
+          "escapes": 0,
+          "covered": 85268,
+          "afterShot": 0,
+          "aimSteps": 0,
+          "ranged": 421845,
+          "quietLimit": 0,
+          "durations": {
+            "1": 8,
+            "2": 1085,
+            "3": 4504,
+            "4": 8007,
+            "5": 5406,
+            "6": 2668,
+            "7": 1304,
+            "8": 561,
+            "9": 274,
+            "10": 183
+          },
+          "n": 24000,
+          "enemy": 10517,
+          "party": 13424,
+          "limit": 59,
+          "both": 0,
+          "noContact": 0,
+          "gain": 1958,
+          "loss": 1431,
+          "interval": [
+            0.43194145208608736,
+            0.44449499226050715
+          ],
+          "partyInterval": [
+            0.5530432736013888,
+            0.5656044022249425
+          ],
+          "delta": 0.021958333333333333,
+          "low": 0.015161000647380045,
+          "high": 0.02875566601928662,
+          "confirmed": true
+        },
+        {
+          "level": 3,
+          "first": {
+            "fighter": 18694,
+            "wizard": 4104,
+            "rogue": 999,
+            "ranger": 189,
+            "cleric": 14
+          },
+          "rounds": 110089,
+          "attacks": 512097,
+          "injured": 269489,
+          "hides": 0,
+          "escapes": 0,
+          "covered": 82823,
+          "afterShot": 0,
+          "aimSteps": 0,
+          "ranged": 423710,
+          "quietLimit": 0,
+          "durations": {
+            "1": 9,
+            "2": 1050,
+            "3": 4345,
+            "4": 7778,
+            "5": 5437,
+            "6": 2830,
+            "7": 1419,
+            "8": 650,
+            "9": 285,
+            "10": 197
+          },
+          "n": 24000,
+          "enemy": 11044,
+          "party": 12891,
+          "limit": 65,
+          "both": 0,
+          "noContact": 0,
+          "gain": 1465,
+          "loss": 938,
+          "interval": [
+            0.4538678921909243,
+            0.4664781906110611
+          ],
+          "partyInterval": [
+            0.5308112653269326,
+            0.5434268520615935
+          ],
+          "delta": 0.021958333333333333,
+          "low": 0.016238621744375688,
+          "high": 0.02767804492229098,
+          "confirmed": true
+        },
+        {
+          "level": 4,
+          "first": {
+            "fighter": 16077,
+            "wizard": 6339,
+            "rogue": 1354,
+            "ranger": 214,
+            "cleric": 16
+          },
+          "rounds": 111550,
+          "attacks": 526511,
+          "injured": 277500,
+          "hides": 0,
+          "escapes": 0,
+          "covered": 79277,
+          "afterShot": 0,
+          "aimSteps": 0,
+          "ranged": 428027,
+          "quietLimit": 0,
+          "durations": {
+            "1": 9,
+            "2": 1034,
+            "3": 4212,
+            "4": 7485,
+            "5": 5561,
+            "6": 2963,
+            "7": 1440,
+            "8": 687,
+            "9": 352,
+            "10": 257
+          },
+          "n": 24000,
+          "enemy": 11579,
+          "party": 12318,
+          "limit": 103,
+          "both": 0,
+          "noContact": 0,
+          "gain": 1537,
+          "loss": 1002,
+          "interval": [
+            0.47613978346138014,
+            0.48878249777254856
+          ],
+          "partyInterval": [
+            0.5069248501047492,
+            0.5195709089632097
+          ],
+          "delta": 0.022291666666666668,
+          "low": 0.016411976308165988,
+          "high": 0.02817135702516735,
+          "confirmed": true
+        },
+        {
+          "level": 5,
+          "first": {
+            "fighter": 13400,
+            "wizard": 9020,
+            "rogue": 1358,
+            "ranger": 214,
+            "cleric": 8
+          },
+          "rounds": 113258,
+          "attacks": 542427,
+          "injured": 288032,
+          "hides": 0,
+          "escapes": 0,
+          "covered": 74687,
+          "afterShot": 0,
+          "aimSteps": 0,
+          "ranged": 435282,
+          "quietLimit": 0,
+          "durations": {
+            "1": 8,
+            "2": 997,
+            "3": 4114,
+            "4": 7127,
+            "5": 5653,
+            "6": 3113,
+            "7": 1456,
+            "8": 818,
+            "9": 413,
+            "10": 301
+          },
+          "n": 24000,
+          "enemy": 12273,
+          "party": 11601,
+          "limit": 126,
+          "both": 0,
+          "noContact": 0,
+          "gain": 1825,
+          "loss": 1131,
+          "interval": [
+            0.505049565988681,
+            0.5176967932111706
+          ],
+          "partyInterval": [
+            0.47705590705433504,
+            0.4896994141151128
+          ],
+          "delta": 0.028916666666666667,
+          "low": 0.022579159503057472,
+          "high": 0.03525417383027586,
+          "confirmed": true
+        },
+        {
+          "level": 6,
+          "first": {
+            "fighter": 10649,
+            "wizard": 12077,
+            "rogue": 1111,
+            "cleric": 12,
+            "ranger": 151
+          },
+          "rounds": 120405,
+          "attacks": 580778,
+          "injured": 314217,
+          "hides": 0,
+          "escapes": 0,
+          "covered": 78274,
+          "afterShot": 0,
+          "aimSteps": 0,
+          "ranged": 459087,
+          "quietLimit": 0,
+          "durations": {
+            "1": 8,
+            "2": 897,
+            "3": 3410,
+            "4": 6130,
+            "5": 5679,
+            "6": 3604,
+            "7": 2046,
+            "8": 1086,
+            "9": 576,
+            "10": 564
+          },
+          "n": 24000,
+          "enemy": 13407,
+          "party": 10323,
+          "limit": 270,
+          "both": 0,
+          "noContact": 0,
+          "gain": 3321,
+          "loss": 2187,
+          "interval": [
+            0.5523339893686503,
+            0.5648972465075072
+          ],
+          "partyInterval": [
+            0.42387299288167807,
+            0.4363993720335202
+          ],
+          "delta": 0.04725,
+          "low": 0.03861187055574517,
+          "high": 0.05588812944425483,
+          "confirmed": true
+        },
+        {
+          "level": 7,
+          "first": {
+            "fighter": 7972,
+            "wizard": 15267,
+            "rogue": 697,
+            "cleric": 13,
+            "ranger": 51
+          },
+          "rounds": 121865,
+          "attacks": 601149,
+          "injured": 327761,
+          "hides": 0,
+          "escapes": 0,
+          "covered": 72705,
+          "afterShot": 0,
+          "aimSteps": 0,
+          "ranged": 472520,
+          "quietLimit": 0,
+          "durations": {
+            "1": 6,
+            "2": 896,
+            "3": 3360,
+            "4": 5848,
+            "5": 5595,
+            "6": 3712,
+            "7": 2169,
+            "8": 1195,
+            "9": 585,
+            "10": 634
+          },
+          "n": 24000,
+          "enemy": 14497,
+          "party": 9200,
+          "limit": 303,
+          "both": 0,
+          "noContact": 0,
+          "gain": 2249,
+          "loss": 1159,
+          "interval": [
+            0.5978381962841849,
+            0.6102118363972402
+          ],
+          "partyInterval": [
+            0.37720132243867915,
+            0.3895026857679728
+          ],
+          "delta": 0.04541666666666667,
+          "low": 0.03863841193004604,
+          "high": 0.0521949214032873,
+          "confirmed": true
+        },
+        {
+          "level": 8,
+          "first": {
+            "wizard": 18255,
+            "fighter": 5389,
+            "rogue": 335,
+            "ranger": 9,
+            "cleric": 12
+          },
+          "rounds": 122954,
+          "attacks": 619382,
+          "injured": 340559,
+          "hides": 0,
+          "escapes": 0,
+          "covered": 67879,
+          "afterShot": 0,
+          "aimSteps": 0,
+          "ranged": 480367,
+          "quietLimit": 0,
+          "durations": {
+            "1": 3,
+            "2": 855,
+            "3": 3377,
+            "4": 5723,
+            "5": 5552,
+            "6": 3670,
+            "7": 2198,
+            "8": 1255,
+            "9": 658,
+            "10": 709
+          },
+          "n": 24000,
+          "enemy": 15398,
+          "party": 8257,
+          "limit": 345,
+          "both": 0,
+          "noContact": 0,
+          "gain": 1935,
+          "loss": 1034,
+          "interval": [
+            0.6354942702566702,
+            0.6476270797839714
+          ],
+          "partyInterval": [
+            0.33805689337534955,
+            0.3500763575951855
+          ],
+          "delta": 0.03754166666666667,
+          "low": 0.031204976451507,
+          "high": 0.043878356881826334,
+          "confirmed": true
+        },
+        {
+          "level": 9,
+          "first": {
+            "wizard": 21065,
+            "fighter": 2728,
+            "rogue": 185,
+            "cleric": 22
+          },
+          "rounds": 123165,
+          "attacks": 632618,
+          "injured": 349877,
+          "hides": 0,
+          "escapes": 0,
+          "covered": 63664,
+          "afterShot": 0,
+          "aimSteps": 0,
+          "ranged": 482462,
+          "quietLimit": 0,
+          "durations": {
+            "1": 4,
+            "2": 872,
+            "3": 3455,
+            "4": 5691,
+            "5": 5453,
+            "6": 3622,
+            "7": 2185,
+            "8": 1227,
+            "9": 730,
+            "10": 761
+          },
+          "n": 24000,
+          "enemy": 16346,
+          "party": 7272,
+          "limit": 382,
+          "both": 0,
+          "noContact": 0,
+          "gain": 1796,
+          "loss": 848,
+          "interval": [
+            0.6751584320257106,
+            0.6869502752363934
+          ],
+          "partyInterval": [
+            0.2972178377538002,
+            0.3088452161037177
+          ],
+          "delta": 0.0395,
+          "low": 0.033528563166846534,
+          "high": 0.04547143683315347,
+          "confirmed": true
+        },
+        {
+          "level": 10,
+          "first": {
+            "wizard": 23877,
+            "cleric": 69,
+            "rogue": 54
+          },
+          "rounds": 119595,
+          "attacks": 632480,
+          "injured": 346870,
+          "hides": 0,
+          "escapes": 0,
+          "covered": 56439,
+          "afterShot": 0,
+          "aimSteps": 0,
+          "ranged": 472143,
+          "quietLimit": 0,
+          "durations": {
+            "1": 2,
+            "2": 963,
+            "3": 3905,
+            "4": 6029,
+            "5": 5295,
+            "6": 3420,
+            "7": 2034,
+            "8": 1143,
+            "9": 631,
+            "10": 578
+          },
+          "n": 24000,
+          "enemy": 17793,
+          "party": 5954,
+          "limit": 253,
+          "both": 0,
+          "noContact": 0,
+          "gain": 3199,
+          "loss": 1752,
+          "interval": [
+            0.7357968468602124,
+            0.7468758961608111
+          ],
+          "partyInterval": [
+            0.2426597432034464,
+            0.2535875545170597
+          ],
+          "delta": 0.06029166666666667,
+          "low": 0.05213464799315889,
+          "high": 0.06844868534017445,
+          "confirmed": true
+        }
+      ]
+    },
+    "goblins": {
+      "preset": "bf91d3cee2ff26381817d83c1b5c6cf5fecc1f5459d8725474bbc7beba655c95",
+      "rows": [
+        {
+          "level": 0,
+          "first": {
+            "fighter": 18000
+          },
+          "rounds": 50447,
+          "attacks": 132884,
+          "injured": 42755,
+          "hides": 0,
+          "escapes": 55,
+          "covered": 34335,
+          "afterShot": 0,
+          "aimSteps": 0,
+          "ranged": 68904,
+          "quietLimit": 0,
+          "durations": {
+            "1": 11,
+            "2": 6333,
+            "3": 9321,
+            "4": 2010,
+            "5": 236,
+            "6": 58,
+            "7": 17,
+            "8": 7,
+            "9": 6,
+            "10": 1
+          },
+          "n": 18000,
+          "enemy": 79,
+          "party": 17921,
+          "limit": 0,
+          "both": 0,
+          "noContact": 0,
+          "gain": 0,
+          "loss": 0,
+          "interval": [
+            0.003523284808508757,
+            0.005465988911265064
+          ],
+          "partyInterval": [
+            0.9945340110887348,
+            0.9964767151914913
+          ]
+        },
+        {
+          "level": 1,
+          "first": {
+            "fighter": 14282,
+            "cleric": 3718
+          },
+          "rounds": 97072,
+          "attacks": 286739,
+          "injured": 148534,
+          "hides": 52065,
+          "escapes": 1,
+          "covered": 69787,
+          "afterShot": 0,
+          "aimSteps": 0,
+          "ranged": 173065,
+          "quietLimit": 41,
+          "durations": {
+            "2": 225,
+            "3": 2282,
+            "4": 4373,
+            "5": 3850,
+            "6": 2861,
+            "7": 1817,
+            "8": 1073,
+            "9": 625,
+            "10": 894
+          },
+          "n": 18000,
+          "enemy": 6654,
+          "party": 10820,
+          "limit": 526,
+          "both": 0,
+          "noContact": 0,
+          "gain": 6612,
+          "loss": 37,
+          "interval": [
+            0.3626433385444081,
+            0.3767456129348643
+          ],
+          "partyInterval": [
+            0.5939368236904936,
+            0.6082422506094741
+          ],
+          "delta": 0.36527777777777776,
+          "low": 0.3551142698606738,
+          "high": 0.3754412856948817,
+          "confirmed": true
+        },
+        {
+          "level": 2,
+          "first": {
+            "fighter": 12729,
+            "cleric": 3598,
+            "wizard": 1068,
+            "rogue": 248,
+            "ranger": 357
+          },
+          "rounds": 98397,
+          "attacks": 298806,
+          "injured": 158459,
+          "hides": 52037,
+          "escapes": 7,
+          "covered": 86756,
+          "afterShot": 0,
+          "aimSteps": 0,
+          "ranged": 255443,
+          "quietLimit": 11,
+          "durations": {
+            "2": 67,
+            "3": 1580,
+            "4": 4108,
+            "5": 4654,
+            "6": 3309,
+            "7": 2050,
+            "8": 1061,
+            "9": 581,
+            "10": 590
+          },
+          "n": 18000,
+          "enemy": 7706,
+          "party": 10014,
+          "limit": 280,
+          "both": 0,
+          "noContact": 0,
+          "gain": 3116,
+          "loss": 2064,
+          "interval": [
+            0.4208987425765304,
+            0.43535415734426175
+          ],
+          "partyInterval": [
+            0.5490642313676694,
+            0.5635783957423126
+          ],
+          "delta": 0.058444444444444445,
+          "low": 0.04728714000508909,
+          "high": 0.0696017488837998,
+          "confirmed": true
+        },
+        {
+          "level": 3,
+          "first": {
+            "fighter": 11073,
+            "cleric": 3496,
+            "wizard": 2304,
+            "rogue": 471,
+            "ranger": 656
+          },
+          "rounds": 97184,
+          "attacks": 302911,
+          "injured": 160635,
+          "hides": 51855,
+          "escapes": 3,
+          "covered": 85673,
+          "afterShot": 0,
+          "aimSteps": 0,
+          "ranged": 254680,
+          "quietLimit": 21,
+          "durations": {
+            "2": 89,
+            "3": 1670,
+            "4": 4242,
+            "5": 4709,
+            "6": 3270,
+            "7": 1963,
+            "8": 962,
+            "9": 524,
+            "10": 571
+          },
+          "n": 18000,
+          "enemy": 8123,
+          "party": 9598,
+          "limit": 279,
+          "both": 0,
+          "noContact": 0,
+          "gain": 1234,
+          "loss": 817,
+          "interval": [
+            0.4440193488516957,
+            0.45855699831255065
+          ],
+          "partyInterval": [
+            0.5259276949075421,
+            0.5405025723624474
+          ],
+          "delta": 0.023166666666666665,
+          "low": 0.016120630766363706,
+          "high": 0.030212702566969625,
+          "confirmed": true
+        },
+        {
+          "level": 4,
+          "first": {
+            "fighter": 9505,
+            "ranger": 947,
+            "rogue": 633,
+            "wizard": 3616,
+            "cleric": 3299
+          },
+          "rounds": 96379,
+          "attacks": 308178,
+          "injured": 164328,
+          "hides": 52529,
+          "escapes": 6,
+          "covered": 84568,
+          "afterShot": 0,
+          "aimSteps": 0,
+          "ranged": 255697,
+          "quietLimit": 25,
+          "durations": {
+            "2": 120,
+            "3": 1701,
+            "4": 4396,
+            "5": 4658,
+            "6": 3197,
+            "7": 1920,
+            "8": 1028,
+            "9": 484,
+            "10": 496
+          },
+          "n": 18000,
+          "enemy": 8582,
+          "party": 9165,
+          "limit": 253,
+          "both": 0,
+          "noContact": 0,
+          "gain": 1369,
+          "loss": 910,
+          "interval": [
+            0.4694870372080315,
+            0.4840784281450529
+          ],
+          "partyInterval": [
+            0.501862362773197,
+            0.516467058797954
+          ],
+          "delta": 0.0255,
+          "low": 0.01807423339531921,
+          "high": 0.03292576660468079,
+          "confirmed": true
+        },
+        {
+          "level": 5,
+          "first": {
+            "fighter": 7912,
+            "wizard": 5134,
+            "rogue": 740,
+            "cleric": 3023,
+            "ranger": 1191
+          },
+          "rounds": 95175,
+          "attacks": 313666,
+          "injured": 168647,
+          "hides": 53216,
+          "escapes": 5,
+          "covered": 82814,
+          "afterShot": 0,
+          "aimSteps": 0,
+          "ranged": 257007,
+          "quietLimit": 19,
+          "durations": {
+            "2": 130,
+            "3": 1762,
+            "4": 4615,
+            "5": 4679,
+            "6": 3113,
+            "7": 1869,
+            "8": 922,
+            "9": 463,
+            "10": 447
+          },
+          "n": 18000,
+          "enemy": 9185,
+          "party": 8582,
+          "limit": 233,
+          "both": 0,
+          "noContact": 0,
+          "gain": 1575,
+          "loss": 972,
+          "interval": [
+            0.5029735523869069,
+            0.5175776172534745
+          ],
+          "partyInterval": [
+            0.4694870372080315,
+            0.4840784281450529
+          ],
+          "delta": 0.0335,
+          "low": 0.025660784143095097,
+          "high": 0.04133921585690491,
+          "confirmed": true
+        },
+        {
+          "level": 6,
+          "first": {
+            "fighter": 6273,
+            "wizard": 6876,
+            "ranger": 1420,
+            "cleric": 2700,
+            "rogue": 731
+          },
+          "rounds": 92397,
+          "attacks": 314175,
+          "injured": 170704,
+          "hides": 67840,
+          "escapes": 1,
+          "covered": 74673,
+          "afterShot": 6221,
+          "aimSteps": 28367,
+          "ranged": 258053,
+          "quietLimit": 41,
+          "durations": {
+            "2": 166,
+            "3": 2221,
+            "4": 4868,
+            "5": 4573,
+            "6": 2894,
+            "7": 1674,
+            "8": 831,
+            "9": 395,
+            "10": 378
+          },
+          "n": 18000,
+          "enemy": 10500,
+          "party": 7303,
+          "limit": 197,
+          "both": 0,
+          "noContact": 0,
+          "gain": 3475,
+          "loss": 2160,
+          "interval": [
+            0.5761141083219942,
+            0.5905169968702869
+          ],
+          "partyInterval": [
+            0.39856974239536125,
+            0.4129149339304381
+          ],
+          "delta": 0.07305555555555555,
+          "low": 0.06144908306058658,
+          "high": 0.08466202805052453,
+          "confirmed": true
+        },
+        {
+          "level": 7,
+          "first": {
+            "fighter": 4696,
+            "wizard": 8658,
+            "ranger": 1720,
+            "cleric": 2373,
+            "rogue": 553
+          },
+          "rounds": 91571,
+          "attacks": 317744,
+          "injured": 174136,
+          "hides": 67876,
+          "escapes": 0,
+          "covered": 70418,
+          "afterShot": 5841,
+          "aimSteps": 44480,
+          "ranged": 257962,
+          "quietLimit": 32,
+          "durations": {
+            "2": 189,
+            "3": 2344,
+            "4": 4972,
+            "5": 4522,
+            "6": 2830,
+            "7": 1593,
+            "8": 792,
+            "9": 384,
+            "10": 374
+          },
+          "n": 18000,
+          "enemy": 11081,
+          "party": 6717,
+          "limit": 202,
+          "both": 0,
+          "noContact": 0,
+          "gain": 2044,
+          "loss": 1463,
+          "interval": [
+            0.6084807450794426,
+            0.622692141523982
+          ],
+          "partyInterval": [
+            0.36612898942687166,
+            0.3802584684704765
+          ],
+          "delta": 0.03227777777777778,
+          "low": 0.023067116265147236,
+          "high": 0.041488439290408324,
+          "confirmed": true
+        },
+        {
+          "level": 8,
+          "first": {
+            "wizard": 10524,
+            "fighter": 3175,
+            "ranger": 2147,
+            "cleric": 1856,
+            "rogue": 298
+          },
+          "rounds": 90793,
+          "attacks": 322167,
+          "injured": 177761,
+          "hides": 68954,
+          "escapes": 0,
+          "covered": 68636,
+          "afterShot": 5373,
+          "aimSteps": 46258,
+          "ranged": 258084,
+          "quietLimit": 32,
+          "durations": {
+            "2": 207,
+            "3": 2466,
+            "4": 5094,
+            "5": 4476,
+            "6": 2693,
+            "7": 1567,
+            "8": 770,
+            "9": 332,
+            "10": 395
+          },
+          "n": 18000,
+          "enemy": 11596,
+          "party": 6181,
+          "limit": 223,
+          "both": 0,
+          "noContact": 0,
+          "gain": 1796,
+          "loss": 1281,
+          "interval": [
+            0.6371982332666221,
+            0.6511846661194857
+          ],
+          "partyInterval": [
+            0.33648616598527203,
+            0.35035844365670116
+          ],
+          "delta": 0.02861111111111111,
+          "low": 0.019981154007261977,
+          "high": 0.037241068214960246,
+          "confirmed": true
+        },
+        {
+          "level": 9,
+          "first": {
+            "wizard": 12205,
+            "fighter": 1623,
+            "ranger": 2520,
+            "cleric": 1511,
+            "rogue": 141
+          },
+          "rounds": 90054,
+          "attacks": 327282,
+          "injured": 182191,
+          "hides": 71354,
+          "escapes": 0,
+          "covered": 66518,
+          "afterShot": 4849,
+          "aimSteps": 47648,
+          "ranged": 258230,
+          "quietLimit": 42,
+          "durations": {
+            "2": 240,
+            "3": 2612,
+            "4": 5191,
+            "5": 4392,
+            "6": 2576,
+            "7": 1493,
+            "8": 758,
+            "9": 337,
+            "10": 401
+          },
+          "n": 18000,
+          "enemy": 12241,
+          "party": 5518,
+          "limit": 241,
+          "both": 0,
+          "noContact": 0,
+          "gain": 1779,
+          "loss": 1134,
+          "interval": [
+            0.6732034548333741,
+            0.6868308197854144
+          ],
+          "partyInterval": [
+            0.29986188496931065,
+            0.3133317761776743
+          ],
+          "delta": 0.035833333333333335,
+          "low": 0.0274497883251672,
+          "high": 0.04421687834149947,
+          "confirmed": true
+        },
+        {
+          "level": 10,
+          "first": {
+            "wizard": 13958,
+            "ranger": 2830,
+            "cleric": 1212
+          },
+          "rounds": 88124,
+          "attacks": 328929,
+          "injured": 182249,
+          "hides": 73912,
+          "escapes": 82,
+          "covered": 63814,
+          "afterShot": 4640,
+          "aimSteps": 49700,
+          "ranged": 257283,
+          "quietLimit": 0,
+          "durations": {
+            "2": 313,
+            "3": 3005,
+            "4": 5283,
+            "5": 4164,
+            "6": 2510,
+            "7": 1380,
+            "8": 665,
+            "9": 309,
+            "10": 371
+          },
+          "n": 18000,
+          "enemy": 12956,
+          "party": 4846,
+          "limit": 198,
+          "both": 0,
+          "noContact": 0,
+          "gain": 2038,
+          "loss": 1323,
+          "interval": [
+            0.7131705326360455,
+            0.7262912354577303
+          ],
+          "partyInterval": [
+            0.2627921917121205,
+            0.2757507343087225
+          ],
+          "delta": 0.03972222222222222,
+          "low": 0.03071939871006422,
+          "high": 0.04872504573438022,
+          "confirmed": true
+        }
+      ]
+    },
+    "control": {
+      "preset": "fd9113a6ee98f1a839a9985a5c942fe0f1d3b2ac092269140bb470344baca97a",
+      "rows": [
+        {
+          "level": 0,
+          "first": {
+            "fighter": 18000
+          },
+          "rounds": 49880,
+          "attacks": 131858,
+          "injured": 43145,
+          "hides": 0,
+          "escapes": 95,
+          "covered": 36308,
+          "afterShot": 0,
+          "aimSteps": 0,
+          "ranged": 69103,
+          "quietLimit": 0,
+          "durations": {
+            "1": 7,
+            "2": 6606,
+            "3": 9285,
+            "4": 1825,
+            "5": 204,
+            "6": 44,
+            "7": 17,
+            "8": 7,
+            "9": 3,
+            "10": 2
+          },
+          "n": 18000,
+          "enemy": 74,
+          "party": 17924,
+          "limit": 2,
+          "both": 0,
+          "noContact": 0,
+          "gain": 0,
+          "loss": 0,
+          "interval": [
+            0.0032762951482520454,
+            0.005157541554214173
+          ],
+          "partyInterval": [
+            0.9947189585274488,
+            0.9966250299631618
+          ]
+        },
+        {
+          "level": 1,
+          "first": {
+            "fighter": 18000
+          },
+          "rounds": 94134,
+          "attacks": 288005,
+          "injured": 155502,
+          "hides": 41105,
+          "escapes": 4,
+          "covered": 49367,
+          "afterShot": 0,
+          "aimSteps": 0,
+          "ranged": 174563,
+          "quietLimit": 0,
+          "durations": {
+            "2": 285,
+            "3": 2393,
+            "4": 4525,
+            "5": 4072,
+            "6": 2867,
+            "7": 1736,
+            "8": 1044,
+            "9": 561,
+            "10": 517
+          },
+          "n": 18000,
+          "enemy": 7424,
+          "party": 10328,
+          "limit": 248,
+          "both": 0,
+          "noContact": 0,
+          "gain": 7376,
+          "loss": 26,
+          "interval": [
+            0.40527237644003944,
+            0.419653875704604
+          ],
+          "partyInterval": [
+            0.566538390107693,
+            0.5809856816892066
+          ],
+          "delta": 0.4083333333333333,
+          "low": 0.39798785487325167,
+          "high": 0.418678811793415,
+          "confirmed": true
+        },
+        {
+          "level": 2,
+          "first": {
+            "fighter": 16053,
+            "wizard": 1331,
+            "rogue": 171,
+            "ranger": 214,
+            "cleric": 231
+          },
+          "rounds": 99213,
+          "attacks": 311799,
+          "injured": 171897,
+          "hides": 51119,
+          "escapes": 2,
+          "covered": 41558,
+          "afterShot": 0,
+          "aimSteps": 0,
+          "ranged": 268904,
+          "quietLimit": 0,
+          "durations": {
+            "2": 75,
+            "3": 1523,
+            "4": 3999,
+            "5": 4492,
+            "6": 3510,
+            "7": 2059,
+            "8": 1129,
+            "9": 597,
+            "10": 616
+          },
+          "n": 18000,
+          "enemy": 9122,
+          "party": 8609,
+          "limit": 269,
+          "both": 0,
+          "noContact": 0,
+          "gain": 3656,
+          "loss": 1958,
+          "interval": [
+            0.4994734272660442,
+            0.5140792359562614
+          ],
+          "partyInterval": [
+            0.4709857316026711,
+            0.48557909364387436
+          ],
+          "delta": 0.09433333333333334,
+          "low": 0.08281637722469165,
+          "high": 0.10585028944197503,
+          "confirmed": true
+        },
+        {
+          "level": 3,
+          "first": {
+            "fighter": 14015,
+            "wizard": 2840,
+            "cleric": 459,
+            "rogue": 305,
+            "ranger": 381
+          },
+          "rounds": 97762,
+          "attacks": 315984,
+          "injured": 173881,
+          "hides": 50911,
+          "escapes": 2,
+          "covered": 40954,
+          "afterShot": 0,
+          "aimSteps": 0,
+          "ranged": 267669,
+          "quietLimit": 0,
+          "durations": {
+            "2": 103,
+            "3": 1644,
+            "4": 4158,
+            "5": 4536,
+            "6": 3402,
+            "7": 1987,
+            "8": 1069,
+            "9": 571,
+            "10": 530
+          },
+          "n": 18000,
+          "enemy": 9671,
+          "party": 8099,
+          "limit": 230,
+          "both": 0,
+          "noContact": 0,
+          "gain": 1357,
+          "loss": 808,
+          "interval": [
+            0.5299865711186582,
+            0.5445530766040222
+          ],
+          "partyInterval": [
+            0.44268823286782816,
+            0.4572220166133416
+          ],
+          "delta": 0.0305,
+          "low": 0.02327179937676028,
+          "high": 0.03772820062323972,
+          "confirmed": true
+        },
+        {
+          "level": 4,
+          "first": {
+            "fighter": 12039,
+            "cleric": 636,
+            "wizard": 4480,
+            "ranger": 450,
+            "rogue": 395
+          },
+          "rounds": 96091,
+          "attacks": 320600,
+          "injured": 176891,
+          "hides": 51469,
+          "escapes": 3,
+          "covered": 40193,
+          "afterShot": 0,
+          "aimSteps": 0,
+          "ranged": 267231,
+          "quietLimit": 0,
+          "durations": {
+            "2": 136,
+            "3": 1788,
+            "4": 4362,
+            "5": 4516,
+            "6": 3291,
+            "7": 1968,
+            "8": 982,
+            "9": 521,
+            "10": 436
+          },
+          "n": 18000,
+          "enemy": 10274,
+          "party": 7523,
+          "limit": 203,
+          "both": 0,
+          "noContact": 0,
+          "gain": 1513,
+          "loss": 910,
+          "interval": [
+            0.563532629689546,
+            0.5779927223204314
+          ],
+          "partyInterval": [
+            0.410757378905794,
+            0.42516652618153994
+          ],
+          "delta": 0.0335,
+          "low": 0.025855554329577896,
+          "high": 0.04114444567042211,
+          "confirmed": true
+        },
+        {
+          "level": 5,
+          "first": {
+            "fighter": 10013,
+            "cleric": 763,
+            "wizard": 6330,
+            "ranger": 437,
+            "rogue": 457
+          },
+          "rounds": 94388,
+          "attacks": 325758,
+          "injured": 180593,
+          "hides": 52585,
+          "escapes": 2,
+          "covered": 39159,
+          "afterShot": 0,
+          "aimSteps": 0,
+          "ranged": 267560,
+          "quietLimit": 0,
+          "durations": {
+            "2": 164,
+            "3": 1993,
+            "4": 4579,
+            "5": 4453,
+            "6": 3186,
+            "7": 1850,
+            "8": 917,
+            "9": 482,
+            "10": 376
+          },
+          "n": 18000,
+          "enemy": 11113,
+          "party": 6713,
+          "limit": 174,
+          "both": 0,
+          "noContact": 0,
+          "gain": 1717,
+          "loss": 878,
+          "interval": [
+            0.6102643640322013,
+            0.6244633194819919
+          ],
+          "partyInterval": [
+            0.36590766648254586,
+            0.38003544180095633
+          ],
+          "delta": 0.04661111111111111,
+          "low": 0.03872689373240827,
+          "high": 0.05449532848981395,
+          "confirmed": true
+        },
+        {
+          "level": 6,
+          "first": {
+            "fighter": 7954,
+            "wizard": 8464,
+            "cleric": 861,
+            "rogue": 419,
+            "ranger": 302
+          },
+          "rounds": 90097,
+          "attacks": 324293,
+          "injured": 180615,
+          "hides": 61231,
+          "escapes": 2,
+          "covered": 34955,
+          "afterShot": 0,
+          "aimSteps": 24589,
+          "ranged": 268029,
+          "quietLimit": 0,
+          "durations": {
+            "2": 251,
+            "3": 2601,
+            "4": 4976,
+            "5": 4372,
+            "6": 2840,
+            "7": 1581,
+            "8": 764,
+            "9": 341,
+            "10": 274
+          },
+          "n": 18000,
+          "enemy": 12310,
+          "party": 5562,
+          "limit": 128,
+          "both": 0,
+          "noContact": 0,
+          "gain": 3026,
+          "loss": 1829,
+          "interval": [
+            0.6770578446356248,
+            0.6906414608220087
+          ],
+          "partyInterval": [
+            0.30229094133820833,
+            0.31579056556108354
+          ],
+          "delta": 0.0665,
+          "low": 0.05572314382792379,
+          "high": 0.07727685617207622,
+          "confirmed": true
+        },
+        {
+          "level": 7,
+          "first": {
+            "fighter": 5988,
+            "wizard": 10672,
+            "cleric": 921,
+            "ranger": 131,
+            "rogue": 288
+          },
+          "rounds": 88281,
+          "attacks": 327051,
+          "injured": 182659,
+          "hides": 64357,
+          "escapes": 0,
+          "covered": 32599,
+          "afterShot": 0,
+          "aimSteps": 35673,
+          "ranged": 266925,
+          "quietLimit": 0,
+          "durations": {
+            "2": 306,
+            "3": 2990,
+            "4": 5056,
+            "5": 4278,
+            "6": 2645,
+            "7": 1439,
+            "8": 698,
+            "9": 322,
+            "10": 266
+          },
+          "n": 18000,
+          "enemy": 13157,
+          "party": 4719,
+          "limit": 124,
+          "both": 0,
+          "noContact": 0,
+          "gain": 1822,
+          "loss": 975,
+          "interval": [
+            0.7244171637309699,
+            0.7373731724585716
+          ],
+          "partyInterval": [
+            0.25579280059398807,
+            0.26864202518724184
+          ],
+          "delta": 0.04705555555555556,
+          "low": 0.03886681800597359,
+          "high": 0.05524429310513753,
+          "confirmed": true
+        },
+        {
+          "level": 8,
+          "first": {
+            "wizard": 12884,
+            "fighter": 4046,
+            "cleric": 828,
+            "rogue": 173,
+            "ranger": 69
+          },
+          "rounds": 86141,
+          "attacks": 330175,
+          "injured": 184608,
+          "hides": 67265,
+          "escapes": 1,
+          "covered": 31324,
+          "afterShot": 0,
+          "aimSteps": 39745,
+          "ranged": 265926,
+          "quietLimit": 0,
+          "durations": {
+            "2": 341,
+            "3": 3407,
+            "4": 5224,
+            "5": 4150,
+            "6": 2413,
+            "7": 1328,
+            "8": 625,
+            "9": 302,
+            "10": 210
+          },
+          "n": 18000,
+          "enemy": 13988,
+          "party": 3902,
+          "limit": 110,
+          "both": 0,
+          "noContact": 0,
+          "gain": 1705,
+          "loss": 874,
+          "interval": [
+            0.7709724289297827,
+            0.7831315395362825
+          ],
+          "partyInterval": [
+            0.2108190293691353,
+            0.22285738778403216
+          ],
+          "delta": 0.04616666666666667,
+          "low": 0.038306017506994375,
+          "high": 0.05402731582633896,
+          "confirmed": true
+        },
+        {
+          "level": 9,
+          "first": {
+            "wizard": 14919,
+            "fighter": 2057,
+            "cleric": 879,
+            "rogue": 140,
+            "ranger": 5
+          },
+          "rounds": 83970,
+          "attacks": 333454,
+          "injured": 187161,
+          "hides": 72054,
+          "escapes": 0,
+          "covered": 30353,
+          "afterShot": 0,
+          "aimSteps": 41663,
+          "ranged": 264379,
+          "quietLimit": 0,
+          "durations": {
+            "2": 392,
+            "3": 3779,
+            "4": 5483,
+            "5": 3996,
+            "6": 2200,
+            "7": 1144,
+            "8": 549,
+            "9": 233,
+            "10": 224
+          },
+          "n": 18000,
+          "enemy": 14783,
+          "party": 3087,
+          "limit": 130,
+          "both": 0,
+          "noContact": 0,
+          "gain": 1588,
+          "loss": 793,
+          "interval": [
+            0.8156125223429336,
+            0.8268059318750406
+          ],
+          "partyInterval": [
+            0.16606354899983483,
+            0.17707663433219326
+          ],
+          "delta": 0.04416666666666667,
+          "low": 0.036613295561637726,
+          "high": 0.05172003777169561,
+          "confirmed": true
+        },
+        {
+          "level": 10,
+          "first": {
+            "wizard": 17014,
+            "cleric": 986
+          },
+          "rounds": 80800,
+          "attacks": 333630,
+          "injured": 186137,
+          "hides": 75240,
+          "escapes": 57,
+          "covered": 28552,
+          "afterShot": 0,
+          "aimSteps": 44679,
+          "ranged": 260637,
+          "quietLimit": 0,
+          "durations": {
+            "2": 504,
+            "3": 4411,
+            "4": 5666,
+            "5": 3757,
+            "6": 1926,
+            "7": 908,
+            "8": 446,
+            "9": 190,
+            "10": 192
+          },
+          "n": 18000,
+          "enemy": 15713,
+          "party": 2176,
+          "limit": 111,
+          "both": 0,
+          "noContact": 0,
+          "gain": 1602,
+          "loss": 672,
+          "interval": [
+            0.8679995237091731,
+            0.8777302157280154
+          ],
+          "partyInterval": [
+            0.11620718898431637,
+            0.12573236979426633
+          ],
+          "delta": 0.051666666666666666,
+          "low": 0.04430891824167963,
+          "high": 0.0590244150916537,
+          "confirmed": true
+        }
+      ]
+    }
+  },
+  "walls": [
+    {
+      "level": 0,
+      "n": 18000,
+      "gain": 18,
+      "loss": 13,
+      "delta": 0.0002777777777777778,
+      "low": -1,
+      "high": 1,
+      "confirmed": false
+    },
+    {
+      "level": 1,
+      "n": 18000,
+      "gain": 2775,
+      "loss": 3545,
+      "delta": -0.042777777777777776,
+      "low": -0.05527789587677505,
+      "high": -0.030277659678780502,
+      "confirmed": false
+    },
+    {
+      "level": 2,
+      "n": 18000,
+      "gain": 2440,
+      "loss": 3856,
+      "delta": -0.07866666666666666,
+      "low": -0.09106451628549529,
+      "high": -0.06626881704783803,
+      "confirmed": false
+    },
+    {
+      "level": 3,
+      "n": 18000,
+      "gain": 2338,
+      "loss": 3886,
+      "delta": -0.086,
+      "low": -0.09830353790903734,
+      "high": -0.07369646209096264,
+      "confirmed": false
+    },
+    {
+      "level": 4,
+      "n": 18000,
+      "gain": 2257,
+      "loss": 3949,
+      "delta": -0.094,
+      "low": -0.10625909853819258,
+      "high": -0.08174090146180742,
+      "confirmed": false
+    },
+    {
+      "level": 5,
+      "n": 18000,
+      "gain": 2135,
+      "loss": 4063,
+      "delta": -0.10711111111111112,
+      "low": -0.11931386034507627,
+      "high": -0.09490836187714596,
+      "confirmed": false
+    },
+    {
+      "level": 6,
+      "n": 18000,
+      "gain": 2080,
+      "loss": 3890,
+      "delta": -0.10055555555555555,
+      "low": -0.11254928721808463,
+      "high": -0.08856182389302647,
+      "confirmed": false
+    },
+    {
+      "level": 7,
+      "n": 18000,
+      "gain": 1889,
+      "loss": 3965,
+      "delta": -0.11533333333333333,
+      "low": -0.12714601357924535,
+      "high": -0.1035206530874213,
+      "confirmed": false
+    },
+    {
+      "level": 8,
+      "n": 18000,
+      "gain": 1632,
+      "loss": 4024,
+      "delta": -0.1328888888888889,
+      "low": -0.14440709482886838,
+      "high": -0.12137068294890939,
+      "confirmed": false
+    },
+    {
+      "level": 9,
+      "n": 18000,
+      "gain": 1335,
+      "loss": 3877,
+      "delta": -0.14122222222222222,
+      "low": -0.1522045906148465,
+      "high": -0.13023985382959793,
+      "confirmed": false
+    },
+    {
+      "level": 10,
+      "n": 18000,
+      "gain": 1088,
+      "loss": 3845,
+      "delta": -0.15316666666666667,
+      "low": -0.16375464846171658,
+      "high": -0.14257868487161676,
+      "confirmed": false
+    }
+  ]
+}

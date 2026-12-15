@@ -29,7 +29,8 @@ test("paralyzed target gives melee advantage and an automatic critical hit", () 
   const state = new SimulationState({ combatants: [attacker, target], options: simulator.options, rng: () => 0 });
   const stats = simulator.createRoundStats(state);
 
-  simulator.resolveAttackDamage(state, attacker, target, sword, new DiceRoller(() => 0), stats);
+  let rollIndex = 0;
+  simulator.resolveAttackDamage(state, attacker, target, sword, new DiceRoller(() => [0, 0.5, 0, 0][rollIndex++]), stats);
 
   assert.equal(target.currentHP, 28);
   assert.match(state.log.join("\n"), /crit/i);
@@ -216,6 +217,6 @@ test("automatic melee critical remains active when advantage rolls are disabled"
   const simulator = new EncounterSimulator({ combatants: [attacker, target], options: { useAdvantage: false, useCriticalHits: true } });
   const state = new SimulationState({ combatants: [attacker, target], options: simulator.options });
 
-  simulator.resolveAttackDamage(state, attacker, target, sword, new DiceRoller(() => 0), simulator.createRoundStats(state));
+  simulator.resolveAttackDamage(state, attacker, target, sword, new DiceRoller(() => 0.05), simulator.createRoundStats(state));
   assert.equal(target.currentHP, 18);
 });

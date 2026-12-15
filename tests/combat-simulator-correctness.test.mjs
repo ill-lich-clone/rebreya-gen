@@ -534,3 +534,46 @@ test("HP-1 clone preserves starting current HP", () => {
 
   assert.equal(combatant.cloneForRun().currentHP, 7);
 });
+
+function recoveryTurn({condition="stunned",ready=false,useRecharge=true,die=6,change=()=>{}}={}) {
+  const monster=new CombatantModel({id:"monster",team:"enemy",maxHP:40,legendaryActionsMax:3,
+    legendaryActionsRemaining:0,actions:["first","second"].map(id=>new CombatActionModel({
+      ...harmlessAction(id),id,recharge:5,rechargeKey:"shared",rechargeCharged:ready}))})
+  const hero=new CombatantModel({id:"hero",team:"party",maxHP:20})
+  if(condition==="confusion") monster.srdEffects=[{key:"confusion"}]
+  else if(condition==="skip") monster.activeEffects=[{kind:"skip-turn",label:"skip",durationRounds:1}]
+  else monster.conditions.push({id:condition})
+  change(monster)
+  const {simulator,state,roller,roundStats}=makeState([hero,monster],{useRecharge})
+  let rolls=0
+  roller.die=n=>n===6?(++rolls,die):n===10?4:1
+  simulator.runTurn(state,monster,roller,roundStats)
+  return {monster,rolls}
+}
+
+test("start-of-turn recharge and legendary budget survive incapacity, confusion and skipped actions",()=>{
+  for (const condition of ["stunned","paralyzed","unconscious","confusion","skip"]) {
+    for(const die of [4,5,6]) {
+      const {monster,rolls}=recoveryTurn({condition,die})
+      assert.equal(rolls,1,condition)
+      assert.equal(monster.legendaryActionsRemaining,3,condition)
+      assert.deepEqual(monster.actions.map(a=>a.rechargeCharged),[die>=5,die>=5])
+      assert.deepEqual(monster.actionUses,{})
+    }
+  }
+})
+
+test("ready abilities and disabled recharge spend no dice, dead or uninvolved actors recover nothing",()=>{
+  for(const options of [{ready:true},{useRecharge:false}]){
+    const {monster,rolls}=recoveryTurn(options)
+    assert.equal(rolls,0)
+    assert.equal(monster.legendaryActionsRemaining,3)
+    assert.ok(monster.actions.every(a=>a.rechargeCharged===!!options.ready))
+  }
+  for(const delta of [{dead:true,currentHP:0,lifeState:"dead"},{engaged:false},{currentHP:0,lifeState:"stable"}]){
+    const {monster,rolls}=recoveryTurn({change:m=>Object.assign(m,delta)})
+    assert.equal(rolls,0)
+    assert.equal(monster.legendaryActionsRemaining,0)
+    assert.ok(monster.actions.every(a=>!a.rechargeCharged))
+  }
+})

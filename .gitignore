@@ -1,0 +1,14 @@
+/node_modules/
+/.playwright-mcp/
+/.superpowers/
+/tmp/
+/-e
+__pycache__/
+*.py[cod]
+.env
+.env.*
+*.pem
+*.key
+/packs/*/LOCK
+/packs/*/LOG
+/packs/*/LOG.old

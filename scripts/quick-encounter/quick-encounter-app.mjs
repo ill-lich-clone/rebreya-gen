@@ -6,6 +6,8 @@ import {
   snapshotPartyGroup
 } from "./quick-encounter-dnd5e-adapter.mjs";
 
+import { findQuickEnemyAction, submissionPrice } from "./quick-encounter-state.mjs";
+
 const ACTION_COSTS = [4, 10, 15, 20];
 
 function escapeHtml(value) {
@@ -26,9 +28,29 @@ function iconButton({ action, label, icon, data = "", disabled = false, classNam
   return `<button type="button" class="ttg-quick-icon-button ${className}" data-action="${action}" ${data} title="${escapeHtml(label)}" aria-label="${escapeHtml(label)}"${disabled ? " disabled" : ""}><i class="fa-solid ${icon}" aria-hidden="true"></i></button>`;
 }
 
-function renderSubmission(submission, { owner, playerPhase }) {
+function groupSubmissions(submissions) {
+  const byActor = new Map();
+  const usage = new Map();
+  for (const row of submissions) {
+    const uuid = row.actorUuid || "";
+    if (!byActor.has(uuid)) byActor.set(uuid, []);
+    byActor.get(uuid).push(row);
+    if (!row.itemUuid || !["pending", "accepted"].includes(row.status)) continue;
+    const spent = Number(row.resource?.spentCharges) || 1;
+    usage.set(row.itemUuid, (usage.get(row.itemUuid) ?? 0) + spent);
+  }
+  return { byActor, usage };
+}
+
+function renderSubmission(submission, { owner, playerPhase, usage }) {
   const id = escapeHtml(submission.id);
   const pending = submission.status === "pending";
+  const claimed = usage.get(submission.itemUuid) ?? 0;
+  const max = Number(submission.resource?.usesMax);
+  const warnings = [
+    submission.chargeCountNeedsReview && "Проверьте число зарядов.",
+    max > 0 && claimed > max && `Заявлено ${claimed} из ${max}. Проверьте расход.`
+  ].filter(Boolean).join(" ");
   const price = submission.difficultyReduction === null ? "?" : submission.difficultyReduction;
   const unavailable = submission.available === false ? " is-unavailable" : "";
   const actions = !owner ? "" : pending ? `
@@ -43,14 +65,14 @@ function renderSubmission(submission, { owner, playerPhase }) {
     : `<output>${escapeHtml(price)} СЛ</output>`;
   return `<li class="ttg-quick-submission is-${escapeHtml(submission.status)}${unavailable}" data-submission-id="${id}">
     <img src="${escapeHtml(submission.img || "icons/svg/item-bag.svg")}" alt="">
-    <span class="ttg-quick-tree__body"><strong>${escapeHtml(submission.name)}</strong><small>${escapeHtml(submission.reason)}</small></span>
+    <span class="ttg-quick-tree__body"><strong>${escapeHtml(submission.name)}</strong><small>${escapeHtml(submission.reason)}</small>${warnings && owner ? `<small class="ttg-quick-warning">${escapeHtml(warnings)}</small>` : ""}</span>
     ${priceControl}<span class="ttg-quick-row__actions">${actions}</span>
   </li>`;
 }
 
 function renderPartyMember(member, submissions, context) {
   const actorUuid = escapeHtml(member.actorUuid);
-  const rows = submissions.filter(submission => submission.actorUuid === member.actorUuid);
+  const rows = submissions.get(member.actorUuid) ?? [];
   const unavailable = member.available === false ? " is-unavailable" : "";
   return `<li class="ttg-quick-tree__node${unavailable}" data-party-actor="${actorUuid}">
     <div class="ttg-quick-tree__row"><img src="${escapeHtml(member.img || "icons/svg/mystery-man.svg")}" alt=""><span><strong>${escapeHtml(member.name)}</strong><small>${escapeHtml(`Ур. ${member.level ?? "?"} · ${member.maxHP ?? "?"} HP`)}</small></span></div>
@@ -65,7 +87,7 @@ function renderEnemyAction(action, session, { owner, responsePhase, draft, enemy
   const disabled = !owner || !affordable || pendingPurchase || action.executable === false || action.available === false;
   const priceControl = owner && draft
     ? `<select name="enemyActionCost" data-enemy-uuid="${escapeHtml(enemyUuid)}" data-enemy-action="${actionId}" aria-label="Стоимость действия">${ACTION_COSTS.map(cost => `<option value="${cost}"${Number(action.cost) === cost ? " selected" : ""}>${cost} СЛ</option>`).join("")}</select>`
-    : `<button type="button" data-action="execute-enemy-action" data-enemy-action="${actionId}" aria-label="Выполнить действие ${escapeHtml(action.name)}" title="Выполнить действие"${disabled ? " disabled" : ""}>${escapeHtml(action.cost)} СЛ</button>`;
+    : `<button type="button" data-action="execute-enemy-action" data-enemy-uuid="${escapeHtml(enemyUuid)}" data-enemy-action="${actionId}" aria-label="Выполнить действие ${escapeHtml(action.name)}" title="Выполнить действие"${disabled ? " disabled" : ""}>${escapeHtml(action.cost)} СЛ</button>`;
   return `<li class="ttg-quick-enemy-action${disabled && !draft ? " is-disabled" : ""}" data-enemy-action="${actionId}"${disabled && !draft ? " disabled" : ""}>
     <img src="${escapeHtml(action.img || "icons/svg/sword.svg")}" alt="">
     <span class="ttg-quick-tree__body"><strong>${escapeHtml(action.name)}</strong><small>${escapeHtml(action.reason)}</small></span>
@@ -81,16 +103,22 @@ function renderEnemy(enemy, session, context) {
   return `<li class="ttg-quick-tree__node${enemy.available === false ? " is-unavailable" : ""}" data-enemy-actor="${enemyUuid}">
     <div class="ttg-quick-tree__row"><img src="${escapeHtml(enemy.img || "icons/svg/mystery-man.svg")}" alt=""><strong>${escapeHtml(enemy.name)}</strong>${draftControls}</div>
     <ul class="ttg-quick-tree__children">${(enemy.actions ?? []).map(action => renderEnemyAction(action, session, {
-      ...context, draft: session.phase === "draft", enemyUuid: enemy.actorUuid
+      ...context, owner: context.owner && enemy.available !== false, draft: session.phase === "draft", enemyUuid: enemy.actorUuid
     })).join("") || "<li class=\"ttg-quick-empty\">Нет действий</li>"}</ul>
   </li>`;
 }
 
+// A real Activity may leave a system dialog open across several renders.
+// Keep the local invocation separate from persisted, recoverable reservations.
+const executingPurchases = new Map();
+const executionKey = (session, id) => JSON.stringify([session?.id, id]);
+
 function renderPendingPurchases(session, owner) {
   const pending = Object.values(session.purchases ?? {}).filter(purchase => purchase.status === "pending");
   if (!pending.length) return "";
-  return `<section class="ttg-quick-pending"><h3>Незавершённые действия</h3>${pending.map(purchase => `
-    <div data-purchase-id="${escapeHtml(purchase.id)}"><span>Ожидает решения мастера · ${escapeHtml(purchase.cost)} СЛ</span>${owner ? `
+  return `<section class="ttg-quick-pending"><h3>Незавершённые действия</h3>${pending.map(purchase => executingPurchases.has(executionKey(session, purchase.id))
+    ? `<div data-purchase-id="${escapeHtml(purchase.id)}"><span>Выполняется · ${escapeHtml(purchase.cost)} СЛ</span></div>` : `
+    <div data-purchase-id="${escapeHtml(purchase.id)}"><span>${purchase.actionName ? escapeHtml([purchase.enemyName, purchase.actionName].filter(Boolean).join(" · ")) + " · " : ""}Ожидает решения мастера · ${escapeHtml(purchase.cost)} СЛ</span>${owner ? `
       ${iconButton({ action: "commit-pending", label: "Подтвердить выполнение", icon: "fa-check", data: `data-purchase-id="${escapeHtml(purchase.id)}"` })}
       ${iconButton({ action: "cancel-pending", label: "Отменить выполнение", icon: "fa-xmark", data: `data-purchase-id="${escapeHtml(purchase.id)}"` })}` : ""}</div>`).join("")}</section>`;
 }
@@ -118,8 +146,8 @@ export function renderQuickEncounterContent(session, viewContext = {}) {
   const playerPhase = ["round-1-players", "round-2-players"].includes(current.phase);
   const responsePhase = ["round-1-response", "round-2-response"].includes(current.phase);
   const hasPendingPurchase = Object.values(current.purchases ?? {}).some(purchase => purchase.status === "pending");
-  const submissions = Object.values(current.submissions ?? {});
-  const unknown = submissions.filter(submission => !submission.actorUuid);
+  const { byActor: submissions, usage } = groupSubmissions(Object.values(current.submissions ?? {}));
+  const unknown = submissions.get("") ?? [];
   const canStart = owner && systemSupported && current.phase === "draft"
     && Number(current.initialDifficulty) > 0 && current.party?.length && current.enemies?.length;
   const nextPhase = playerPhase ? "Завершить фазу игроков" : responsePhase ? "Завершить ответ" : "";
@@ -136,8 +164,8 @@ export function renderQuickEncounterContent(session, viewContext = {}) {
     ${systemReason}
     <div class="ttg-quick-encounter__columns">
       <section class="ttg-quick-panel" data-drop-zone="party"><header><h3>Группа и заявки</h3><span>Перетащите группу сюда</span></header>
-        <ul class="ttg-quick-tree">${(current.party ?? []).map(member => renderPartyMember(member, submissions, { owner, playerPhase })).join("") || "<li class=\"ttg-quick-empty\">Группа не выбрана</li>"}</ul>
-        ${unknown.length ? `<section class="ttg-quick-unknown"><h4>Не определён персонаж</h4><ul>${unknown.map(row => renderSubmission(row, { owner, playerPhase })).join("")}</ul></section>` : ""}
+        <ul class="ttg-quick-tree">${(current.party ?? []).map(member => renderPartyMember(member, submissions, { owner, playerPhase, usage })).join("") || "<li class=\"ttg-quick-empty\">Группа не выбрана</li>"}</ul>
+        ${unknown.length ? `<section class="ttg-quick-unknown"><h4>Не определён персонаж</h4><ul>${unknown.map(row => renderSubmission(row, { owner, playerPhase, usage })).join("")}</ul></section>` : ""}
       </section>
       <section class="ttg-quick-panel" data-drop-zone="enemy"><header><h3>Противники и действия</h3><span>Перетащите противников сюда</span></header>
         <ul class="ttg-quick-tree">${(current.enemies ?? []).map(enemy => renderEnemy(enemy, current, { owner, responsePhase })).join("") || "<li class=\"ttg-quick-empty\">Противники не выбраны</li>"}</ul>
@@ -153,9 +181,31 @@ export function renderQuickEncounterContent(session, viewContext = {}) {
       <label>Сложность <input name="initialDifficulty" type="number" min="0.5" step="0.5" value="${escapeHtml(current.initialDifficulty ?? 0)}"${owner && current.phase === "draft" ? "" : " disabled"}></label>
       <button type="button" data-action="start-encounter"${canStart ? "" : " disabled"}><i class="fa-solid fa-play"></i> Начать</button>
       ${nextPhase && owner ? `<button type="button" data-action="advance-phase"${hasPendingPurchase ? " disabled" : ""}><i class="fa-solid fa-forward-step"></i> ${nextPhase}</button>` : ""}
-      ${current.status === "active" && owner ? `<button type="button" data-action="complete-encounter"><i class="fa-solid fa-flag-checkered"></i> Завершить</button>` : ""}
+      ${current.status === "active" && owner ? `<button type="button" data-action="complete-encounter"${hasPendingPurchase ? " disabled" : ""}><i class="fa-solid fa-flag-checkered"></i> Завершить</button>` : ""}
     </footer>
   </div>`;
+}
+
+const sourceOf = row => row.activityUuid || row.itemUuid || row.actorUuid;
+function missingSources(session) {
+  const missing = new Set();
+  const check = row => { if (row.available === false && sourceOf(row)) missing.add(sourceOf(row)); };
+  for (const row of session?.party ?? []) check(row);
+  for (const enemy of session?.enemies ?? []) {
+    check(enemy);
+    for (const action of enemy.actions ?? []) check(action);
+  }
+  for (const row of Object.values(session?.submissions ?? {})) check(row);
+  return missing;
+}
+
+// Availability is local to this client and must not be written into the world setting.
+function applyMissingSources(session, missing) {
+  if (!session || !missing?.size) return session;
+  const check = row => missing.has(sourceOf(row)) && row.available == null ? { ...row, available: false } : row;
+  return { ...session, party: (session.party ?? []).map(check),
+    enemies: (session.enemies ?? []).map(enemy => ({ ...check(enemy), actions: (enemy.actions ?? []).map(check) })),
+    submissions: Object.fromEntries(Object.entries(session.submissions ?? {}).map(([id,row]) => [id,check(row)])) };
 }
 
 export class RebreyaQuickEncounterApplication extends foundry.applications.api.ApplicationV2 {
@@ -180,22 +230,32 @@ export class RebreyaQuickEncounterApplication extends foundry.applications.api.A
     this.capability = capability;
     this.actionLocks = new Set();
     this.session = null;
-    this.unsubscribe = this.store?.subscribe?.(snapshot => this.refresh(snapshot.active));
+    this.revision = -1;
+    this.unsubscribe = this.store?.subscribe?.((snapshot, completed) =>
+      this.refresh(completed ?? snapshot.active, snapshot.revision));
   }
 
   async initialize() {
     const snapshot = await this.store?.load?.();
-    this.session = snapshot?.active
-      ? await this.adapter.restoreQuickEncounterSession(snapshot.active)
-      : null;
+    const restored = snapshot?.active ? await this.adapter.restoreQuickEncounterSession(snapshot.active) : null;
+    if (restored && (this.revision < 0 || restored.id === this.session?.id)) {
+      this.availabilitySession = restored.id;
+      this.unavailable = missingSources(restored);
+    }
+    this.refresh(restored, snapshot?.revision);
     if (!this.session && this.store?.createDraft) {
       this.session = await this.store.createDraft({ initialDifficulty: 0, party: [], enemies: [] });
     }
     return this;
   }
 
-  refresh(session) {
-    this.session = session;
+  refresh(session, revision) {
+    if (Number.isInteger(revision)) {
+      if (revision <= this.revision) return this.session;
+      this.revision = revision;
+    }
+    if (this.availabilitySession !== session?.id) this.unavailable = null;
+    this.session = applyMissingSources(session, this.unavailable);
     if (this.rendered) this.render(false);
     return this.session;
   }
@@ -203,10 +263,17 @@ export class RebreyaQuickEncounterApplication extends foundry.applications.api.A
   renderContent() {
     const user = globalThis.game?.user;
     const owner = Boolean(user?.isGM && this.session?.ownerUserId === user.id);
-    const ownerUser = Array.from(globalThis.game?.users ?? []).find(candidate => candidate.id === this.session?.ownerUserId);
+    const users = globalThis.game?.users;
+    const ownerId = this.session?.ownerUserId;
+    const ownerUser = users?.get ? users.get(ownerId) : users?.find?.(candidate => candidate.id === ownerId);
+    if (executingPurchases.size && this.rendered) {
+      for (const id of Object.keys(this.session?.purchases ?? {})) {
+        executingPurchases.get(executionKey(this.session, id))?.add(this);
+      }
+    }
     return renderQuickEncounterContent(this.session, {
       owner,
-      ownerActive: ownerUser?.active !== false,
+      ownerActive: ownerUser?.active === true,
       systemSupported: this.capability?.status === "supported",
       systemReason: this.capability?.reason
     });
@@ -252,7 +319,7 @@ export class RebreyaQuickEncounterApplication extends foundry.applications.api.A
   async #dispatch(event) {
     try {
       const session = await this.store.dispatch(event);
-      this.refresh(session);
+      if (!this.unsubscribe) this.refresh(session);
       return session;
     }
     catch (error) {
@@ -269,29 +336,36 @@ export class RebreyaQuickEncounterApplication extends foundry.applications.api.A
     const action = control.dataset.action;
     const submissionId = control.dataset.submissionId;
     const purchaseId = control.dataset.purchaseId;
-    const eventFor = (type, extra = {}) => ({ eventId: eventId(type.toLowerCase()), type, ...extra });
+    const sessionId = this.session?.id;
+    const eventFor = (type, extra = {}) => ({ eventId: eventId(type.toLowerCase()), sessionId, type, ...extra });
 
     if (action === "takeover") {
       const session = await this.store.takeover();
-      this.refresh(session);
+      if (!this.unsubscribe) this.refresh(session);
       return;
     }
-    if (action === "accept-submission") return this.performLockedAction(`accept:${submissionId}`,
-      () => this.#dispatch(eventFor("SUBMISSION_ACCEPTED", { submissionId })));
+    if (action === "accept-submission" || action === "edit-submission") {
+      const field = control.closest?.(".ttg-quick-submission")?.querySelector?.('[name="submissionPrice"]');
+      const payload = { submissionId };
+      if (field || action === "edit-submission") {
+        const value = submissionPrice(field?.value);
+        if (!Number.isFinite(value)) return globalThis.ui?.notifications?.warn?.("Стоимость должна быть неотрицательной и кратной 0,5.");
+        payload.difficultyReduction = value;
+      }
+      if (action === "edit-submission") return this.#dispatch(eventFor("SUBMISSION_PRICED", payload));
+      return this.performLockedAction(`accept:${submissionId}`,
+        () => this.#dispatch(eventFor("SUBMISSION_ACCEPTED", payload)));
+    }
     if (action === "remove-submission") return this.#dispatch(eventFor("SUBMISSION_REMOVED", { submissionId }));
     if (action === "revert-submission") return this.#dispatch(eventFor("SUBMISSION_REVERTED", { submissionId }));
-    if (action === "edit-submission") {
-      const row = control.closest?.(".ttg-quick-submission");
-      const value = Number(row?.querySelector?.('[name="submissionPrice"]')?.value);
-      if (!(value >= 0) || value * 2 % 1 !== 0) return globalThis.ui?.notifications?.warn?.("Стоимость должна быть неотрицательной и кратной 0.5.");
-      return this.#dispatch(eventFor("SUBMISSION_PRICED", { submissionId, difficultyReduction: value }));
-    }
     if (action === "start-encounter") return this.#dispatch(eventFor("SESSION_STARTED"));
     if (action === "advance-phase") return this.#dispatch(eventFor(
       this.session?.phase?.endsWith("players") ? "PLAYER_PHASE_ENDED" : "RESPONSE_PHASE_ENDED"
     ));
     if (action === "complete-encounter") return this.#dispatch(eventFor("SESSION_COMPLETED"));
     if (action === "remove-enemy") return this.#dispatch(eventFor("ENEMY_REMOVED", { enemyUuid: control.dataset.enemyUuid }));
+    if ((action === "commit-pending" || action === "cancel-pending")
+      && executingPurchases.has(executionKey(this.session, purchaseId))) return;
     if (action === "commit-pending") return this.#dispatch(eventFor("ENEMY_ACTION_COMMITTED", { purchaseId }));
     if (action === "cancel-pending") return this.#dispatch(eventFor("ENEMY_ACTION_CANCELLED", { purchaseId }));
     if (action === "add-manual-action") {
@@ -306,19 +380,31 @@ export class RebreyaQuickEncounterApplication extends foundry.applications.api.A
     }
     if (action === "execute-enemy-action") {
       const actionId = control.dataset.enemyAction;
-      const enemyAction = this.session?.enemies?.flatMap(enemy => enemy.actions ?? []).find(candidate => candidate.id === actionId);
-      if (!enemyAction) return;
+      const selected = findQuickEnemyAction(this.session, control.dataset.enemyUuid, actionId);
+      if (!selected || selected.enemy.available === false || selected.action.available === false || selected.action.executable === false) return;
+      const { enemy: { actorUuid: enemyUuid }, action: enemyAction } = selected;
       const purchase = eventId("purchase");
-      return this.performLockedAction(`enemy:${actionId}`, async () => {
-        await this.#dispatch(eventFor("ENEMY_ACTION_PENDING", { purchaseId: purchase, actionId, cost: enemyAction.cost }));
-        if (this.session?.purchases?.[purchase]?.status !== "pending") return undefined;
-        const result = await this.adapter.executeEnemyAction(enemyAction);
-        if (result.status === "committed") {
-          return this.#dispatch(eventFor("ENEMY_ACTION_COMMITTED", { purchaseId: purchase, resultMessageUuid: result.resultMessageUuid }));
+      return this.performLockedAction(`enemy:${enemyUuid}:${actionId}`, async () => {
+        const key = executionKey(this.session, purchase);
+        if (executingPurchases.has(key)) return;
+        const views = new Set([this]);
+        executingPurchases.set(key, views);
+        try {
+          const pending = await this.#dispatch(eventFor("ENEMY_ACTION_PENDING", { purchaseId: purchase, enemyUuid, actionId, cost: enemyAction.cost }));
+          if (pending?.purchases?.[purchase]?.status !== "pending" || executionKey(pending, purchase) !== key) return;
+          const result = await this.adapter.executeEnemyAction(enemyAction);
+          if (result.status === "committed") {
+            return await this.#dispatch(eventFor("ENEMY_ACTION_COMMITTED", { purchaseId: purchase, resultMessageUuid: result.resultMessageUuid }));
+          }
+          await this.#dispatch(eventFor("ENEMY_ACTION_CANCELLED", { purchaseId: purchase, reason: result.error?.message ?? result.status }));
+          if (result.status === "failed") globalThis.ui?.notifications?.error?.(result.error?.message || "Действие не выполнено.");
+          return result;
+        } finally {
+          executingPurchases.delete(key);
+          for (const view of views) {
+            if (view.rendered && view.session?.purchases?.[purchase]?.status === "pending") view.render(false);
+          }
         }
-        await this.#dispatch(eventFor("ENEMY_ACTION_CANCELLED", { purchaseId: purchase, reason: result.error?.message ?? result.status }));
-        if (result.status === "failed") globalThis.ui?.notifications?.error?.(result.error?.message || "Действие не выполнено.");
-        return result;
       });
     }
   }
@@ -329,7 +415,7 @@ export class RebreyaQuickEncounterApplication extends foundry.applications.api.A
       const cost = Number(input.value);
       if (!ACTION_COSTS.includes(cost)) return globalThis.ui?.notifications?.warn?.("Цена действия должна быть 4, 10, 15 или 20.");
       return this.#dispatch({
-        eventId: eventId("reprice"),
+        eventId: eventId("reprice"), sessionId: this.session?.id,
         type: "ENEMY_ACTION_REPRICED",
         enemyUuid: input.dataset.enemyUuid,
         actionId: input.dataset.enemyAction,
@@ -339,7 +425,7 @@ export class RebreyaQuickEncounterApplication extends foundry.applications.api.A
     if (input?.name !== "initialDifficulty") return;
     const value = Number(input.value);
     if (!(value > 0)) return globalThis.ui?.notifications?.warn?.("Сложность должна быть положительной.");
-    return this.#dispatch({ eventId: eventId("difficulty"), type: "DIFFICULTY_SET", value });
+    return this.#dispatch({ eventId: eventId("difficulty"), sessionId: this.session?.id, type: "DIFFICULTY_SET", value });
   }
 
   onDragOver(event) {
@@ -358,21 +444,29 @@ export class RebreyaQuickEncounterApplication extends foundry.applications.api.A
     if (!zone || this.session?.phase !== "draft") return;
     event.preventDefault?.();
     zone.classList?.remove?.("is-dragover");
-    const dropData = globalThis.TextEditor?.getDragEventData?.(event) ?? {};
+    const editor = globalThis.foundry?.applications?.ux?.TextEditor?.implementation ?? globalThis.TextEditor;
+    const dropData = editor?.getDragEventData?.(event) ?? {};
+    const sessionId = this.session.id;
     const actor = await this.adapter.resolveDroppedActor(dropData);
     if (!actor) return globalThis.ui?.notifications?.warn?.("Не удалось определить Actor.");
     if (zone.dataset.dropZone === "party") {
       const party = await this.adapter.snapshotPartyGroup(actor);
-      return this.#dispatch({ eventId: eventId("party"), type: "PARTY_SET", party });
+      return this.#dispatch({ eventId: eventId("party"), sessionId, type: "PARTY_SET", party });
     }
     const enemy = await this.adapter.snapshotEnemyActor(actor, this.session?.party ?? []);
-    return this.#dispatch({ eventId: eventId("enemy"), type: "ENEMY_ADDED", enemy });
+    return this.#dispatch({ eventId: eventId("enemy"), sessionId, type: "ENEMY_ADDED", enemy });
   }
 }
 
 export async function openQuickEncounterApplication(dependencies = {}) {
   const app = new RebreyaQuickEncounterApplication(dependencies, dependencies.appOptions ?? {});
-  await app.initialize();
-  app.render(true);
-  return app;
+  try {
+    await app.initialize();
+    app.render(true);
+    return app;
+  } catch (error) {
+    app.unsubscribe?.();
+    app.unsubscribe = null;
+    throw error;
+  }
 }

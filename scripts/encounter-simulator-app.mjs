@@ -1,4 +1,13 @@
-import { EncounterSimulator, SimulationOptions, SimulationProgressController, clampInteger, selectBestPartyDebugResult } from "./combat-simulator.mjs"
+import {resistanceTypes,changeResistanceArmor,dragonScaleSource,dragonResistance} from "./srd/resistance-armor.mjs"
+import {changeSummon,summonOptions} from "./combat/summon-options.mjs"
+import {changeSpellChoice,spellOptions} from "./combat/spell-options.mjs"
+import {ammunitionLabel} from "./combat/replay-labels.mjs"
+import { EncounterTools, frameLabel, sceneFrame } from "./combat/controls.mjs"
+import { SeriesController } from "./combat/series.mjs"
+import { intelligenceHint } from "./combat/tactics.mjs"
+import { EncounterSimulator, SimulationOptions, clampInteger, getExhaustionLevel } from "./combat-simulator.mjs"
+import { copyCount, copyId, distinctParticipants } from "./combat/identity.mjs"
+import { readPreset } from "./combat/preset.mjs"
 import {
     COMBAT_BEHAVIOR_SETTING_DEFINITIONS,
     formatCombatBehaviorSettingValue,
@@ -24,20 +33,29 @@ const SIM_OPTION_HINTS = Object.freeze({
     iterations: "Сколько Monte Carlo-прогонов выполнить для расчета среднего результата.",
     iterationPresets: "Быстро поставить количество прогонов.",
     maxRounds: "Максимальная длина одного боя в раундах.",
-    chunkSize: "Сколько прогонов считать за один пакет перед обновлением интерфейса.",
-    seed: "Фиксированный сид делает результаты повторяемыми; пустое поле дает случайный запуск.",
-    useInitiative: "Бросать инициативу вместо фиксированного порядка.",
+    chunkSize: "Максимум боёв в одном задании для потока. Без воркеров расчёт также уступает время интерфейсу каждые 10 мс. На исход боёв размер пакета не влияет.",
+    seed: "Одинаковый сид воспроизводит бои с тем же составом и настройками. Для случайного сида оставьте поле пустым.",
+    useInitiative: "Бросать инициативу в начале боя. Если отключить, используется 10 + модификатор инициативы.",
     useCriticalHits: "Учитывать критические попадания.",
     useAdvantage: "Учитывать преимущество и помеху.",
-    useResistances: "Учитывать сопротивления, уязвимости и иммунитеты.",
-    useRecharge: "Бросать перезарядку действий с recharge.",
+    useResistances: "Учитывать сопротивления, уязвимости и иммунитеты к урону. Защита от состояний сохраняется в любом случае.",
+    useRecharge: "Бросать кость для восстановления способности. Если отключить, её можно применять без перезарядки. Расход ячеек и зарядов сохраняется.",
     useDeathSaves: "Учитывать спасброски смерти у персонажей игроков.",
-    useTacticalVariance: "Добавлять небольшой разброс к тактическому выбору.",
+    useTacticalVariance: "Добавляет разброс к оценке действий и целей. На 10/10 у этой команды разброса нет. Броски костей сохраняются.",
     showDebugRun: "Записывать подробный лог одного боя.",
-    showDecisionReasons: "Показывать рассуждения выбора действий и целей в debug-логе."
+    showDecisionReasons: "Показывает причины выбора действий и целей. Включает лог одного боя."
 })
 
 let activeSimulatorApp = null
+
+function withBehaviorDefaults(options={}) {
+    const merged={...getCombatBehaviorSettings(),...options}
+    const legacy=options.combatBehavior?.tacticalIntelligence ?? options.tacticalIntelligence
+    if (legacy!=null && options.enemyTacticalIntelligence==null && options.combatBehavior?.enemyTacticalIntelligence==null)
+        merged.enemyTacticalIntelligence=legacy
+    if (options.showDecisionReasons===true) merged.showDebugRun=true
+    return merged
+}
 
 class EncounterSimulatorApp extends foundry.applications.api.ApplicationV2 {
     static DEFAULT_OPTIONS = {
@@ -57,22 +75,13 @@ class EncounterSimulatorApp extends foundry.applications.api.ApplicationV2 {
 
     constructor({ combatants = [], warnings = [], options = {} } = {}, appOptions = {}) {
         super(appOptions)
-        this.combatants = combatants
+        this.combatants = distinctParticipants(combatants)
+        this.scene = null
+        this.events = []
+        this.removedTokens = new Map()
+        this.tools = new EncounterTools(this)
         this.importWarnings = warnings
-        this.simOptions = new SimulationOptions({
-            iterations: 100,
-            maxRounds: 10,
-            chunkSize: 20,
-            ...getCombatBehaviorSettings(),
-            useInitiative: true,
-            useCriticalHits: true,
-            useAdvantage: true,
-            useResistances: true,
-            useRecharge: true,
-            useDeathSaves: false,
-            useTacticalVariance: true,
-            ...options
-        })
+        this.simOptions = new SimulationOptions(withBehaviorDefaults(options))
         this.progress = {
             running: false,
             completed: 0,
@@ -93,6 +102,9 @@ class EncounterSimulatorApp extends foundry.applications.api.ApplicationV2 {
         const root = document.createElement("div")
         root.className = "ttg-sim"
         root.innerHTML = this.renderContent()
+        if (this.progress.running || this.writingDefaults) {
+            for (const field of root.querySelectorAll('input,select,textarea,button:not([data-action="stop-simulation"])')) field.disabled=true
+        }
 
         root.addEventListener("click", event => this.onClick(event))
         root.addEventListener("input", event => this.onInput(event))
@@ -106,7 +118,10 @@ class EncounterSimulatorApp extends foundry.applications.api.ApplicationV2 {
     }
 
     _onClose(options) {
+        this.closing = true
         this.controller?.cancel()
+        this.progress.running = false
+        this.battleReplayWindow?.close?.()
         super._onClose(options)
         if (activeSimulatorApp === this) activeSimulatorApp = null
     }
@@ -117,12 +132,12 @@ class EncounterSimulatorApp extends foundry.applications.api.ApplicationV2 {
                 <header class="ttg-sim__toolbar">
                     <div class="ttg-sim__title">
                         <strong>Monte Carlo-симуляция боя</strong>
-                        <span>${escapeHtml(this.summary?.danger?.label ?? "ожидает расчета")}</span>
+                        <span>${escapeHtml(dangerLabel(this.summary))}</span>
                     </div>
                     <div class="ttg-sim__actions">
                         <button type="button" class="ttg-button ttg-button--secondary" data-action="import-selected">
                             <i class="fa-solid fa-location-crosshairs"></i>
-                            <span>Выделенные токены</span>
+                            <span>${this.scene?"Вернуть выделенные":"Выделенные токены"}</span>
                         </button>
                         <button type="button" class="ttg-button ttg-button--secondary" data-action="add-manual">
                             <i class="fa-solid fa-user-plus"></i>
@@ -136,13 +151,13 @@ class EncounterSimulatorApp extends foundry.applications.api.ApplicationV2 {
                             <i class="fa-solid fa-folder-open"></i>
                             <span>Загрузить</span>
                         </button>
-                        <button type="button" class="ttg-button ttg-button--ghost" data-action="export-debug-actions">
+                        <button type="button" class="ttg-button ttg-button--ghost" data-action="export-debug-actions" title="Сохранить состав и журнал боя в Data/rebreya-gen-debug. В файл попадут и скрытые участники.">
                             <i class="fa-solid fa-file-code"></i>
-                            <span>Debug actions</span>
+                            <span>Сохранить отладку</span>
                         </button>
                     </div>
                 </header>
-
+                ${this.tools.render()}
                 <section class="ttg-sim-panel">
                     <header class="ttg-sim-panel__header">
                         <h3>Настройки</h3>
@@ -150,7 +165,7 @@ class EncounterSimulatorApp extends foundry.applications.api.ApplicationV2 {
                     <div class="ttg-sim-settings">
                         <label class="ttg-sim-field" title="${escapeAttribute(SIM_OPTION_HINTS.iterations)}">
                             <span>Прогонов</span>
-                            <input type="number" min="1" step="1" value="${escapeAttribute(this.simOptions.iterations)}" data-option="iterations">
+                            <input type="number" min="1" max="100000" step="1" value="${escapeAttribute(this.simOptions.iterations)}" data-option="iterations">
                         </label>
                         <div class="ttg-sim-quick" title="${escapeAttribute(SIM_OPTION_HINTS.iterationPresets)}">
                             ${[10, 100, 500, 1000].map(value => `
@@ -159,11 +174,11 @@ class EncounterSimulatorApp extends foundry.applications.api.ApplicationV2 {
                         </div>
                         <label class="ttg-sim-field" title="${escapeAttribute(SIM_OPTION_HINTS.maxRounds)}">
                             <span>Лимит раундов</span>
-                            <input type="number" min="1" step="1" value="${escapeAttribute(this.simOptions.maxRounds)}" data-option="maxRounds">
+                            <input type="number" min="1" max="100" step="1" value="${escapeAttribute(this.simOptions.maxRounds)}" data-option="maxRounds">
                         </label>
                         <label class="ttg-sim-field" title="${escapeAttribute(SIM_OPTION_HINTS.chunkSize)}">
                             <span>Пакет прогонов</span>
-                            <input type="number" min="1" step="1" value="${escapeAttribute(this.simOptions.chunkSize)}" data-option="chunkSize">
+                            <input type="number" min="1" max="1000" step="1" value="${escapeAttribute(this.simOptions.chunkSize)}" data-option="chunkSize">
                         </label>
                         ${this.renderCheckbox("useInitiative", "Инициатива")}
                         ${this.renderCheckbox("useCriticalHits", "Криты")}
@@ -250,11 +265,11 @@ class EncounterSimulatorApp extends foundry.applications.api.ApplicationV2 {
                         <strong>Поведение существ</strong>
                     </div>
                     <div class="ttg-sim-tactics__actions">
-                        <button type="button" class="ttg-button ttg-button--ghost" data-action="save-behavior-defaults" title="Сохранить текущие настройки поведения как дефолтные.">
+                        <button type="button" class="ttg-button ttg-button--ghost" data-action="save-behavior-defaults" title="Сохранить ползунки поведения для новых окон симулятора в этом мире. Параметры прогонов останутся прежними.">
                             <i class="fa-solid fa-sliders"></i>
                             <span>Сохранить дефолты</span>
                         </button>
-                        <button type="button" class="ttg-button ttg-button--ghost" data-action="reset-behavior-defaults" title="Вернуть настройки поведения к дефолтам модуля.">
+                        <button type="button" class="ttg-button ttg-button--ghost" data-action="reset-behavior-defaults" title="Вернуть ползунки поведения к исходным значениям модуля в этом окне и для всего мира.">
                             <i class="fa-solid fa-rotate-left"></i>
                             <span>Сброс</span>
                         </button>
@@ -277,8 +292,9 @@ class EncounterSimulatorApp extends foundry.applications.api.ApplicationV2 {
 
     renderBehaviorSlider(definition) {
         const value = this.simOptions[definition.key]
+        const hint=BEHAVIOR_INTELLIGENCE_KEYS.has(definition.key) ? intelligenceHint(this.simOptions,definition.key) : definition.hint
         return `
-            <label class="ttg-sim-slider" title="${escapeAttribute(definition.hint)}">
+            <label class="ttg-sim-slider" title="${escapeAttribute(hint)}">
                 <span>
                     <strong>${escapeHtml(definition.label)}</strong>
                     <output>${escapeHtml(formatCombatBehaviorSettingValue(definition.key, value))}</output>
@@ -312,16 +328,18 @@ class EncounterSimulatorApp extends foundry.applications.api.ApplicationV2 {
                         </button>
                         <input type="text" value="${escapeAttribute(combatant.name)}" data-combatant-field="name" data-index="${index}">
                     </div>
+                    ${combatant.hero ? heroWeaponNote(combatant) : ""}
                 </td>
                 <td>
                     <select data-combatant-field="team" data-index="${index}">
                         <option value="party" ${combatant.team === "party" ? "selected" : ""}>Игроки</option>
                         <option value="enemy" ${combatant.team === "enemy" ? "selected" : ""}>Враги</option>
+                        ${this.scene ? `<option value="neutral" ${combatant.team === "neutral" ? "selected":""}>Нейтральные</option>` : ""}
                     </select>
                 </td>
-                <td><input type="number" min="1" value="${escapeAttribute(combatant.quantity)}" data-combatant-field="quantity" data-index="${index}"></td>
-                <td><input type="number" min="1" value="${escapeAttribute(combatant.maxHP)}" data-combatant-field="maxHP" data-index="${index}"></td>
-                <td><input type="number" min="1" value="${escapeAttribute(combatant.AC)}" data-combatant-field="AC" data-index="${index}"></td>
+                <td><input type="number" min="1" max="99" value="${escapeAttribute(combatant.quantity)}" ${this.scene && combatant.tokenId ? "disabled":""} data-combatant-field="quantity" data-index="${index}"></td>
+                <td><input type="number" min="1" max="${getExhaustionLevel(combatant)>=4?4999:9999}" value="${escapeAttribute(combatant.maxHP)}" data-combatant-field="maxHP" data-index="${index}"></td>
+                <td><input type="number" min="1" max="60" value="${escapeAttribute(combatant.AC)}" data-combatant-field="AC" data-index="${index}"></td>
                 <td><input type="number" value="${escapeAttribute(combatant.actions[0]?.saveDC ?? 12)}" data-action-field="saveDC" data-index="${index}"></td>
                 <td>${this.renderCombatantActionSummary(combatant, index)}</td>
                 <td>
@@ -335,6 +353,7 @@ class EncounterSimulatorApp extends foundry.applications.api.ApplicationV2 {
                     </button>
                 </td>
             </tr>
+            ${this.tools.placement(combatant,index)}
             ${expanded ? `
                 <tr class="ttg-sim-detail-row ${combatant.excluded ? "is-excluded" : ""}">
                     <td colspan="9">${this.renderCombatantDetails(combatant, index)}</td>
@@ -419,6 +438,8 @@ class EncounterSimulatorApp extends foundry.applications.api.ApplicationV2 {
                 </div>
                 ${conditionImmunities.length ? `<p class="ttg-sim-detail-note"><strong>Иммунитеты к состояниям:</strong> ${escapeHtml(conditionImmunities.join(", "))} · учитываются симулятором</p>` : ""}
                 ${conditions.length ? `<p class="ttg-sim-detail-note"><strong>Активные состояния:</strong> ${conditions.map(renderConditionSummary).join(", ")}</p>` : ""}
+                ${renderResistanceArmor(combatant.srd?.wards?.resistanceArmor,index,this.progress.running)}
+                ${renderGuardianWearer(this,combatant,index)}
                 ${actions.length ? this.renderActionPlan(actions) : ""}
                 <div class="ttg-sim-action-list">
                     ${actions.length ? actions.map((action, actionIndex) => this.renderActionDetails(action, index, actionIndex)).join("") : `<p class="ttg-empty-row">Действия не извлечены.</p>`}
@@ -500,6 +521,8 @@ class EncounterSimulatorApp extends foundry.applications.api.ApplicationV2 {
                     ${action.recharge ? renderDetailStat("Recharge", `${action.recharge}-6`) : ""}
                     ${action.actionSlot === "legendary" ? renderDetailStat("Цена", action.legendaryCost ?? 1) : ""}
                 </div>
+                ${summonOptions(this.combatants?.[combatantIndex],action,combatantIndex,actionIndex,this.scene,escapeHtml)}
+                ${spellOptions(action,combatantIndex,actionIndex,escapeAttribute,this.combatants?.[combatantIndex],this.combatants,this.scene?.objects)}
                 ${attacks.length ? `
                     <div class="ttg-sim-attack-breakdown">
                         ${attacks.map((attack, attackIndex) => `
@@ -552,11 +575,12 @@ class EncounterSimulatorApp extends foundry.applications.api.ApplicationV2 {
     renderResults() {
         if (!this.summary) {
             return `
-                <section class="ttg-sim-panel">
+                <section class="ttg-sim-panel ttg-sim-results">
                     <header class="ttg-sim-panel__header">
                         <h3>Результаты</h3>
                     </header>
-                    <p class="ttg-empty-row">Запустите симуляцию, чтобы увидеть статистику.</p>
+                    <p class="ttg-empty-row">${this.progress.cancelled ? "Остановлено до завершения первого боя." :
+                        this.progress.running ? "Идёт расчёт." : "Запустите симуляцию, чтобы увидеть статистику."}</p>
                     ${this.renderWarnings(this.importWarnings.map(text => ({ text, count: 1 })))}
                 </section>
             `
@@ -568,13 +592,18 @@ class EncounterSimulatorApp extends foundry.applications.api.ApplicationV2 {
                 <section class="ttg-sim-panel">
                     <header class="ttg-sim-panel__header">
                         <h3>Главная сводка</h3>
-                        <span>${escapeHtml(summary.danger.label)} · риск ${Math.round(summary.danger.score)} · нестабильность ${Math.round(summary.danger.instability)}</span>
+                        <span>${escapeHtml(dangerLabel(summary))}${summary.danger.rated===false?"":` · риск ${Math.round(summary.danger.score)} · нестабильность ${Math.round(summary.danger.instability)}`}</span>
                     </header>
+                    ${renderOutcomeLimits(summary)}
                     <div class="ttg-sim-cards">
                         ${renderCard("Прогонов", `${summary.completed} / ${summary.requestedIterations}`)}
                         ${renderCard("Победа группы", formatPercent(summary.partyWinRate))}
                         ${renderCard("Победа врагов", formatPercent(summary.enemyWinRate))}
-                        ${renderCard("Таймаут", formatPercent(summary.timeoutRate))}
+                        ${renderCard("Таймаут", formatPercent(summary.roundLimitRate??summary.timeoutRate))}
+                        ${summary.bothSidesOut ? renderCard("Обе стороны выбыли",summary.bothSidesOut):""}
+                        ${summary.noContact ? renderCard("Нет контакта",summary.noContact):""}
+                        ${renderCard("Победа за 3–4 раунда", `${summary.resolvedInThreeOrFour??0} / ${summary.completed}`)}
+                        ${this.simOptions.maxRounds>10 ? renderCard("Дольше 10 раундов", `${summary.beyondTen??0} / ${summary.completed}`) : ""}
                         ${renderCard("Средняя длительность", formatNumber(summary.averageRounds))}
                         ${renderCard("Медиана", formatNumber(summary.medianRounds))}
                         ${renderCard("Мин / макс", `${summary.minRounds} / ${summary.maxRounds}`)}
@@ -588,12 +617,12 @@ class EncounterSimulatorApp extends foundry.applications.api.ApplicationV2 {
                     </header>
                     <div class="ttg-sim-cards">
                         ${renderCard("Хотя бы 1 выжил", `${summary.anyPartySurvived} · ${formatPercent(summary.anyPartySurvivedRate)}`)}
-                        ${renderCard("Без смертей", `${summary.noDeaths} · ${formatPercent(summary.noDeathsRate)}`)}
+                        ${summary.deathsModeled ? renderCard("Без смертей", `${summary.noDeaths} · ${formatPercent(summary.noDeathsRate)}`) : renderCard("Смертность","Не моделируется")}
                         ${renderCard("Без падений", `${summary.noDrops} · ${formatPercent(summary.noDropsRate)}`)}
-                        ${renderCard("TPK", `${summary.tpk} · ${formatPercent(summary.tpkRate)}`)}
+                        ${summary.deathsModeled ? renderCard("TPK", `${summary.tpk} · ${formatPercent(summary.tpkRate)}`) : ""}
                         ${renderCard("Средне выживших", formatNumber(summary.averagePartySurvivors))}
                         ${renderCard("Средне падений", formatNumber(summary.averagePartyDrops))}
-                        ${renderCard("Средне смертей", formatNumber(summary.averagePartyDeaths))}
+                        ${summary.deathsModeled ? renderCard("Средне смертей", formatNumber(summary.averagePartyDeaths)) : ""}
                         ${renderCard("Чаще падает", summary.mostFrequentDrop.name || "нет")}
                     </div>
                 </section>
@@ -611,6 +640,7 @@ class EncounterSimulatorApp extends foundry.applications.api.ApplicationV2 {
                     </header>
                     ${renderStatsTable(summary.enemyStats, false)}
                 </section>
+                ${summary.summonStats?.length ? renderSummonStats(summary.summonStats) : ""}
 
                 <section class="ttg-sim-panel">
                     <header class="ttg-sim-panel__header">
@@ -624,6 +654,7 @@ class EncounterSimulatorApp extends foundry.applications.api.ApplicationV2 {
                         ${renderCard("Топ действие", summary.resourceStats.mostUsedActions[0]?.name ?? "нет")}
                         ${renderCard("Первое падение чаще", firstDropRound(summary.roundStats))}
                     </div>
+                    ${renderAmmunition(summary)}
                     ${renderRoundTable(summary.roundStats)}
                 </section>
 
@@ -632,6 +663,7 @@ class EncounterSimulatorApp extends foundry.applications.api.ApplicationV2 {
                         <h3>Предупреждения и debug</h3>
                         ${this.renderBattleReplayControl()}
                     </header>
+                    ${this.tools.results()}
                     ${this.renderWarnings(summary.warnings)}
                     ${this.renderDebug()}
                 </section>
@@ -677,28 +709,51 @@ class EncounterSimulatorApp extends foundry.applications.api.ApplicationV2 {
         const action = button.dataset.action
         event.preventDefault()
 
+        if (this.writingDefaults || this.progress.running && action!=="stop-simulation") return
+        if (["import-scene","leave-scene","load-heroes","preview-hero","add-hero","save-hero","replay-run"].includes(action)) {
+            try { await this.tools.command(action,button) }
+            catch(error) { ui.notifications?.error(error.message) }
+            return
+        }
         if (action === "set-iterations") {
-            this.simOptions.iterations = clampInteger(button.dataset.value, 1, 100000, 100)
+            const iterations=clampInteger(button.dataset.value, 1, 100000, 100)
+            if (iterations===this.simOptions.iterations) return
+            this.simOptions.iterations=iterations
+            this.tools.invalidate({refreshing:true})
             this.progress.total = this.simOptions.iterations
             this.refresh()
             return
         }
 
         if (action === "add-manual") {
-            this.combatants.push(FoundryActorAdapter.fromManualRow({ name: "Новый участник" }, "enemy"))
+            const row = FoundryActorAdapter.fromManualRow({ name: "Новый участник" }, "enemy")
+            const [added] = distinctParticipants([row],this.combatants)
+            if (this.scene) {
+                try { this.tools.place(added) } catch(error) { ui.notifications?.warn(error.message); return }
+            }
+            this.combatants.push(added)
+            this.tools.invalidate({refreshing:true})
             this.refresh()
             return
         }
 
         if (action === "remove-combatant") {
-            this.combatants.splice(Number(button.dataset.index), 1)
+            const [removed]=this.combatants.splice(Number(button.dataset.index), 1)
+            if (!removed) return
+            this.syncGuardianWearers(false)
+            this.tools.invalidate({refreshing:true})
+            this.expandedCombatants.clear()
+            if (this.scene && removed.tokenId) this.removedTokens.set(removed.tokenId,removed)
             this.refresh()
             return
         }
 
         if (action === "toggle-combatant") {
             const combatant = this.combatants[Number(button.dataset.index)]
-            if (combatant) combatant.excluded = combatant.excluded !== true
+            if (!combatant) return
+            combatant.excluded = combatant.excluded !== true
+            this.syncGuardianWearers(false)
+            this.tools.invalidate({refreshing:true})
             this.refresh()
             return
         }
@@ -720,7 +775,9 @@ class EncounterSimulatorApp extends foundry.applications.api.ApplicationV2 {
         if (action === "toggle-action") {
             const combatant = this.combatants[Number(button.dataset.index)]
             const combatAction = combatant?.actions?.[Number(button.dataset.actionIndex)]
-            if (combatAction?.executable === true) combatAction.disabled = combatAction.disabled !== true
+            if (combatAction?.executable !== true) return
+            combatAction.disabled = combatAction.disabled !== true
+            this.tools.invalidate({refreshing:true})
             this.refresh()
             return
         }
@@ -731,14 +788,31 @@ class EncounterSimulatorApp extends foundry.applications.api.ApplicationV2 {
         }
 
         if (action === "import-selected") {
+            if (this.scene) {
+                if (globalThis.canvas?.scene?.id!==this.scene.id) {
+                    ui.notifications?.warn("Сначала обновите снимок сцены.")
+                    return
+                }
+                const previousCount=this.combatants.length
+                const selected=new Set((globalThis.canvas?.tokens?.controlled??[]).map(token=>token.document?.id??token.id))
+                for(const token of this.scene.tokens) {
+                    const restored=selected.has(token.id) && this.removedTokens.get(token.id)
+                    if(!restored) continue
+                    this.combatants.push(restored)
+                    this.removedTokens.delete(token.id)
+                }
+                if (this.combatants.length===previousCount) return
+                this.tools.invalidate({refreshing:true})
+                this.expandedCombatants.clear()
+                this.refresh()
+                return
+            }
             const imported = FoundryActorAdapter.fromSelectedTokens()
-            this.combatants.push(...imported)
+            this.combatants.push(...distinctParticipants(imported,this.combatants))
+            if(imported.length) this.tools.invalidate({refreshing:true})
             if (!imported.length) ui.notifications?.warn("Выделенные токены с акторами не найдены.")
             this.expandedCombatants.clear()
             this.refresh()
-            this.writeDebugActionFile({ silent: true, reason: "import-selected" }).catch(error => {
-                console.warn(`${MODULE_ID} | Failed to write simulator debug file.`, error)
-            })
             return
         }
 
@@ -758,7 +832,8 @@ class EncounterSimulatorApp extends foundry.applications.api.ApplicationV2 {
         }
 
         if (action === "save-preset") {
-            localStorage.setItem(PRESET_KEY, JSON.stringify(this.buildPreset()))
+            try { localStorage.setItem(PRESET_KEY, JSON.stringify(this.buildPreset())) }
+            catch { ui.notifications?.error("Пресет не поместился в локальное хранилище. Используйте экспорт JSON."); return }
             ui.notifications?.info("Пресет симулятора сохранён.")
             return
         }
@@ -768,21 +843,29 @@ class EncounterSimulatorApp extends foundry.applications.api.ApplicationV2 {
             return
         }
 
-        if (action === "save-behavior-defaults") {
-            await persistCombatBehaviorSettings(this.simOptions)
-            ui.notifications?.info("Поведение симулятора сохранено как дефолт.")
-            return
-        }
-
-        if (action === "reset-behavior-defaults") {
-            const defaults = await resetCombatBehaviorSettings()
-            this.simOptions = new SimulationOptions({
-                ...this.simOptions,
-                ...defaults
-            })
-            this.progress.total = this.simOptions.iterations
+        if (action==="save-behavior-defaults" || action==="reset-behavior-defaults") {
+            this.writingDefaults=true
             this.refresh()
-            ui.notifications?.info("Поведение симулятора сброшено.")
+            try {
+                if (!globalThis.game?.settings?.set) throw Error("Недоступны настройки мира.")
+                if (action==="save-behavior-defaults") {
+                    await persistCombatBehaviorSettings(this.simOptions)
+                    ui.notifications?.info("Настройки поведения сохранены для этого мира.")
+                } else {
+                    const defaults=await resetCombatBehaviorSettings()
+                    if (this.closing) return
+                    if (Object.keys(defaults).some(key=>defaults[key]!==this.simOptions[key])) {
+                        this.tools.invalidate({refreshing:true})
+                        this.simOptions=new SimulationOptions({...this.simOptions,...defaults})
+                    }
+                    ui.notifications?.info("Восстановлены исходные настройки поведения.")
+                }
+            } catch (error) {
+                ui.notifications?.error("Не удалось сохранить настройки поведения. "+error.message)
+            } finally {
+                this.writingDefaults=false
+                if (!this.closing) this.refresh()
+            }
             return
         }
 
@@ -808,13 +891,28 @@ class EncounterSimulatorApp extends foundry.applications.api.ApplicationV2 {
         const target = event.target
         if (!(target instanceof HTMLInputElement) && !(target instanceof HTMLSelectElement) && !(target instanceof HTMLTextAreaElement)) return
 
+        if (this.progress.running || this.writingDefaults) return
+        if (target.dataset.spellChoice) {
+            if (event.type==="change") this.updateSpellChoice(target)
+            return
+        }
+        if (target.dataset.summon) {
+            if (event.type==="change") this.updateSummon(target)
+            return
+        }
+        if (target.dataset.hero || target.dataset.heroChoice || target.dataset.position || target.dataset.series) {
+            if(event.type==="change" || target.dataset.hero==="name") {
+                try { this.tools.input(target) } catch(error) { ui.notifications?.error(error.message) }
+            }
+            return
+        }
         if (target.dataset.option) {
-            this.updateOption(target)
+            this.updateOption(target,event.type)
             return
         }
 
         if (target.dataset.combatantField) {
-            this.updateCombatant(target)
+            this.updateCombatant(target,event.type)
             return
         }
 
@@ -828,39 +926,134 @@ class EncounterSimulatorApp extends foundry.applications.api.ApplicationV2 {
         }
     }
 
-    updateOption(target) {
+    updateOption(target,eventType) {
         const key = target.dataset.option
+        const previous = this.simOptions[key]
         if (target.type === "checkbox") this.simOptions[key] = target.checked
         else if (isCombatBehaviorSetting(key)) this.simOptions[key] = normalizeCombatBehaviorSettingValue(key, target.value)
-        else if (["iterations", "maxRounds", "chunkSize"].includes(key)) this.simOptions[key] = clampInteger(target.value, 1, 100000, this.simOptions[key])
+        else if (["iterations", "maxRounds", "chunkSize"].includes(key)) this.simOptions[key] = clampInteger(target.value,1,key==="maxRounds"?100:key==="chunkSize"?1000:100000,this.simOptions[key])
         else this.simOptions[key] = target.value
 
+        if (eventType==="change" && target.type==="number") target.value=String(this.simOptions[key])
+        if (key==="seed" && eventType==="change") target.value=this.simOptions.seed=target.value.trim()
+        if (this.simOptions[key]===previous) return
         if (key === "showDecisionReasons" && this.simOptions.showDecisionReasons) this.simOptions.showDebugRun = true
+        if (key === "showDebugRun" && !this.simOptions.showDebugRun) this.simOptions.showDecisionReasons=false
 
         this.progress.total = this.simOptions.iterations
         this.syncOptionControl(target, key)
-        if (shouldRefreshAfterOptionInput(target)) this.refresh()
+        const refreshing=shouldRefreshAfterOptionInput(target)
+        this.tools.invalidate({refreshing})
+        if (refreshing) this.refresh()
+        else if (key==="iterations") this.syncProgress()
     }
 
     syncOptionControl(target, key) {
         if (isCombatBehaviorSetting(key)) {
-            const output = target.closest?.(".ttg-sim-slider")?.querySelector?.("output")
+            const label=target.closest?.(".ttg-sim-slider")
+            if (label && BEHAVIOR_INTELLIGENCE_KEYS.has(key)) label.title=intelligenceHint(this.simOptions,key)
+            const output = label?.querySelector?.("output")
             if (output) output.textContent = formatCombatBehaviorSettingValue(key, this.simOptions[key])
         }
     }
 
-    updateCombatant(target) {
+    syncProgress() {
+        const root=this.element?.querySelector?.(".ttg-sim-progress")
+        if (!root) return
+        const {completed,total,percent}=this.progress
+        root.querySelector("strong").textContent = completed+" / "+total
+        root.querySelector("span").textContent = formatPercent(percent)
+        root.querySelector(".ttg-sim-progress__bar > div").style.width=percent+"%"
+    }
+
+    syncGuardianWearers(update=true) {
+        // Bind to an individual copy. Removing the row must not accidentally
+        // reassign its amulet when a document is imported again later.
+        for (let i=0;i<this.combatants.length;i++) {
+            const guard=this.combatants[i]
+            if (!isShieldGuardian(guard)) continue
+            const current=guard.srd.guardianWearer
+            const field=update && this.element?.querySelector?.('[data-combatant-field="guardianWearer"][data-index="'+i+'"]')
+            if (!current && !field) continue
+            const choices=wearerChoices(this,guard)
+            if (current && !choices.has(current)) delete guard.srd.guardianWearer
+            if (field) field.innerHTML=wearerOptions(choices,guard.srd.guardianWearer)
+        }
+    }
+
+    updateCombatant(target,eventType="change") {
         const combatant = this.combatants[Number(target.dataset.index)]
         if (!combatant) return
-
         const key = target.dataset.combatantField
-        if (["quantity", "maxHP", "AC"].includes(key)) combatant[key] = clampInteger(target.value, 1, 9999, combatant[key])
-        else combatant[key] = target.value
+        if (key==="guardianWearer") {
+            if (eventType!=="change" || this.progress.running || !isShieldGuardian(combatant)) return
+            const current=combatant.srd.guardianWearer || ""
+            if (target.value===current) return
+            if (target.value && !wearerChoices(this,combatant).has(target.value)) {
+                target.value=current
+                return
+            }
+            if (target.value) combatant.srd.guardianWearer=target.value
+            else delete combatant.srd.guardianWearer
+            this.tools.invalidate()
+            return
+        }
+        if (key==="resistanceArmor") {
+            if (eventType==="change" && !this.progress.running &&
+                changeResistanceArmor(combatant.srd?.wards?.resistanceArmor,target.value)) this.tools.invalidate()
+            return
+        }
+        const previous=combatant[key]
+        if (key==="maxHP") {
+            this.hpEdits??=new WeakMap()
+            const before=this.hpEdits.get(target)??{current:combatant.currentHP,max:combatant.maxHP}
+            if (eventType==="input") this.hpEdits.set(target,before)
+            else this.hpEdits.delete(target)
+            const factor=getExhaustionLevel(combatant)>=4?2:1
+            const adjustment=(combatant.hpAdjustment || 0)*(factor-1)
+            const minimum=Math.max(1,Math.ceil((1+adjustment)/factor))
+            const maximum=Math.min(9999,Math.floor((9999+adjustment)/factor))
+            const max=clampInteger(target.value,minimum,maximum,previous)
+            if (eventType==="change") target.value=String(max)
+            if (max===previous) return
+            combatant.baseMaxHP=max*factor-adjustment
+            combatant.maxHP=max
+            combatant.currentHP=before.current===before.max?max:Math.min(before.current,max)
+        } else if (["quantity","AC"].includes(key)) {
+            combatant[key]=clampInteger(target.value,1,key==="AC"?60:99,previous)
+            if (eventType==="change") target.value=String(combatant[key])
+        } else combatant[key]=target.value
+        if (eventType==="change" && (key==="team" || key==="quantity" || key==="name")) this.syncGuardianWearers()
+        if (combatant[key]!==previous) this.tools.invalidate()
+    }
+
+    updateSpellChoice(target) {
+        if (this.progress.running) return
+        const {index,actionIndex,spellChoice}=target.dataset
+        const actor=this.combatants[Number(index)]
+        const action=actor?.actions?.[Number(actionIndex)]
+        if (changeSpellChoice(action,spellChoice,target.value,actor,target.dataset.member,this.combatants,this.scene?.objects)) this.tools.invalidate()
+        else if (target.dataset.member!=null && target.defaultValue!=null) target.value=target.defaultValue
+    }
+
+    updateSummon(target) {
+        const i=Number(target.dataset.index),j=Number(target.dataset.actionIndex)
+        const actor=this.combatants[i],action=actor?.actions?.[j]
+        if (this.progress.running || !changeSummon(actor,action,target.dataset.summon,target.value)) return
+        this.tools.invalidate()
+        const panel=target.closest?.(".ttg-summon-options")
+        if (panel && ["summonCount","summonElement"].includes(target.dataset.summon)) {
+            const card=panel.parentElement
+            panel.outerHTML=summonOptions(actor,action,i,j,this.scene,escapeHtml)
+            card?.querySelector?.('[data-summon="'+target.dataset.summon+'"]')?.focus?.({preventScroll:true})
+        }
     }
 
     updateAction(target) {
         const combatant = this.combatants[Number(target.dataset.index)]
         if (!combatant) return
+        const original=combatant.actions[0]
+        const previous=original?.[target.dataset.actionField]
         combatant.actions[0] ??= FoundryActorAdapter.fromManualRow({ name: combatant.name }, combatant.team).actions[0]
 
         const key = target.dataset.actionField
@@ -876,13 +1069,26 @@ class EncounterSimulatorApp extends foundry.applications.api.ApplicationV2 {
                 combatant.actions[0].attacks[0].damageFormula = target.value
             }
         }
+        if (!original || previous!==original[key]) this.tools.invalidate()
     }
 
     async startSimulation() {
-        if (this.progress.running) return
+        if (this.progress.running || this.writingDefaults) return
+        // Unalerted opposition on the map is valid. An absent side isn't a fight.
+        const present=team=>this.combatants.some(t=>t.team===team && !t.excluded && !t.dead &&
+            (t.currentHP>0 || team==="party" && this.simOptions.useDeathSaves && t.lifeState==="unstable"))
+        if (!present("party") || !present("enemy")) {
+            this.tools.invalidate()
+            ui.notifications?.warn("Для симуляции нужны хотя бы один участник группы и один противник. Проверьте состав и исключения.")
+            return
+        }
+        this.closing=false
+        this.events=[]
+        this.controller?.cancel()
 
         const simulator = new EncounterSimulator({
             combatants: this.combatants,
+            scene: this.scene,
             options: this.simOptions
         })
 
@@ -898,33 +1104,39 @@ class EncounterSimulatorApp extends foundry.applications.api.ApplicationV2 {
         }
         this.refresh()
 
-        this.controller = new SimulationProgressController({
-            simulator,
-            iterations: this.simOptions.iterations,
-            chunkSize: this.simOptions.chunkSize,
-            onProgress: progress => {
-                this.progress = { ...progress, running: true }
-                this.summary = progress.summary
+        try {
+            const controller=this.controller=new SeriesController({
+                simulator,workerCount:this.tools.workerCount,progressSummary:false,
+                onProgress: progress => {
+                    if(this.closing || controller!==this.controller) return
+                    this.progress={...progress,running:true}
+                    this.syncProgress()
+                }
+            })
+            const progress=await controller.start()
+            if (this.closing || controller!==this.controller) return
+            this.progress={...progress,running:false}
+            this.summary=progress.completed ? progress.summary : null
+            if (progress.completed && !controller.received[this.tools.number-1]) this.tools.number=controller.firstRun
+            if (progress.completed && !progress.cancelled && this.simOptions.showDebugRun) {
                 this.refresh()
-            },
-            onComplete: progress => {
-                this.progress = { ...progress, running: false }
-                this.summary = progress.summary
-                this.debugLog = selectBestPartyDebugResult(this.controller?.results ?? [])?.debugLog ?? []
-                this.battleReplayWindow?.updateData({ combatants: this.combatants, debugLog: this.debugLog })
-                this.refresh()
-                this.writeDebugActionFile({ silent: true, reason: "simulation-complete" }).catch(error => {
-                    console.warn(`${MODULE_ID} | Failed to write simulator debug file.`, error)
-                })
+                if(!await this.tools.replayAsync("best")) return
             }
-        })
-
-        await this.controller.start()
+            this.refresh()
+        } catch(error) {
+            if(this.closing) return
+            this.progress.running=false
+            ui.notifications?.error(error.message)
+            this.refresh()
+        }
     }
 
     buildPreset() {
         return {
-            version: 1,
+            version: this.scene ? 2 : 1,
+            ...(this.scene && this.removedTokens.size?{removedTokens:[...this.removedTokens.values()]}:{}),
+            scene: this.scene,
+            workerCount: this.tools.workerCount,
             options: this.simOptions,
             combatants: this.combatants
         }
@@ -940,8 +1152,8 @@ class EncounterSimulatorApp extends foundry.applications.api.ApplicationV2 {
                 title: game.world?.title ?? ""
             },
             scene: {
-                id: canvas?.scene?.id ?? "",
-                name: canvas?.scene?.name ?? ""
+                id: this.scene?.id ?? "",
+                name: this.scene?.name ?? ""
             },
             generatedAt: new Date().toISOString(),
             options: this.simOptions,
@@ -958,25 +1170,26 @@ class EncounterSimulatorApp extends foundry.applications.api.ApplicationV2 {
         const directory = "rebreya-gen-debug"
         const filename = `encounter-actions-${sanitizeFilePart(game.world?.id || "world")}-${Date.now()}.json`
 
-        if (globalThis.FilePicker && typeof FilePicker.upload === "function" && typeof File !== "undefined") {
+        const FilePicker = globalThis.foundry?.applications?.apps?.FilePicker?.implementation ?? globalThis.FilePicker
+        if (typeof FilePicker?.upload === "function" && typeof File !== "undefined") {
             if (typeof FilePicker.createDirectory === "function") {
                 await FilePicker.createDirectory("data", directory).catch(() => {})
             }
             const file = new File([json], filename, { type: "application/json" })
             await FilePicker.upload("data", directory, file, {}, { notify: false })
-            if (!silent) ui.notifications?.info(`Debug actions: Data/${directory}/${filename}`)
+            if (!silent) ui.notifications?.info(`Отчёт сохранён в Data/${directory}/${filename}`)
             return `Data/${directory}/${filename}`
         }
 
+        const saveDataToFile = globalThis.foundry?.utils?.saveDataToFile ?? globalThis.saveDataToFile
         if (typeof saveDataToFile === "function") {
             saveDataToFile(json, "application/json", filename)
-            if (!silent) ui.notifications?.info("Debug actions JSON prepared for download.")
+            if (!silent) ui.notifications?.info("Отладочный отчёт подготовлен к скачиванию.")
             return filename
         }
 
         this.jsonBuffer = json
-        navigator.clipboard?.writeText?.(json).catch(() => {})
-        if (!silent) ui.notifications?.info("Debug actions JSON copied into the JSON panel.")
+        if (!silent) ui.notifications?.info("Отладочный отчёт доступен на панели JSON.")
         this.refresh()
         return ""
     }
@@ -988,18 +1201,15 @@ class EncounterSimulatorApp extends foundry.applications.api.ApplicationV2 {
         }
 
         try {
-            const data = JSON.parse(rawValue)
-            this.simOptions = new SimulationOptions({
-                ...getCombatBehaviorSettings(),
-                ...(data.options ?? {})
-            })
-            this.combatants = (data.combatants ?? []).map(entry => FoundryActorAdapter.fromManualRow(entry, entry.team))
-            for (const [index, entry] of (data.combatants ?? []).entries()) {
-                this.combatants[index] = { ...this.combatants[index], ...entry }
-            }
-            this.summary = null
-            this.progress.total = this.simOptions.iterations
-            this.expandedCombatants.clear()
+            const data=readPreset(rawValue,globalThis.game?.user?.isGM)
+            const options=new SimulationOptions(withBehaviorDefaults(data.options))
+            this.scene=data.scene
+            this.combatants=distinctParticipants(data.combatants,[...data.removedTokens.values()])
+            this.removedTokens=data.removedTokens
+            this.tools.workerCount=data.workerCount
+            this.importWarnings=data.scene?.warnings??[]
+            this.simOptions=options
+            this.tools.reset()
             ui.notifications?.info("Пресет симулятора загружен.")
             this.refresh()
         } catch (error) {
@@ -1021,12 +1231,17 @@ class EncounterSimulatorApp extends foundry.applications.api.ApplicationV2 {
         app.render(true)
     }
 
+    replayData() {
+        const scene = this.controller?.input?.scene ?? this.scene
+        if (this.events.length && (scene || this.events[0]?.tokens)) {
+            return {scene,events:this.events,debugLog:this.events.map(frameLabel),combatants:this.controller?.input?.combatants ?? this.combatants}
+        }
+        return {combatants:this.controller?.input?.combatants ?? this.combatants,debugLog:this.debugLog}
+    }
+
     createBattleReplayWindow() {
         return new BattleReplayWindow(
-            {
-                combatants: this.combatants,
-                debugLog: this.debugLog
-            },
+            this.replayData(),
             {
                 id: `${APP_ID}-battle-replay`
             }
@@ -1035,7 +1250,7 @@ class EncounterSimulatorApp extends foundry.applications.api.ApplicationV2 {
 
     openBattleReplayWindow() {
         if (this.battleReplayWindow?.rendered) {
-            this.battleReplayWindow.updateData({ combatants: this.combatants, debugLog: this.debugLog })
+            this.battleReplayWindow.updateData(this.replayData())
             this.battleReplayWindow.bringToFront?.()
             return this.battleReplayWindow
         }
@@ -1062,7 +1277,7 @@ class BattleReplayWindow extends foundry.applications.api.ApplicationV2 {
         }
     }
 
-    constructor({ combatants = [], debugLog = [] } = {}, appOptions = {}) {
+    constructor({ combatants = [], debugLog = [],scene=null,events=[] } = {}, appOptions = {}) {
         super({
             ...appOptions,
             position: {
@@ -1072,6 +1287,8 @@ class BattleReplayWindow extends foundry.applications.api.ApplicationV2 {
         })
         this.combatants = combatants
         this.debugLog = debugLog
+        this.scene=scene
+        this.events=events
         this.frameIndex = 0
         this.zoom = 1
         this.root = null
@@ -1131,6 +1348,7 @@ class BattleReplayWindow extends foundry.applications.api.ApplicationV2 {
                     </button>
                 </div>
             </header>
+            ${this.scene?`<small>Золотой контур — ход участника, белый — видимые ему цели. Оранжевая дверь закрыта, зелёная открыта.</small>`:""}
             <div class="ttg-battle-window__line" data-replay-line>${escapeHtml(currentLine || "Нет строки debug для текущего кадра.")}</div>
             <div class="ttg-battle-window__map-scroll" data-replay-scroll>
                 <div class="ttg-battle-map ttg-battle-window__map" data-replay-map style="${this.mapStyle()}">
@@ -1143,7 +1361,10 @@ class BattleReplayWindow extends foundry.applications.api.ApplicationV2 {
         `
     }
 
-    updateData({ combatants = this.combatants, debugLog = this.debugLog } = {}) {
+    updateData({ combatants = this.combatants, debugLog = this.debugLog, scene=null,events=[] } = {}) {
+        this.scene=scene
+        this.events=events
+        if (events.length) this.frameIndex=0
         this.combatants = combatants
         this.debugLog = debugLog
         this.frameIndex = this.clampFrame(this.frameIndex)
@@ -1151,6 +1372,12 @@ class BattleReplayWindow extends foundry.applications.api.ApplicationV2 {
     }
 
     currentReplay() {
+        if (this.events.length) {
+            const event=this.events[this.frameIndex]
+            if (this.scene) return {frameIndex:this.frameIndex,event}
+            return {frameIndex:this.frameIndex,event,activeId:event?.actorId ?? "",
+                tokens:event?.tokens ?? [],auras:event?.auras ?? [],templates:event?.template?[event.template]:[]}
+        }
         return buildBattleReplay(this.combatants, this.debugLog, this.frameIndex)
     }
 
@@ -1172,15 +1399,17 @@ class BattleReplayWindow extends foundry.applications.api.ApplicationV2 {
     }
 
     mapStyle() {
+        if (this.scene) return `width:${this.scene.bounds.width*this.cellPixels()}px;height:${this.scene.bounds.height*this.cellPixels()}px;`
         const pixels = this.mapPixels()
         return `width: ${pixels}px; height: ${pixels}px; background-image: url('${escapeAttribute(BATTLE_MAP_URL)}');`
     }
 
     renderTokens(replay = this.currentReplay()) {
-        return replay.tokens.map(token => renderBattleToken(token, replay.activeName, this.cellPixels())).join("")
+        return replay.tokens.filter(token=>!token.excluded).map(token => renderBattleToken(token, replay.activeName, this.cellPixels(),replay.activeId)).join("")
     }
 
     renderMapContent(replay = this.currentReplay()) {
+        if(this.scene && replay.event) return sceneFrame(this.scene,replay.event)
         return `${this.renderOverlays(replay)}${this.renderTokens(replay)}`
     }
 
@@ -1274,8 +1503,9 @@ class BattleReplayWindow extends foundry.applications.api.ApplicationV2 {
     goToFrame(frameIndex) {
         const nextFrame = this.clampFrame(frameIndex)
         if (this.frameIndex === nextFrame) return false
+        const previousFrame=this.frameIndex
         this.frameIndex = nextFrame
-        this.updateReplayDom()
+        this.updateReplayDom({previousFrame})
         return true
     }
 
@@ -1286,7 +1516,7 @@ class BattleReplayWindow extends foundry.applications.api.ApplicationV2 {
         const scroller = this.root?.querySelector?.("[data-replay-scroll]")
         const anchor = this.captureZoomAnchor(scroller, anchorEvent)
         this.zoom = nextZoom
-        this.updateReplayDom({ scrollAnchor: anchor })
+        this.updateReplayDom({ scrollAnchor: anchor, previousFrame:this.frameIndex })
         return true
     }
 
@@ -1294,7 +1524,7 @@ class BattleReplayWindow extends foundry.applications.api.ApplicationV2 {
         return this.setZoom(this.zoom + delta, anchorEvent)
     }
 
-    updateReplayDom({ scrollAnchor = null } = {}) {
+    updateReplayDom({ scrollAnchor = null, previousFrame=null } = {}) {
         if (!this.root?.querySelector) return
 
         const replay = this.currentReplay()
@@ -1312,7 +1542,13 @@ class BattleReplayWindow extends foundry.applications.api.ApplicationV2 {
             map.setAttribute("style", this.mapStyle())
             map.innerHTML = this.renderMapContent(replay)
         }
-        if (log) log.innerHTML = this.renderLogItems(replay.frameIndex)
+        if (log && previousFrame!==replay.frameIndex) {
+            const before=log.children?.[previousFrame], after=log.children?.[replay.frameIndex]
+            if (previousFrame!==null && before && after) {
+                before.classList.remove("is-active")
+                after.classList.add("is-active")
+            } else log.innerHTML = this.renderLogItems(replay.frameIndex)
+        }
 
         if (scrollAnchor) this.restoreZoomAnchor(scrollAnchor)
     }
@@ -1511,14 +1747,12 @@ async function openEncounterSimulator(seedData = {}) {
 
 EncounterSimulatorApp.prototype.importEncounter = async function importEncounter(seedData = {}) {
     const imported = await FoundryActorAdapter.fromCalculatorRows(seedData)
-    this.combatants = imported.combatants
+    this.removedTokens.clear()
+    this.scene=null
+    this.combatants = distinctParticipants(imported.combatants)
     this.importWarnings = imported.warnings
-    this.summary = null
-    this.expandedCombatants.clear()
+    this.tools.reset()
     this.refresh()
-    this.writeDebugActionFile({ silent: true, reason: "import-encounter" }).catch(error => {
-        console.warn(`${MODULE_ID} | Failed to write simulator debug file.`, error)
-    })
 }
 
 function centerSimulatorWindow(app) {
@@ -1533,6 +1767,31 @@ function centerSimulatorWindow(app) {
     app.setPosition({ width, height, left, top })
 }
 
+function heroWeaponNote(hero) {
+    const kit=hero.srd?.choices?.weaponKit
+    if (kit==="starting" || !kit && hero.level<3) return "<small>Стартовое оружие</small>"
+    if (kit==="level") {
+        const bonus=hero.actions?.find(a=>a.srd?.weaponBonus)?.srd.weaponBonus
+        if (Number.isInteger(bonus) && bonus>=1 && bonus<=3) return "<small>Оружие +"+bonus+"</small>"
+    }
+    return '<small title="Используется сохранённое снаряжение. Чтобы получить новый комплект по уровню, соберите героя заново.">Оружие из снимка</small>'
+}
+
+function dangerLabel(summary) {
+    if(!summary?.danger) return "ожидает расчета"
+    const provisional=summary.danger.rated!==false && (summary.completed<100 || summary.timeouts || summary.noContact)
+    return (provisional?"Предварительно · ":"")+summary.danger.label
+}
+
+function renderOutcomeLimits({completed,partyWins,enemyWins,timeouts,roundLimits=timeouts,noContact}) {
+    if(!timeouts && !noContact) return ""
+    const decided=partyWins+enemyWins
+    return `<p class="ttg-muted-line">Победитель определён в ${decided} из ${completed}.
+        ${decided?`Доли побед посчитаны от всех ${completed} прогонов.`:""}
+        ${roundLimits?"Лимит раундов остановил бой. Проверьте путь к цели и последние ходы в повторе.":""}
+        ${noContact?"При отсутствии контакта проверьте видимость и отметки участников в начале боя.":""}</p>`
+}
+
 function renderCard(label, value) {
     return `
         <article class="ttg-summary-tile">
@@ -1540,6 +1799,69 @@ function renderCard(label, value) {
             <strong>${escapeHtml(value)}</strong>
         </article>
     `
+}
+
+const resistanceLabels={acid:"кислота",cold:"холод",fire:"огонь",force:"силовое поле",lightning:"электричество",
+    necrotic:"некротическая энергия",poison:"яд",psychic:"психическая энергия",radiant:"излучение",thunder:"звук"}
+
+const dragonLabels={white:"Белый",bronze:"Бронзовый",green:"Зелёный",gold:"Золотой",red:"Красный",
+    brass:"Латунный",copper:"Медный",silver:"Серебряный",blue:"Синий",black:"Чёрный"}
+
+const isShieldGuardian=t=>!!(t.srd?.monster?.guardianBond || t.srd?.guardianShield)
+
+function wearerChoices(app,guard) {
+    const choices=new Map()
+    if (guard.team==="neutral") return choices
+    const sameName=new Map()
+    for(const [index,t] of app.combatants.entries()) {
+        if (t===guard || t.team!==guard.team || t.excluded || t.dead) continue
+        const count=copyCount(t,app.scene)
+        for(let i=0;i<count;i++) {
+            const name=count>1 ? t.name+" #"+(i+1) : t.name
+            const id=copyId(t,i)
+            const other=sameName.get(name)
+            if (other) {
+                choices.set(other.id,name+" · строка "+other.row)
+                choices.set(id,name+" · строка "+(index+1))
+            } else {
+                sameName.set(name,{id,row:index+1})
+                choices.set(id,name)
+            }
+        }
+    }
+    return choices
+}
+function wearerOptions(choices,current) {
+    return '<option value="">Не указан</option>'+Array.from(choices,([id,name])=>
+        '<option value="'+escapeAttribute(id)+'"'+(id===current?' selected':'')+'>'+escapeHtml(name)+'</option>').join("")
+}
+function renderGuardianWearer(app,guard,index) {
+    if (!isShieldGuardian(guard)) return ""
+    return '<label class="ttg-sim-detail-note">Носитель амулета (для всех копий щитостража) '+
+        '<select data-combatant-field="guardianWearer" data-index="'+index+'"'+(app.progress.running?' disabled':'')+'>'+
+        wearerOptions(wearerChoices(app,guard),guard.srd.guardianWearer)+'</select></label>'
+}
+
+function renderResistanceArmor(ward,index,running) {
+    if (!ward) return ""
+    const scale=ward.origin===dragonScaleSource
+    const label=scale?"<strong>Доспех из драконьей чешуи</strong>":"<strong>Доспех сопротивления</strong>"
+    const dragon=key=>dragonLabels[key]+" · "+resistanceLabels[dragonResistance[key]]
+    if (ward.mode==="fixed") {
+        const name=scale && ward.dragon?dragon(ward.dragon):resistanceLabels[ward.type]
+        return `<p class="ttg-sim-detail-note">${label} · ${escapeHtml(name)} (из предмета)</p>`
+    }
+    const value=scale ? ward.dragon ?? "unset" : ward.mode==="automatic" ? "auto" : ward.type
+    const option=(key,name)=>`<option value="${key}"${value===key?" selected":""}>${escapeHtml(name)}</option>`
+    const options=scale ?
+        option("unset","Не задано")+Object.keys(dragonResistance).map(k=>option(k,dragon(k))).join("") :
+        option("auto","к10 = "+(resistanceTypes.indexOf(ward.rolled)+1)+" · "+resistanceLabels[ward.rolled])+
+            resistanceTypes.map(k=>option(k,resistanceLabels[k])).join("")
+    return `<label class="ttg-sim-detail-note">${label}
+        <select data-combatant-field="resistanceArmor" data-index="${index}"${running?" disabled":""}>
+            ${options}
+        </select>
+    </label>`
 }
 
 function renderDetailStat(label, value) {
@@ -1892,6 +2214,48 @@ function formatDamageParts(source = {}, fallback = {}) {
     }
 
     return source.damageFormula ?? fallback.damageFormula ?? "1d6"
+}
+
+function renderAmmunition({partyStats=[],enemyStats=[]}) {
+    const rows=[]
+    for (const [team,stats] of [["Группа",partyStats],["Враги",enemyStats]]) {
+        for (const actor of stats) if (actor.ammunition) {
+            for (const stock of Object.values(actor.ammunition)) {
+                rows.push(`<tr>
+                    <td>${team} · ${escapeHtml(actor.name)}</td>
+                    <td>${escapeHtml(stock.label)} (${escapeHtml(stock.formula)})</td>
+                    <td>${formatNumber(stock.averageInitial)}</td>
+                    <td>${formatNumber(stock.averageFired)}</td>
+                    <td>${formatNumber(stock.averageRemaining)}</td>
+                    <td>${formatPercent(stock.emptyRate)}</td>
+                </tr>`)
+            }
+        }
+    }
+    if (!rows.length) return ""
+    return `<div class="ttg-sim-table-wrap">
+        <table class="ttg-encounter-table ttg-sim-stat-table">
+            <caption>Боезапас · в среднем на одно существо за бой</caption>
+            <thead><tr><th>Участник</th><th>Снаряды</th><th>В начале</th>
+                <th>Потрачено</th><th>Осталось</th><th>Без запаса к концу</th></tr></thead>
+            <tbody>${rows.join("")}</tbody>
+        </table>
+    </div>`
+}
+
+function renderSummonStats(stats) {
+    const rows=stats.flatMap(r=>r.hostile?[r,{name:r.name,uncontrolled:true,...r.hostile}]:[r])
+    return `<section class="ttg-sim-panel">
+        <header class="ttg-sim-panel__header"><h3>Призванные существа за серию</h3></header>
+        <div class="ttg-sim-table-wrap"><table class="ttg-encounter-table ttg-sim-stat-table">
+            <thead><tr><th>Существо</th><th>Сторона</th><th>Всего</th><th>Ходы</th>
+                <th>Урон</th><th>Получено</th><th>Лечение</th></tr></thead>
+            <tbody>${rows.map(r=>`<tr><td>${escapeHtml(r.name)}</td>
+                <td>${r.uncontrolled?"Без контроля":r.team==="party"?"Группа":"Враги"}</td>
+                <td>${r.count}${r.suppressed?`<br><small>Под преградой магии к концу боя · ${r.suppressed}</small>`:""}</td>
+                <td>${r.turns}</td><td>${formatNumber(r.damageDealt)}</td>
+                <td>${formatNumber(r.damageTaken)}</td><td>${formatNumber(r.healingDone)}</td></tr>`).join("")}</tbody>
+        </table></div></section>`
 }
 
 function renderStatsTable(rows = [], party = true) {
@@ -2282,7 +2646,7 @@ function extractActorNameBefore(text = "", tag = "", separator = "") {
     return end >= 0 ? rest.slice(0, end).trim() : ""
 }
 
-function renderBattleToken(token, activeName = "", cellPixels = BATTLE_CELL_PIXELS) {
+function renderBattleToken(token, activeName = "", cellPixels = BATTLE_CELL_PIXELS,activeId) {
     const size = normalizeReplaySize(token.size)
     const position = clampReplayPosition(token.position, size)
     const pixels = Math.max(1, Number(cellPixels) || BATTLE_CELL_PIXELS)
@@ -2291,13 +2655,14 @@ function renderBattleToken(token, activeName = "", cellPixels = BATTLE_CELL_PIXE
     const width = size.width * pixels
     const height = size.height * pixels
     const teamClass = token.team === "enemy" ? "ttg-battle-token--enemy" : "ttg-battle-token--party"
-    const activeClass = token.name === activeName ? " is-active" : ""
+    const activeClass = (activeId===undefined ? token.name===activeName : token.id===activeId) ? " is-active" : ""
+    const hp=Number.isFinite(token.hp) ? ` · ${formatNumber(token.hp)} HP` : ""
     const img = token.img ? `<img src="${escapeAttribute(token.img)}" alt="${escapeAttribute(token.name)}">` : `<span class="ttg-battle-token__fallback">${escapeHtml(token.name.slice(0, 1))}</span>`
 
     return `
-        <div class="ttg-battle-token ${teamClass}${activeClass}" style="left: ${left}px; top: ${top}px; width: ${width}px; height: ${height}px;" title="${escapeAttribute(`${token.name} (${formatNumber(position.x)}, ${formatNumber(position.y)})`)}">
+        <div class="ttg-battle-token ${teamClass}${activeClass}" data-token-id="${escapeAttribute(token.id)}" style="left: ${left}px; top: ${top}px; width: ${width}px; height: ${height}px;" title="${escapeAttribute(`${token.name} (${formatNumber(position.x)}, ${formatNumber(position.y)})${token.ammunition?" · "+ammunitionLabel(token):""}`)}">
             ${img}
-            <span>${escapeHtml(token.name)}</span>
+            <span>${escapeHtml(token.name+hp)}</span>
         </div>
     `
 }
@@ -2436,9 +2801,7 @@ function shouldRefreshAfterOptionInput(target) {
 }
 
 function escapeHtml(value) {
-    const element = document.createElement("div")
-    element.textContent = String(value ?? "")
-    return element.innerHTML
+    return String(value ?? "").replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;")
 }
 
 function escapeAttribute(value) {

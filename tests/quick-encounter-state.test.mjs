@@ -188,3 +188,38 @@ test("starting freezes the final draft enemy actions as neutral snapshots", () =
   assert.equal(state.actionSnapshots[0].cost, 15);
   assert.notEqual(state.actionSnapshots[0], state.enemies[0].actions[0]);
 });
+
+test("session, actor, executable action and frozen cost must match before reserving", () => {
+  const state = { ...start(), phase: "round-1-response", status: "active", responseBudget: 30 };
+  const event = { eventId: "e", sessionId: state.id, type: "ENEMY_ACTION_PENDING",
+    purchaseId: "p", enemyUuid: "Actor.ogre", actionId: "Activity.club", cost: 10 };
+  for (const change of [{ cost: 4 }, { sessionId: "previous" }, { enemyUuid: "Actor.other" }, { actionId: "gone" }]) {
+    assert.equal(reduceQuickEncounter(state, { ...event, ...change }, context), state);
+  }
+  for (const field of ["executable", "available"]) {
+    state.enemies[0].actions[0][field] = false;
+    assert.equal(reduceQuickEncounter(state, event, context), state);
+    delete state.enemies[0].actions[0][field];
+  }
+  const pending = reduceQuickEncounter(state, event, context);
+  assert.equal(pending.purchases.p.enemyUuid, "Actor.ogre");
+  assert.equal(reduceQuickEncounter(pending, { eventId: "end", type: "SESSION_COMPLETED" }, context), pending);
+  assert.equal(reduceQuickEncounter(pending, { eventId: "late", sessionId: "other",
+    type: "ENEMY_ACTION_COMMITTED", purchaseId: "p" }, context), pending);
+});
+
+test("one accepted event uses and stores the displayed price for both debit and undo",()=>{
+  let state=reduceQuickEncounter(start(),{eventId:"start",type:"SESSION_STARTED"},context);
+  state=reduceQuickEncounter(state,{eventId:"queue",type:"SUBMISSION_QUEUED",
+    submission:{id:"card",difficultyReduction:6}},context);
+  state.currentDifficulty=5;
+  const accept={type:"SUBMISSION_ACCEPTED",eventId:"approval",submissionId:"card"};
+  for(const value of ["",null,1.2,-1,NaN]) assert.deepEqual(reduceQuickEncounter(state,{...accept,difficultyReduction:value},context),state);
+  const paid=reduceQuickEncounter(state,{...accept,difficultyReduction:1.5},context);
+  assert.equal(paid.currentDifficulty,3.5);
+  assert.equal(paid.submissions.card.difficultyReduction,1.5);
+  assert.equal(paid.status,"active");
+  assert.deepEqual(reduceQuickEncounter(paid,{...accept,difficultyReduction:1.5},context),paid);
+  const undo=reduceQuickEncounter(paid,{type:"SUBMISSION_REVERTED",eventId:"undo",submissionId:"card"},context);
+  assert.equal(undo.currentDifficulty,5);
+});

@@ -11,27 +11,38 @@ export const PURCHASE_DENOMINATIONS = Object.freeze({
 });
 export const DENOMINATION_COPPER = PURCHASE_DENOMINATIONS;
 
-function clone(value) {
-  return value == null ? value : structuredClone(value);
-}
-
 function cleanText(value) {
   return typeof value === "string" ? value.trim() : "";
 }
 
-function validPrice(price) {
+// Require exact decimal round-tripping. A tolerance could accidentally accept
+// a fractional copper, while direct multiplication rejects valid 0.29 gp.
+function wholeCopper(price) {
   const multiplier = PURCHASE_DENOMINATIONS[price?.denomination];
-  return Number.isFinite(price?.value)
-    && price.value >= 0
-    && Number.isSafeInteger(price.value * multiplier);
+  if (!Number.isFinite(multiplier) || !Number.isFinite(price?.value) || price.value < 0) return null;
+  const amount = Math.round(price.value * multiplier);
+  return Number.isSafeInteger(amount) && amount / multiplier === price.value ? amount : null;
 }
 
-function normalizePrice(price, fallback = { value: 0, denomination: "gp" }) {
+const validPrice = price => wholeCopper(price) !== null;
+
+function normalizePrice(price) {
+  const raw = price?.value;
   const candidate = {
-    value: Number(price?.value),
+    value: typeof raw === "string" && raw.trim() ? Number(raw) : raw,
     denomination: cleanText(price?.denomination).toLowerCase()
   };
-  return validPrice(candidate) ? candidate : clone(fallback);
+  return validPrice(candidate) ? candidate : null;
+}
+
+// Older Main versions validate an unrounded product. Preserve existing wire
+// values and fingerprints where possible. Only send whole cp for a lossy unit.
+function commandPrice(price) {
+  const copper = wholeCopper(price);
+  if (copper !== null && price.value * PURCHASE_DENOMINATIONS[price.denomination] !== copper) {
+    return { value: copper, denomination: "cp" };
+  }
+  return { value: price.value, denomination: price.denomination };
 }
 
 function normalizeFormulaPrice(value, unitPrice) {
@@ -51,6 +62,7 @@ function normalizeRow(row) {
   }
   const unitPrice = normalizePrice(row.unitPrice);
   const priceFormula = normalizeFormulaPrice(row.priceFormula, unitPrice);
+  const rarity = cleanText(row.rarity);
   return {
     rowId,
     sourceUuid,
@@ -58,6 +70,7 @@ function normalizeRow(row) {
     img: cleanText(row.img),
     quantity,
     unitPrice,
+    ...(rarity ? { rarity } : {}),
     ...(priceFormula ? { priceFormula } : {})
   };
 }
@@ -69,9 +82,9 @@ function normalizePending(value) {
 }
 
 export function priceToCopper(price) {
-  const candidate = { value: Number(price?.value), denomination: cleanText(price?.denomination).toLowerCase() };
-  if (!validPrice(candidate)) throw new TypeError("Price must be representable as whole copper.");
-  return candidate.value * PURCHASE_DENOMINATIONS[candidate.denomination];
+  const candidate = normalizePrice(price);
+  if (!candidate) throw new TypeError("Price must be representable as whole copper.");
+  return wholeCopper(candidate);
 }
 
 export function actorCurrencyToCopper(currency = {}) {
@@ -93,6 +106,11 @@ export function formatCopperAsGold(totalCopper, { locale = "ru-RU" } = {}) {
     maximumFractionDigits: 2,
     useGrouping: true
   }).format(gold)} зм`;
+}
+
+// Main resolves only game.actors.get(actorId), never a token's synthetic Actor.
+export function isWorldPurchaseActor(actor) {
+  return Boolean(actor?.id && actor.type === "character" && !actor.isToken && actor.uuid === `Actor.${actor.id}`);
 }
 
 export function normalizePurchaseDraft(value = {}) {
@@ -142,6 +160,10 @@ export function addPurchaseItem(value, item, { randomId = () => crypto.randomUUI
     : rebreyaPrice?.kind === "formula"
       ? { value: 0, denomination: rebreyaPrice.denomination }
       : normalizePrice(item?.system?.price);
+  if (!basePrice) throw new TypeError("У предмета нет корректной цены в целых медных монетах.");
+  if (wholeCopper(basePrice) > Number.MAX_SAFE_INTEGER - sumRows(draft.rows)) {
+    throw new RangeError("Стоимость закупки слишком велика.");
+  }
   return {
     ...draft,
     rows: [...draft.rows, {
@@ -151,6 +173,7 @@ export function addPurchaseItem(value, item, { randomId = () => crypto.randomUUI
       img: cleanText(item?.img),
       quantity: 1,
       unitPrice: basePrice,
+      ...(cleanText(item?.system?.rarity) ? { rarity: cleanText(item.system.rarity) } : {}),
       ...(rebreyaPrice?.kind === "formula" ? {
         priceFormula: {
           formula: rebreyaPrice.formula,
@@ -174,13 +197,11 @@ export function updatePurchaseRow(value, rowId, patch = {}) {
   const current = draft.rows[index];
   const quantity = patch.quantity === undefined ? current.quantity : Number(patch.quantity);
   if (!Number.isSafeInteger(quantity) || quantity < 1) throw new TypeError("Количество должно быть целым числом не меньше 1.");
-  const unitPrice = patch.unitPrice === undefined ? current.unitPrice : {
-    value: Number(patch.unitPrice?.value),
-    denomination: cleanText(patch.unitPrice?.denomination).toLowerCase()
-  };
+  const unitPrice = patch.unitPrice === undefined ? current.unitPrice : normalizePrice(patch.unitPrice);
   if (!validPrice(unitPrice)) throw new TypeError("Цена должна быть неотрицательной и выражаться целым числом медных монет.");
   const rows = [...draft.rows];
   rows[index] = { ...current, quantity, unitPrice };
+  sumRows(rows);
   return { ...draft, rows };
 }
 
@@ -198,9 +219,9 @@ export function resolvePurchaseFormulaPrice(value, rowId, rolledValue) {
   if (!current.priceFormula) throw new Error("У предмета нет формулы цены.");
   if (current.priceFormula.rolled) throw new Error("Цена этого предмета уже определена.");
   const unitPrice = normalizePrice({
-    value: Number(rolledValue),
+    value: rolledValue,
     denomination: current.priceFormula.denomination
-  }, null);
+  });
   if (!unitPrice) throw new TypeError("Результат броска цены некорректен.");
   const rows = [...draft.rows];
   rows[index] = {
@@ -208,6 +229,7 @@ export function resolvePurchaseFormulaPrice(value, rowId, rolledValue) {
     unitPrice,
     priceFormula: { ...current.priceFormula, rolled: true }
   };
+  sumRows(rows);
   return { ...draft, rows };
 }
 
@@ -215,12 +237,16 @@ export function hasUnresolvedPurchasePrice(value) {
   return normalizePurchaseDraft(value).rows.some(row => row.priceFormula && !row.priceFormula.rolled);
 }
 
-export function calculateDraftTotalCopper(value) {
-  return normalizePurchaseDraft(value).rows.reduce((total, row) => {
-    const next = total + (row.quantity * row.unitPrice.value * PURCHASE_DENOMINATIONS[row.unitPrice.denomination]);
+function sumRows(rows) {
+  return rows.reduce((total, row) => {
+    const next = total + row.quantity * wholeCopper(row.unitPrice);
     if (!Number.isSafeInteger(next)) throw new RangeError("Стоимость закупки слишком велика.");
     return next;
   }, 0);
+}
+
+export function calculateDraftTotalCopper(value) {
+  return sumRows(normalizePurchaseDraft(value).rows);
 }
 
 export function buildPurchasePayload(value, { actorId, transactionId } = {}) {
@@ -230,12 +256,13 @@ export function buildPurchasePayload(value, { actorId, transactionId } = {}) {
   if (!normalizedActorId || !normalizedTransactionId || draft.rows.length === 0) {
     throw new TypeError("Для покупки нужны персонаж, transactionId и хотя бы один предмет.");
   }
-  if (hasUnresolvedPurchasePrice(draft)) throw new Error("Сначала бросьте все формульные цены.");
+  if (draft.rows.some(row => row.priceFormula && !row.priceFormula.rolled)) throw new Error("Сначала бросьте все формульные цены.");
+  sumRows(draft.rows);
   const rows = draft.rows.map(row => Object.freeze({
     rowId: row.rowId,
     sourceUuid: row.sourceUuid,
     quantity: row.quantity,
-    unitPrice: Object.freeze(clone(row.unitPrice))
+    unitPrice: Object.freeze(commandPrice(row.unitPrice))
   }));
   return Object.freeze({
     transactionId: normalizedTransactionId,
@@ -249,7 +276,7 @@ export function purchasePayloadFingerprint(payload) {
     rowId: cleanText(row?.rowId),
     sourceUuid: cleanText(row?.sourceUuid),
     quantity: Number(row?.quantity),
-    unitPrice: { value: Number(row?.unitPrice?.value), denomination: cleanText(row?.unitPrice?.denomination) }
+    unitPrice: commandPrice({ value: Number(row?.unitPrice?.value), denomination: cleanText(row?.unitPrice?.denomination) })
   })).sort((left, right) => left.rowId.localeCompare(right.rowId));
   return JSON.stringify([cleanText(payload?.actorId), rows]);
 }

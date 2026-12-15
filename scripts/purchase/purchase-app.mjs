@@ -6,13 +6,26 @@ import {
   calculateDraftTotalCopper,
   formatCopperAsGold,
   hasUnresolvedPurchasePrice,
+  isWorldPurchaseActor,
   purchasePayloadFingerprint,
+  priceToCopper,
   removePurchaseRow,
   resolvePurchaseFormulaPrice,
   updatePurchaseRow
 } from "./purchase-core.mjs";
 import { PurchaseDraftConflictError, PurchaseDraftStore } from "./purchase-draft-store.mjs";
+import { getMainApi } from "./purchase-panel-integration.mjs";
 import { formatRebreyaPrice } from "./rebreya-price-adapter.mjs";
+import {
+  PurchaseSettlementStore,
+  getPurchaseSettlementStore,
+  registerShoppingSettlementSetting
+} from "./purchase-settlement-store.mjs";
+import {
+  TRADE_DIE_STEPS,
+  URBANIZATION_LEVELS,
+  formatTradeDieLabel
+} from "./purchase-trade-reserves.mjs";
 
 const MODULE_ID = "rebreya-gen";
 const APP_ID = `${MODULE_ID}-purchase`;
@@ -64,7 +77,7 @@ async function resolveDropDocument(dropData, { fromUuid, game, canvas }) {
   const uuid = cleanText(dropData?.uuid);
   if (uuid && typeof fromUuid === "function") {
     const document = await fromUuid(uuid);
-    if (document) return document;
+    if (document || dropData.type === "Actor" || dropData.type === "Token") return document;
   }
   if (dropData?.pack && dropData?.id) {
     const document = await game?.packs?.get?.(dropData.pack)?.getDocument?.(dropData.id);
@@ -78,6 +91,12 @@ async function resolveDropDocument(dropData, { fromUuid, game, canvas }) {
   return null;
 }
 
+function assertWorldPayer(actor) {
+  if (!isWorldPurchaseActor(actor)) {
+    throw new TypeError("Для закупки выберите персонажа мира или связанный с ним токен. У отвязанного токена отдельный кошелёк.");
+  }
+}
+
 export async function resolvePurchaseTokenDrop(dropData, {
   fromUuid = uuid => globalThis.fromUuid?.(uuid) ?? globalThis.foundry?.utils?.fromUuid?.(uuid),
   user = globalThis.game?.user,
@@ -88,6 +107,7 @@ export async function resolvePurchaseTokenDrop(dropData, {
   const document = await resolveDropDocument(dropData, { fromUuid, game, canvas });
   const actor = dropData.type === "Actor" ? document : document?.actor;
   if (!actor || actor.type !== "character") throw new TypeError("Перетащите токен или персонажа типа character.");
+  assertWorldPayer(actor);
   if (user?.isGM !== true && actor.isOwner !== true) throw new Error("У вас нет прав на этого персонажа.");
   return actor;
 }
@@ -118,7 +138,7 @@ async function evaluatePurchasePriceFormula(formula) {
   const RollClass = globalThis.Roll;
   if (typeof RollClass !== "function") throw new Error("Механизм бросков Foundry недоступен.");
   const roll = new RollClass(formula);
-  const evaluated = await roll.evaluate({ async: true });
+  const evaluated = await roll.evaluate();
   return evaluated ?? roll;
 }
 
@@ -132,22 +152,69 @@ async function postPurchasePriceRoll({ actor, row, roll }) {
   });
 }
 
-async function confirmPurchaseItemClear() {
+async function confirmPurchaseItemClear({ pending = false } = {}) {
   const DialogV2 = globalThis.foundry?.applications?.api?.DialogV2;
   if (typeof DialogV2?.confirm !== "function") throw new Error("Окно подтверждения Foundry недоступно.");
+  const content = pending
+    ? "<p>Текущая закупка ожидает подтверждения транзакции. Очистить черновик и сбросить ожидание?</p>"
+    : "<p>Удалить все предметы из текущего черновика закупки?</p>";
   return DialogV2.confirm({
     window: { title: "Очистить предметы" },
-    content: "<p>Удалить все предметы из текущего черновика закупки?</p>",
+    content,
     modal: true,
     rejectClose: false
   });
 }
 
+function clearIdentity(actor, draft) {
+  return JSON.stringify([actor?.uuid, draft?.revision, draft?.pendingPurchase?.transactionId,
+    draft?.pendingPurchase?.fingerprint, basketFingerprint({ actorId: actor?.id, rows: draft?.rows })]);
+}
+
 export async function clearPurchaseItemsWithConfirmation(workflow, { confirm = confirmPurchaseItemClear } = {}) {
   if (typeof workflow?.clearItems !== "function") throw new TypeError("Черновик закупки недоступен.");
-  if (await confirm() !== true) return false;
-  await workflow.clearItems();
+  const actor = workflow.actor;
+  if (workflow.editing) await workflow.flush();
+  if (actor !== workflow.actor) throw new PurchaseDraftConflictError();
+  const draft = workflow.draft;
+  const confirmed = clearIdentity(actor, draft);
+  if (await confirm({ pending: Boolean(draft?.pendingPurchase) }) !== true) return false;
+  await workflow.clearItems({ force: true, confirmed });
   return true;
+}
+
+export async function rollBasketStockQuantity({ settlementStore, actor, row, requestId }) {
+  if (!Number.isSafeInteger(row?.quantity) || row.quantity < 1) throw new Error("Укажите корректное количество предметов.");
+  if (typeof requestId !== "string" || !requestId.trim()) throw new Error("Не задан идентификатор проверки запасов.");
+  let checked = 0;
+  let lastReceipt = null;
+  for (let index = 0; index < row.quantity; index += 1) {
+    lastReceipt = await settlementStore.rollStock({ actor, row, requestId: `${requestId}:${index}` });
+    checked += 1;
+    if (lastReceipt.isFailure) break;
+  }
+  return {
+    requested: row.quantity,
+    checked,
+    stopped: Boolean(lastReceipt?.isFailure),
+    available: settlementStore.load().stockAvailableUnits?.[row.sourceUuid] ?? 0
+  };
+}
+
+const checkingOut = new Set();
+
+function assertIdle(actor) {
+  if (checkingOut.has(actor?.id)) {
+    throw Object.assign(new Error("Закупка этого персонажа уже выполняется."), { code: "purchase-busy" });
+  }
+}
+
+function checkoutId(actor, draft, randomId) {
+  // Two clients reading the same saved revision must submit one identity to Main.
+  if (draft.revision > 0 && Number.isSafeInteger(draft.updatedAt) && draft.updatedAt > 0) {
+    return `purchase_basket_${actor.id}_${draft.updatedAt.toString(36)}_${draft.revision.toString(36)}`;
+  }
+  return `purchase_basket_${cleanText(randomId())}`;
 }
 
 export class PurchaseWorkflow {
@@ -157,12 +224,14 @@ export class PurchaseWorkflow {
   #postPriceRoll;
   #randomId;
   #rollPriceFormula;
+  #settlementStore;
   #store;
   #userProvider;
 
   constructor({
     store = new PurchaseDraftStore(),
     mainApi,
+    settlementStore = null,
     randomId,
     rollPriceFormula = evaluatePurchasePriceFormula,
     postPriceRoll = postPurchasePriceRoll,
@@ -171,6 +240,7 @@ export class PurchaseWorkflow {
     if (typeof mainApi?.purchaseItemBasket !== "function") throw new TypeError("Rebreya Main purchase API недоступен.");
     this.#store = store;
     this.#mainApi = mainApi;
+    this.#settlementStore = settlementStore;
     this.#randomId = randomId ?? (() => globalThis.foundry?.utils?.randomID?.() ?? globalThis.crypto?.randomUUID?.());
     this.#rollPriceFormula = rollPriceFormula;
     this.#postPriceRoll = postPriceRoll;
@@ -178,17 +248,19 @@ export class PurchaseWorkflow {
   }
 
   get actor() { return this.#actor; }
+  get editing() { return this.#store.hasQueuedEdit?.(this.#actor?.id) === true; }
   get draft() { return structuredClone(this.#draft); }
-  get editable() { return Boolean(this.#actor) && !this.#draft?.pendingPurchase; }
+  get editable() { return isWorldPurchaseActor(this.#actor) && !checkingOut.has(this.#actor.id) && !this.#draft?.pendingPurchase; }
 
   selectActor(actor) {
+    if (actor) assertWorldPayer(actor);
     this.#actor = actor ?? null;
     this.#draft = actor ? this.#store.load(actor) : null;
     return this.draft;
   }
 
   refreshActor(actor) {
-    if (!actor || actor.id !== this.#actor?.id) return false;
+    if (!isWorldPurchaseActor(actor) || actor.id !== this.#actor?.id) return false;
     this.#actor = actor;
     return true;
   }
@@ -214,16 +286,20 @@ export class PurchaseWorkflow {
 
   async rollPrice(rowId) {
     this.#assertEditable();
-    await this.flush();
     const actor = this.#actor;
+    await this.flush();
+    if (actor !== this.#actor) throw new PurchaseDraftConflictError();
+    const draft = this.#draft;
     const row = this.#draft.rows.find(candidate => candidate.rowId === rowId);
     if (!row) throw new Error("Строка закупки больше не найдена.");
     if (!row.priceFormula) throw new Error("У предмета нет формулы цены.");
     if (row.priceFormula.rolled) throw new Error("Цена этого предмета уже определена.");
 
     const roll = await this.#rollPriceFormula(row.priceFormula.formula);
+    if (actor !== this.#actor || draft !== this.#draft) throw new PurchaseDraftConflictError();
+    this.#assertEditable();
     const total = Number(roll?.total);
-    const nextDraft = resolvePurchaseFormulaPrice(this.#draft, rowId, total);
+    const nextDraft = resolvePurchaseFormulaPrice(draft, rowId, total);
     try {
       const saved = await this.#store.save(actor, nextDraft, { expectedRevision: this.#draft.revision });
       if (this.#actor === actor) this.#draft = saved;
@@ -241,21 +317,57 @@ export class PurchaseWorkflow {
     return this.#persist(removePurchaseRow(this.#draft, rowId));
   }
 
-  async clearItems() {
-    this.#assertEditable();
-    if (!this.#draft.rows.length) return this.draft;
-    return this.#persist({ ...this.#draft, rows: [] });
+  async clearItems({ force = false, confirmed } = {}) {
+    assertIdle(this.#actor);
+    if (!force) this.#assertEditable();
+    else if (!this.#actor) throw new Error("Выберите персонажа.");
+    const changed = () => confirmed !== undefined && confirmed !== clearIdentity(this.#actor, this.#draft);
+    if (changed()) throw new PurchaseDraftConflictError();
+    if (!this.#draft.rows.length && !this.#draft.pendingPurchase) return this.draft;
+    const actor = this.#actor;
+    await this.flush();
+    if (this.#actor !== actor || changed()) throw new PurchaseDraftConflictError();
+    return this.#finishDraft(actor, this.#draft, { clear: true, release: true });
+  }
+
+  async resetPendingPurchase() {
+    assertIdle(this.#actor);
+    const actor = this.#actor;
+    if (!actor) throw new Error("Выберите персонажа.");
+    if (!this.#draft?.pendingPurchase) return this.draft;
+    await this.flush();
+    if (this.#actor !== actor) throw new PurchaseDraftConflictError();
+    return this.#finishDraft(actor, this.#draft, { release: true });
+  }
+
+  async #saveDraft(actor, draft, changes) {
+    try {
+      const saved = await this.#store.save(actor, { ...draft, ...changes }, { expectedRevision: draft.revision });
+      if (this.#actor === actor && this.#draft.revision <= saved.revision) this.#draft = saved;
+      return saved;
+    } catch (error) {
+      if (this.#actor === actor && error instanceof PurchaseDraftConflictError) this.#draft = this.#store.load(actor);
+      throw error;
+    }
+  }
+
+  async #finishDraft(actor, draft, { release = false, clear = false } = {}) {
+    if (release && draft.pendingPurchase && this.#settlementStore) {
+      await this.#settlementStore.releasePurchase({ actor, transactionId: draft.pendingPurchase.transactionId });
+    }
+    return this.#saveDraft(actor, draft, { pendingPurchase: null, ...(clear ? { rows: [] } : {}) });
   }
 
   async flush() {
     if (!this.#actor) return null;
-    const saved = await this.#store.flush(this.#actor.id);
-    if (saved) this.#draft = saved;
+    const actor = this.#actor;
+    const saved = await this.#store.flush(actor.id);
+    if (saved && this.#actor === actor && this.#draft.revision <= saved.revision) this.#draft = saved;
     return this.draft;
   }
 
   async cleanupEmptyDraft() {
-    if (!this.#actor) return false;
+    if (!this.#actor || checkingOut.has(this.#actor.id)) return false;
     await this.flush();
     if (this.#draft.rows.length || this.#draft.pendingPurchase) return false;
     const actor = this.#actor;
@@ -269,50 +381,88 @@ export class PurchaseWorkflow {
 
   async purchase() {
     if (!this.#actor || !this.#draft?.rows?.length) throw new Error("Добавьте персонажа и предметы для закупки.");
+    assertWorldPayer(this.#actor);
+    assertIdle(this.#actor);
+    const actor = this.#actor;
+    checkingOut.add(actor.id);
+    try { return await this.#checkout(actor); }
+    finally { checkingOut.delete(actor.id); }
+  }
+
+  async #checkout(actor) {
+    if (typeof this.#mainApi?.purchaseItemBasket !== "function") throw new Error("Rebreya Main purchase API недоступен.");
     await this.flush();
-
-    let transactionId = this.#draft.pendingPurchase?.transactionId;
+    if (actor !== this.#actor) throw new PurchaseDraftConflictError();
+    let draft = this.#draft;
+    const retry = Boolean(draft.pendingPurchase);
+    let transactionId = draft.pendingPurchase?.transactionId;
     if (!transactionId) {
-      transactionId = `purchase_basket_${cleanText(this.#randomId())}`;
-      const payload = buildPurchasePayload(this.#draft, { actorId: this.#actor.id, transactionId });
-      this.#draft = await this.#store.save(this.#actor, {
-        ...this.#draft,
-        pendingPurchase: { transactionId, fingerprint: purchasePayloadFingerprint(payload) }
-      }, { expectedRevision: this.#draft.revision });
+      const settlement = this.#settlementStore?.load?.() ?? {};
+      const unavailable = draft.rows.find(row =>
+        settlement.exhaustedItems?.includes(row.sourceUuid)
+        && row.quantity > (settlement.stockAvailableUnits?.[row.sourceUuid] ?? 0));
+      if (unavailable) {
+        const available = settlement.stockAvailableUnits?.[unavailable.sourceUuid] ?? 0;
+        throw new Error(available
+          ? `Для «${unavailable.name}» доступно только ${available} экз. Уменьшите количество до ${available}.`
+          : `Для «${unavailable.name}» доступно только 0 экз. Новые проверки недоступны до восстановления запасов.`);
+      }
+      const totalCopper = calculateDraftTotalCopper(draft);
+      const availableCopper = actorCopper(actor);
+      if (availableCopper < totalCopper) {
+        throw new Error("Недостаточно средств у персонажа для совершения закупки.");
+      }
+      transactionId = checkoutId(actor, draft, this.#randomId);
     }
-
-    const payload = buildPurchasePayload(this.#draft, { actorId: this.#actor.id, transactionId });
-    if (this.#draft.pendingPurchase?.fingerprint !== purchasePayloadFingerprint(payload)) {
+    const payload = buildPurchasePayload(draft, { actorId: actor.id, transactionId });
+    const fingerprint = purchasePayloadFingerprint(payload);
+    if (!retry) {
+      draft = await this.#saveDraft(actor, draft, { pendingPurchase: { transactionId, fingerprint } });
+    } else if (draft.pendingPurchase.fingerprint !== fingerprint) {
       throw new PurchaseDraftConflictError("Содержимое закупки не совпадает с ожидающей транзакцией.");
     }
 
-    try {
-      const result = await this.#mainApi.purchaseItemBasket(payload);
-      this.#draft = await this.#store.save(this.#actor, {
-        ...this.#draft,
-        rows: [],
-        pendingPurchase: null
-      }, { expectedRevision: this.#draft.revision });
-      return result;
+    let reservation;
+    if (this.#settlementStore?.reservePurchase) {
+      try {
+        reservation = await this.#settlementStore.reservePurchase({ actor, transactionId, rows: payload.rows, checkout: true });
+        if (retry && reservation?.status && !["complete", "submit"].includes(reservation.checkout)) {
+          throw Object.assign(new Error("Для безопасного повтора обновите модуль у активного мастера."), { code: "purchase-unconfirmed" });
+        }
+      } catch (error) {
+        // Losing the response to a reservation write does not prove that the stock is free.
+        if (error?.code === "reservation-released" || error?.code === "reservation-denied"
+            || (!retry && ["gm-unavailable", "gm-module-unavailable"].includes(error?.code))) {
+          await this.#finishDraft(actor, draft);
+        }
+        throw error;
+      }
     }
-    catch (error) {
-      if (!isUncertainError(error)) {
-        this.#draft = await this.#store.save(this.#actor, {
-          ...this.#draft,
-          pendingPurchase: null
-        }, { expectedRevision: this.#draft.revision });
+    let result;
+    try {
+      result = reservation?.checkout === "complete" ? reservation.result : await this.#mainApi.purchaseItemBasket(payload);
+    } catch (error) {
+      if (!isUncertainError(error) && error?.code !== "purchase-unconfirmed") {
+        await this.#finishDraft(actor, draft, { release: true });
       }
       throw error;
     }
+    if (result?.status !== "committed" || (result.transactionId != null && result.transactionId !== transactionId)
+        || (result.actorId != null && result.actorId !== actor.id)) {
+      throw Object.assign(new Error("Закупка ещё не подтверждена Rebreya Main."), { code: "purchase-unconfirmed" });
+    }
+    await this.#finishDraft(actor, draft, { clear: true });
+    return result;
   }
 
   async #persist(nextDraft) {
     const actor = this.#actor;
     const expectedRevision = this.#draft.revision;
-    this.#draft = structuredClone(nextDraft);
+    const optimistic = structuredClone(nextDraft);
+    this.#draft = optimistic;
     try {
       const saved = await this.#store.queueSave(actor, nextDraft, { expectedRevision });
-      if (this.#actor === actor) this.#draft = saved;
+      if (this.#actor?.id === actor.id && this.#draft === optimistic) this.#draft = saved;
       return this.draft;
     }
     catch (error) {
@@ -325,6 +475,8 @@ export class PurchaseWorkflow {
 
   #assertEditable() {
     if (!this.#actor) throw new Error("Сначала выберите персонажа.");
+    assertIdle(this.#actor);
+    assertWorldPayer(this.#actor);
     if (!this.editable) throw new Error("Закупка ожидает результат предыдущей транзакции.");
   }
 }
@@ -337,15 +489,22 @@ export class RebreyaPurchaseApplication extends foundry.applications.api.Applica
     classes: [MODULE_ID, "rebreya-main", "rebreya-purchase"],
     tag: "section",
     window: { title: "Закупка персонажа", icon: "fa-solid fa-basket-shopping", resizable: true },
-    position: { width: 980, height: 680 }
+    position: { width: 1180, height: 720 }
   };
 
-  constructor({ store, mainApi, ...options } = {}) {
+  #unsubscribeSettlement = null;
+  #stockRequestIds = new Map();
+
+  constructor({ store, settlementStore, mainApi, ...options } = {}) {
     super(options);
     this.store = store ?? new PurchaseDraftStore();
-    this.workflow = new PurchaseWorkflow({ store: this.store, mainApi: mainApi ?? getMainApi() });
+    this.settlementStore = settlementStore ?? getPurchaseSettlementStore();
+    this.workflow = new PurchaseWorkflow({ store: this.store, settlementStore: this.settlementStore, mainApi: mainApi ?? getMainApi() });
     this.busy = false;
     this.error = "";
+    this.#unsubscribeSettlement = this.settlementStore.subscribe(() => {
+      if (this.rendered) this.render({ force: true, focus: false });
+    });
   }
 
   async _renderHTML() {
@@ -364,14 +523,17 @@ export class RebreyaPurchaseApplication extends foundry.applications.api.Applica
 
   async _onClose(options) {
     if (activePurchaseApp === this) activePurchaseApp = null;
+    this.#unsubscribeSettlement?.();
+    this.#unsubscribeSettlement = null;
+    this.#stockRequestIds.clear();
     try { await this.workflow.cleanupEmptyDraft(); }
     catch (error) { console.error(`${MODULE_ID} | Purchase draft cleanup failed.`, error); }
     return super._onClose(options);
   }
 
   refreshActor(actor, { reloadDraft = true } = {}) {
-    if (actor?.id !== this.workflow.actor?.id) return false;
-    if (reloadDraft) this.workflow.selectActor(actor);
+    if (!isWorldPurchaseActor(actor) || actor.id !== this.workflow.actor?.id) return false;
+    if (reloadDraft && !this.workflow.editing) this.workflow.selectActor(actor);
     else this.workflow.refreshActor(actor);
     this.render({ force: true, focus: false });
     return true;
@@ -389,6 +551,17 @@ export class RebreyaPurchaseApplication extends foundry.applications.api.Applica
     const frozen = !this.workflow.editable || this.busy;
     const pending = Boolean(draft.pendingPurchase);
     const unresolvedPrice = hasUnresolvedPurchasePrice(draft);
+    const cannotAfford = !pending && availableCopper < totalCopper;
+
+    const settlement = this.settlementStore.load();
+    const blockedItem = !pending && draft.rows.some(row => settlement.exhaustedItems?.includes(row.sourceUuid)
+      && row.quantity > (settlement.stockAvailableUnits?.[row.sourceUuid] ?? 0));
+    const calendar = this.settlementStore.getCalendar();
+    const cities = this.settlementStore.listCities();
+    const dateLabel = calendar
+      ? `${calendar.day ?? ""} ${calendar.monthName || calendar.month || ""} ${calendar.year ?? ""}`.trim()
+      : "";
+
     return `
       <div class="rg-purchase__layout ${frozen ? "is-frozen" : ""}">
         <aside class="rg-purchase__character rm-app-sidebar">
@@ -408,53 +581,132 @@ export class RebreyaPurchaseApplication extends foundry.applications.api.Applica
             <div class="rg-purchase__total"><dt>Стоимость</dt><dd>${escapeHtml(formatCopperAsGold(totalCopper))}</dd></div>
             <div><dt>Остаток</dt><dd>${escapeHtml(formatCopperAsGold(actor ? availableCopper - totalCopper : 0))}</dd></div>
           </dl>
-          ${pending ? `<p class="rg-purchase__pending"><i class="fa-solid fa-clock-rotate-left"></i> Ожидается подтверждение. Повтор использует ту же транзакцию.</p>` : ""}
+
+          <section class="rg-purchase__settlement">
+            <div class="rg-purchase__settlement-header">
+              <h3>Поселение и запасы</h3>
+              ${dateLabel ? `<span class="rg-purchase__calendar-date" title="Дата по календарю группы"><i class="fa-regular fa-calendar"></i> ${escapeHtml(dateLabel)}</span>` : ""}
+            </div>
+
+            <div class="rm-field rg-purchase__city-field">
+              <label>Город / поселение</label>
+              <input type="text" list="rg-purchase-cities" data-action="change-city" value="${escapeHtml(settlement.cityName)}" placeholder="Квадрант" ${this.busy ? "disabled" : ""}>
+              <datalist id="rg-purchase-cities">
+                ${cities.map(city => `<option value="${escapeHtml(city.name)}"></option>`).join("")}
+              </datalist>
+            </div>
+
+            <div class="rm-field rg-purchase__urban-field">
+              <label>Уровень урбанизации (УУ)</label>
+              <select data-action="change-urbanization" ${this.busy ? "disabled" : ""}>
+                ${URBANIZATION_LEVELS.map(entry => `<option value="${entry.level}" ${entry.level === settlement.urbanization ? "selected" : ""}>${escapeHtml(entry.label)}</option>`).join("")}
+              </select>
+            </div>
+
+            <div class="rg-purchase__stock-status">
+              <div class="rg-purchase__stock-stat">
+                <span class="rg-purchase__stock-title">Кость запасов:</span>
+                <span class="rg-purchase__stock-badge ${settlement.currentDie ? "is-active" : "is-empty"}">
+                  <i class="fa-solid fa-dice-d20"></i> ${escapeHtml(formatTradeDieLabel(settlement.currentDie))}
+                </span>
+              </div>
+              ${globalThis.game?.user?.isGM === true ? `<div class="rm-field rg-purchase__manual-die"><label>Поправка мастера</label>
+                <select data-action="change-current-die" aria-label="Скорректировать кость запасов" ${this.busy ? "disabled" : ""}>
+                  <option value="" ${settlement.currentDie === null ? "selected" : ""}>Исчерпано</option>
+                  ${TRADE_DIE_STEPS.map(die => `<option value="${die}" ${settlement.currentDie === die ? "selected" : ""}>${escapeHtml(formatTradeDieLabel(die))}</option>`).join("")}
+                </select>
+              </div>` : ""}
+              <div class="rg-purchase__stock-stat">
+                <span class="rg-purchase__stock-title">Штраф:</span>
+                <span class="rg-purchase__stock-badge is-penalty">
+                  ${settlement.currentPenalty ? `-${settlement.currentPenalty}` : "0"}
+                </span>
+              </div>
+            </div>
+          </section>
+          ${pending ? `
+            <div class="rg-purchase__pending-box">
+              <p class="rg-purchase__pending"><i class="fa-solid fa-clock-rotate-left"></i> Ожидается подтверждение. Повтор использует ту же транзакцию.</p>
+              <button type="button" class="rm-button rg-purchase__reset-pending" data-action="reset-pending" ${this.busy ? "disabled" : ""}>
+                <i class="fa-solid fa-arrow-rotate-left"></i> Сбросить ожидание
+              </button>
+            </div>
+          ` : ""}
           ${this.error ? `<p class="rg-purchase__error">${escapeHtml(this.error)}</p>` : ""}
         </aside>
         <main class="rg-purchase__basket rm-app-main" data-drop-zone="item">
           <div class="rg-purchase__rows">
-            ${draft.rows.length ? draft.rows.map(row => this.#renderRow(row, frozen)).join("") : `<p class="rg-purchase__empty">Предметы ещё не добавлены.</p>`}
+            ${draft.rows.length ? draft.rows.map(row => this.#renderRow(row, frozen, settlement)).join("") : `<p class="rg-purchase__empty">Предметы ещё не добавлены.</p>`}
           </div>
         </main>
       </div>
       <footer class="rg-purchase__footer">
-        <button type="button" class="rm-button rm-button--danger rg-purchase__clear" data-action="clear-items" ${!draft.rows.length || frozen ? "disabled" : ""}>
+        <button type="button" class="rm-button rm-button--danger rg-purchase__clear" data-action="clear-items" ${(!draft.rows.length && !pending) || this.busy ? "disabled" : ""}>
           <i class="fa-solid fa-trash"></i> Очистить предметы
         </button>
-        <button type="button" class="rm-button rm-button--primary rg-purchase__buy" data-action="purchase" ${!actor || !draft.rows.length || this.busy || unresolvedPrice || availableCopper < totalCopper ? "disabled" : ""}>
+        <button type="button" class="rm-button rm-button--primary rg-purchase__buy" data-action="purchase" ${!actor || !draft.rows.length || this.busy || unresolvedPrice || cannotAfford || blockedItem ? "disabled" : ""}>
           <i class="fa-solid fa-coins"></i> ${pending ? "Повторить покупку" : "Купить"}
         </button>
       </footer>`;
   }
 
-  #renderRow(row, frozen) {
+  #renderRow(row, frozen, settlement) {
     const formulaPrice = row.priceFormula ?? null;
     const unresolvedPrice = Boolean(formulaPrice && !formulaPrice.rolled);
     const canEditPrice = !frozen && (!formulaPrice || (formulaPrice.rolled && globalThis.game?.user?.isGM === true));
     const priceLock = frozen ? "disabled" : canEditPrice ? "" : "readonly";
     const priceControl = unresolvedPrice
       ? `<div class="rg-purchase-row__price-roll"><input type="text" value="${escapeHtml(formulaPrice.formula)}" title="${escapeHtml(`${formulaPrice.formula} ${formulaPrice.denomination}`)}" readonly><button type="button" class="rm-icon-button" data-action="roll-price" title="Бросить цену" aria-label="Бросить цену" ${frozen ? "disabled" : ""}><i class="fa-solid fa-dice"></i></button></div>`
-      : `<input type="number" min="0" step="0.01" data-field="price" value="${escapeHtml(row.unitPrice.value)}" ${priceLock}>`;
-    return `<article class="rg-purchase-row" data-row-id="${escapeHtml(row.rowId)}">
+      : `<input type="number" min="0" step="${1 / PURCHASE_DENOMINATIONS[row.unitPrice.denomination]}" data-field="price" value="${escapeHtml(row.unitPrice.value)}" ${priceLock}>`;
+    const exhausted = settlement?.exhaustedItems?.includes(row.sourceUuid) === true;
+    const available = settlement?.stockAvailableUnits?.[row.sourceUuid] ?? 0;
+    const exceedsStock = exhausted && row.quantity > available;
+    return `<article class="rg-purchase-row ${exhausted ? "is-exhausted" : ""}" data-row-id="${escapeHtml(row.rowId)}">
       <img src="${escapeHtml(row.img)}" alt="">
-      <div class="rg-purchase-row__name"><button type="button" class="rm-link-button rg-purchase-row__document" data-action="open-document" data-uuid="${escapeHtml(row.sourceUuid)}">${escapeHtml(row.name)}</button><small>${escapeHtml(row.sourceUuid)}</small></div>
+      <div class="rg-purchase-row__name"><button type="button" class="rm-link-button rg-purchase-row__document" data-action="open-document" data-uuid="${escapeHtml(row.sourceUuid)}">${escapeHtml(row.name)}</button><small>${escapeHtml(row.sourceUuid)}</small>${row.rarity ? `<small>Редкость: ${escapeHtml(row.rarity)}</small>` : ""}${exhausted ? `<small class="rg-purchase-row__exhausted">Осталось ${available} экз. из общего запаса.${exceedsStock ? (available ? ` Уменьшите количество до ${available}.` : " Больше экземпляров нет.") : ""} Новые проверки недоступны.</small>` : ""}</div>
       <div class="rm-field rg-purchase-row__field"><label>Цена</label>${priceControl}</div>
       <div class="rm-field rg-purchase-row__field"><label>Валюта</label><select data-field="denomination" ${frozen || formulaPrice ? "disabled" : ""}>${Object.keys(PURCHASE_DENOMINATIONS).map(key => `<option value="${key}" ${key === row.unitPrice.denomination ? "selected" : ""}>${key}</option>`).join("")}</select></div>
       <div class="rm-field rg-purchase-row__field"><label>Кол-во</label><input type="number" min="1" step="1" data-field="quantity" value="${row.quantity}" ${frozen ? "disabled" : ""}></div>
-      <div class="rm-field rg-purchase-row__field rg-purchase-row__subtotal"><label>Сумма</label><output>${unresolvedPrice ? "—" : formatPrice({ value: row.unitPrice.value * row.quantity, denomination: row.unitPrice.denomination })}</output></div>
+      <div class="rm-field rg-purchase-row__field rg-purchase-row__subtotal"><label>Сумма</label><output>${unresolvedPrice ? "—" : formatPrice({ value: priceToCopper(row.unitPrice) * row.quantity / PURCHASE_DENOMINATIONS[row.unitPrice.denomination], denomination: row.unitPrice.denomination })}</output></div>
+      <button type="button" class="rm-icon-button rg-purchase-row__roll-stock" data-action="roll-stock" title="Бросить кость торговых запасов" aria-label="Бросить кость торговых запасов" ${frozen || !this.workflow.actor || !settlement?.currentDie || exhausted ? "disabled" : ""}><i class="fa-solid fa-boxes-stacked"></i></button>
       <button type="button" class="rm-icon-button rm-button--danger" data-action="remove-row" title="Удалить" aria-label="Удалить" ${frozen ? "disabled" : ""}><i class="fa-solid fa-trash"></i></button>
     </article>`;
   }
 
   async #onClick(event) {
+    if (this.busy) return;
     const button = event.target?.closest?.("[data-action]");
     if (!button) return;
     if (button.dataset.action === "open-document") {
       await this.#run(() => openPurchaseDocument(button.dataset.uuid));
       return;
     }
+    if (button.dataset.action === "reset-pending") {
+      await this.#run(() => this.workflow.resetPendingPurchase(), { success: "Ожидание транзакции сброшено." });
+      return;
+    }
     if (button.dataset.action === "remove-row") {
       await this.#run(() => this.workflow.removeRow(button.closest("[data-row-id]")?.dataset.rowId));
+      return;
+    }
+    if (button.dataset.action === "roll-stock") {
+      const rowId = button.closest("[data-row-id]")?.dataset.rowId;
+      const row = this.workflow.draft?.rows?.find(candidate => candidate.rowId === rowId);
+      if (row) {
+        const requestId = this.#stockRequestIds.get(rowId)
+          ?? globalThis.crypto?.randomUUID?.()
+          ?? `stock-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+        this.#stockRequestIds.set(rowId, requestId);
+        const outcome = await this.#run(() => rollBasketStockQuantity({
+          settlementStore: this.settlementStore, actor: this.workflow.actor, row, requestId
+        }), { busy: true });
+        if (outcome?.ok && outcome.result.stopped && row.quantity > outcome.result.available) {
+          globalThis.ui?.notifications?.warn?.(
+            `Для «${row.name}» доступно только ${outcome.result.available} экз. из ${row.quantity}. Уменьшите количество до ${outcome.result.available}.`
+          );
+        }
+        if (outcome?.ok || outcome?.error?.code !== "socket-timeout") this.#stockRequestIds.delete(rowId);
+      }
       return;
     }
     if (button.dataset.action === "clear-items") {
@@ -471,6 +723,7 @@ export class RebreyaPurchaseApplication extends foundry.applications.api.Applica
   }
 
   async #onChange(event) {
+    if (this.busy) return;
     const target = event.target;
     if (target?.dataset?.action === "select-actor") {
       await this.workflow.flush();
@@ -480,13 +733,32 @@ export class RebreyaPurchaseApplication extends foundry.applications.api.Applica
       this.render({ force: true, focus: false });
       return;
     }
+    if (target?.dataset?.action === "change-city") {
+      const cityName = String(target.value ?? "").trim();
+      const matchedCity = this.settlementStore.listCities().find(city => city.name.toLowerCase() === cityName.toLowerCase());
+      await this.#run(() => this.settlementStore.save({
+        cityName: cityName || "Квадрант",
+        ...(matchedCity ? { urbanization: matchedCity.rank } : {})
+      }));
+      return;
+    }
+    if (target?.dataset?.action === "change-urbanization") {
+      const urbanization = Number(target.value);
+      await this.#run(() => this.settlementStore.save({ urbanization }));
+      return;
+    }
+    if (target?.dataset?.action === "change-current-die") {
+      if (globalThis.game?.user?.isGM !== true) return;
+      await this.#run(() => this.settlementStore.save({ currentDie: target.value || null }));
+      return;
+    }
     const rowElement = target?.closest?.("[data-row-id]");
     if (!rowElement || !target.dataset.field) return;
     const row = this.workflow.draft.rows.find(candidate => candidate.rowId === rowElement.dataset.rowId);
     const patch = target.dataset.field === "quantity"
       ? { quantity: Number(target.value) }
       : { unitPrice: {
-          value: target.dataset.field === "price" ? Number(target.value) : row.unitPrice.value,
+          value: target.dataset.field === "price" ? target.value : row.unitPrice.value,
           denomination: target.dataset.field === "denomination" ? target.value : row.unitPrice.denomination
         } };
     await this.#run(() => this.workflow.updateRow(row.rowId, patch));
@@ -522,35 +794,39 @@ export class RebreyaPurchaseApplication extends foundry.applications.api.Applica
   }
 
   async #run(callback, { busy = false, success = "" } = {}) {
+    if (this.busy) return;
     this.busy = busy;
     this.error = "";
     try {
-      await callback();
+      const result = await callback();
       if (success) globalThis.ui?.notifications?.info?.(success);
+      return { ok: true, result };
     }
     catch (error) {
       this.error = error?.message ?? "Операция закупки не выполнена.";
       globalThis.ui?.notifications?.error?.(this.error);
+      return { ok: false, error };
     }
     finally {
-      this.busy = false;
+      if (busy) this.busy = false;
       this.render({ force: true, focus: false });
     }
   }
 }
 
 function readDropData(event) {
-  if (typeof globalThis.TextEditor?.getDragEventData === "function") return globalThis.TextEditor.getDragEventData(event);
+  const editor = globalThis.foundry?.applications?.ux?.TextEditor?.implementation ?? globalThis.TextEditor;
+  if (typeof editor?.getDragEventData === "function") return editor.getDragEventData(event);
   const raw = event?.dataTransfer?.getData?.("text/plain");
   try { return JSON.parse(raw || "{}"); }
   catch { return {}; }
 }
 
-function getMainApi() {
-  return globalThis.game?.rebreyaMain ?? globalThis.game?.modules?.get?.("rebreya-main")?.api ?? null;
-}
-
 export function openPurchaseApp({ actor = null } = {}) {
+  if (actor) {
+    try { assertWorldPayer(actor); }
+    catch (error) { globalThis.ui?.notifications?.warn?.(error.message); return null; }
+  }
   if (!getMainApi()?.purchaseItemBasket) {
     globalThis.ui?.notifications?.error?.("Для закупки требуется активный Rebreya Main 1.4.168 или новее.");
     return null;
@@ -562,11 +838,21 @@ export function openPurchaseApp({ actor = null } = {}) {
     return activePurchaseApp;
   }
   activePurchaseApp = new RebreyaPurchaseApplication({ mainApi: getMainApi() });
+  void activePurchaseApp.settlementStore.loadCities?.().catch(error => {
+    console.warn(`${MODULE_ID} | Не удалось загрузить каталог городов:`, error);
+  });
+  void activePurchaseApp.settlementStore.checkCalendar?.().catch(error => {
+    console.warn(`${MODULE_ID} | Не удалось проверить календарь закупки:`, error);
+  });
   if (actor) activePurchaseApp.workflow.selectActor(actor);
   activePurchaseApp.render(true);
   return activePurchaseApp;
 }
 
 export function refreshOpenPurchaseApp(actor, options) {
+  if (!actor && activePurchaseApp?.rendered) {
+    activePurchaseApp.render({ force: true, focus: false });
+    return true;
+  }
   return activePurchaseApp?.refreshActor(actor, options) ?? false;
 }

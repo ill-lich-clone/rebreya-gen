@@ -178,3 +178,36 @@ test("a failed write does not poison the queue for later writes", async () => {
   assert.equal(settings.read().revision, 2);
   assert.equal(settings.read().active.initialDifficulty, 45);
 });
+
+test("unknown or damaged stores are read-only, including automatic draft creation and explicit archive clearing",async()=>{
+  const good={schemaVersion:1,revision:44,active:null,archive:[{id:"keep",party:["A"]}]};
+  for (const raw of [{...good,schemaVersion:2},{...good,active:{id:"broken"}},{...good,revision:Number.MAX_SAFE_INTEGER},
+    {...good,archive:{id:"keep"}}]) {
+    const settings=settingsFixture(raw);
+    const store=storeFixture(settings);
+    const events=[];
+    store.subscribe(v=>events.push(v));
+    await assert.rejects(store.createDraft(playableDraft()),{code:"encounter-store-invalid"});
+    await assert.rejects(store.clearArchive(),{code:"encounter-store-invalid"});
+    await assert.rejects(store.takeover(),{code:"encounter-store-invalid"});
+    assert.deepEqual(settings.read(),raw);
+    assert.equal(events.length,0);
+    await settings.set("","",good);
+    await store.createDraft(playableDraft());
+    assert.deepEqual(settings.read().archive,good.archive);
+  }
+});
+test("a listener error after a durable write does not invite a second mutation or silence later subscribers",async t=>{
+  const store=storeFixture();
+  const warn=console.warn;
+  t.after(()=>{console.warn=warn});
+  const warnings=[];
+  console.warn=(...data)=>warnings.push(data);
+  let revision;
+  store.subscribe(()=>{throw Error("closed window")});
+  store.subscribe(data=>{revision=data.revision});
+  await store.createDraft(playableDraft());
+  assert.equal(revision,1);
+  assert.ok((await store.load()).active);
+  assert.equal(warnings.length,1);
+});
