@@ -1,3 +1,4 @@
+import {validBook} from "../origins/memory.mjs"
 import {validAmmo} from "../origins/supplies.mjs"
 import {validMagazines} from "../origins/arsenal.mjs"
 import {validOriginAction} from "../origins/actions.mjs"
@@ -73,9 +74,9 @@ export function readPreset(raw,isGM) {
     }
     const row=entry=>{
         requireData((entry.team==null || ["party","enemy","neutral"].includes(entry.team)) &&
-            validOrigins(entry) && validMagazines(entry) && validResistanceArmor(entry.srd?.wards?.resistanceArmor) &&
+            validOrigins(entry) && validBook(entry) && validMagazines(entry) && validResistanceArmor(entry.srd?.wards?.resistanceArmor) &&
             validKnown(entry.srd?.seenBeasts) && validPassword(entry.srd?.spokenPassword) && records(entry.actions??[]) && (entry.position==null || point(entry.position)))
-        for(const action of entry.actions??[]) {
+        for(const action of entry.srd?.book ? (entry.actions??[]).concat(entry.srd.book.reserve) : entry.actions??[]) {
             requireData(records(action.attacks??[]) && validFixedSummon(action) && validItemSummon(action))
             requireData(validOriginAction(entry,action) && validAmmo(action))
             if (action.srd?.key==="monster-teleport") requireData(validMonsterTransfer(action))

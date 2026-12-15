@@ -1,3 +1,4 @@
+import {classBook,setAside} from "./origins/memory.mjs"
 import {mainMelee} from "./origins/momentum.mjs"
 import {takesPayload,payloadFor,isVolley,bindMagazines} from "./origins/arsenal.mjs"
 import {chompSource} from "./combat/swallow-origin.mjs"
@@ -118,6 +119,7 @@ class FoundryActorAdapter {
         const context = {
             paladin:paladinClass(actor,items),
             warnings,spellStats:new WeakMap(),items,gear,originKeys:origins?.keys,
+            book:origins?.keys?.has("quick-prepare")?classBook(items):null,
             team: inferredTeam,
             cr,
             level,
@@ -202,13 +204,14 @@ class FoundryActorAdapter {
             passivePerception: adjusted(actor.system?.skills?.prc?.passive,gear?.wis?.delta),
             senses: actor.system?.attributes?.senses
         })
-        applySrdFeatures(fighter, actor, {CombatActionModel, items, devices, gear,originKeys:origins?.keys, spellStats:context.spellStats, preview:trial && isHeroPreview(actor),
+        applySrdFeatures(fighter, actor, {CombatActionModel, items, devices, gear,originKeys:origins?.keys,book:context.book,spellStats:context.spellStats, preview:trial && isHeroPreview(actor),
             proficiency:item=>getItemProficiencyBonus(item,actor,context),
             monsterSave:(item,id)=>readMonsterSave(item,actor,context,id),
             resolveCost:(formula,item,activity)=>resolveFormulaReferences(formula,actor,context,item,activity)})
         const rank=actor.flags?.["rebreya-main"]?.rank ?? actor.flags?.["rebreya-gen"]?.rank
         if(fighter.srd && Number.isSafeInteger(rank) && rank>=0)fighter.srd.rank=rank
         if(origins)prepareOrigins(actor,fighter,items,CombatActionModel,origins)
+        if(context.book)setAside(fighter,context.book)
         if(fighter.actions.some(a=>a.tags.includes("firearm"))){
             bindMagazines(fighter,items,CombatActionModel)
             if(fighter.srd?.magazines && !fighter.actions.some(a=>a.type==="attack" && a.actionSlot==="action" &&
@@ -1196,7 +1199,7 @@ function mapMonsterPower({activity,key,specific,rider,check:save,bite,attack},ac
 
 function mapItemActions(item, actor, context) {
     if (item?.type==="weapon" && !availableWeapon(item)) return []
-    if (!isPreparedOrAlwaysSpell(item, actor)) return []
+    if (!isPreparedOrAlwaysSpell(item, actor) && !context.book?.reserve.has(item.id||item._id)) return []
     if (isRadiantSoulItem(item) || isRelentlessRageItem(item) || isGreatWeaponMasterItem(item) || isRecklessAttackItem(item) || isRageBeyondDeathItem(item) || isWoundedRageItem(item)) return []
     const knownSpellEffect = mapKnownSpellEffectAction(item, actor, context)
     if (knownSpellEffect) return [priceGenericSpell(knownSpellEffect,item,actor,context)]

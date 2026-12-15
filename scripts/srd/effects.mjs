@@ -198,7 +198,7 @@ export function applySrdFeatures(combatant, actor, options = {}) {
             replace.add(item.id || item._id)
             continue
         }
-        if (!available) {
+        if (!available && !options.book?.reserve.has(item.id||item._id)) {
             replace.add(item.id || item._id)
             continue
         }
@@ -209,7 +209,7 @@ export function applySrdFeatures(combatant, actor, options = {}) {
             grants.push({key:source.key,item,source:row,custom:true})
             continue
         }
-        known.set(source.key, item)
+        if (available) known.set(source.key, item)
         grants.push({ key: source.key, item, source: row, element })
     }
     if (actor.type==="npc" && combatant.actions.some(a=>a.srd?.key==="variable-illumination"))

@@ -19,7 +19,7 @@ export const minorRules={
     64:{tools:["alchemist"]},
     71:{...alternatives("benefits","Преимущества титула",titles.map(([id,...args])=>["aristokratichnost-"+id,...args])),titleBenefits:true},
     83:e("skill-advantage",incognito),88:e("rise-safe",{cost:5}),95:e("hide-components"),
-    100:e("grappler"),111:e("grapple-size",{steps:2}),117:e("quick-prepare"),
+    100:e("grappler"),111:e("grapple-size",{steps:2}),117:e("quick-prepare",{uses:1,recovery:"sr"}),
     123:{walkBonus:5},126:e("crawl"),129:e("passive",{skills:["prc","inv"],bonus:"pb"}),
     134:trained("ani",{vehicleChoice:1}),139:{...e("perceptive"),note:"Подсказка после провала остаётся за мастером"},
     163:{tools:["cook"]},187:skills("per"),

@@ -976,3 +976,61 @@ run("Особые боеприпасы только из выбранного и
     assert.equal(f.pools[bow.srd.ammunition[0].key],arrow(blank).system.quantity)
     assert.ok(readPreset(JSON.stringify({combatants:[f]}),true))
 })
+
+const quickBook=async (classId,keep,learn)=>{
+    const doc=await raw(race.id,{"improvement-4":featByHeading.get(117).id},classId,7)
+    doc.items=doc.items.filter(x=>x.type!=="spell" || [keep,learn].includes(x.system.identifier) || x.system.prepared===2)
+    return importHero(doc)
+}
+run("Быстрая память меняет одно подготовленное заклинание на заклинание из книги. Бонус тратится, ячейка остаётся",async()=>{
+    const f=await quickBook("wizard","banishment","lightning-bolt")
+    const c=duel(f),a=c.actor
+    const swap=a.actions.find(x=>x.srd?.originKey==="quick-prepare")
+    assert.ok(swap)
+    assert.equal(swap.actionSlot,"bonus")
+    assert.ok(!a.actions.some(x=>x.srd?.key==="lightning-bolt"))
+    assert.ok(a.actions.some(x=>x.srd?.key==="banishment"))
+    const slots=structuredClone(a.spellSlots)
+    assert.ok(c.sim.resolveTurnAction(c.state,a,swap,c.roller,c.roundStats))
+    assert.equal(a.bonusSpent,true)
+    assert.equal(a.pools[swap.costs[0].key],0)
+    assert.deepEqual(a.spellSlots,slots)
+    assert.ok(!a.actions.some(x=>x.srd?.key==="banishment"))
+    const spell=a.actions.find(x=>x.srd?.key==="lightning-bolt")
+    assert.ok(spell?.consumesSpellSlot && c.sim.isActionAvailable(spell,c.state.options,a))
+    assert.ok(c.sim.resolveTurnAction(c.state,a,spell,c.roller,c.roundStats))
+    assert.equal(a.spellSlots[3].value,slots[3].value-1)
+    assert.ok(c.target.currentHP<120)
+    assert.ok(!f.actions.some(x=>x.srd?.key==="lightning-bolt"))
+    const saved=JSON.parse(JSON.stringify({combatants:[f]}))
+    assert.doesNotThrow(()=>readPreset(JSON.stringify(saved),true))
+    saved.combatants[0].srd.book.reserve[0].type="attack"
+    assert.throws(()=>readPreset(JSON.stringify(saved),true))
+})
+run("Быстрая память не подменяет заговоры, доменные заклинания или подготовку ниже требуемого круга",async()=>{
+    for(const [cls,keeper,learn] of [["wizard","magic-missile","lightning-bolt"],["wizard","fire-bolt","sleep"],
+        ["cleric","healing-word","mass-healing-word"]]){
+        const f=await quickBook(cls,keeper,learn)
+        const {actor,sim,state,roller,roundStats}=duel(f)
+        const swap=actor.actions.find(x=>x.srd?.originKey==="quick-prepare")
+        assert.ok(swap)
+        assert.ok(!sim.resolveTurnAction(state,actor,swap,roller,roundStats))
+        assert.equal(actor.pools[swap.costs[0].key],1)
+        assert.ok(!actor.actions.some(x=>x.srd?.key===learn))
+    }
+})
+
+test("Отдельная незаконченная черта Main выдаёт предупреждение и не открывает книгу заклинаний",()=>{
+    const f=importHero(fromMain([main("feat",{featId:featByHeading.get(1972).id})]))
+    assert.ok(f.warnings.some(x=>x.includes("незавершённая")))
+    assert.equal(f.srd?.book,undefined)
+})
+run("ИИ вспоминает Молнию вместо недоступного Изгнания только при наличии свободной ячейки",async()=>{
+    const f=await quickBook("wizard","banishment","lightning-bolt")
+    const {actor,sim,state}=duel(f)
+    actor.spellSlots[4].value=0
+    const choose=()=>sim.chooseAction(state,actor,{slot:"bonus",phase:"preAction"})?.srd?.originKey
+    assert.equal(choose(),"quick-prepare")
+    actor.spellSlots[3].value=0
+    assert.notEqual(choose(),"quick-prepare")
+})
