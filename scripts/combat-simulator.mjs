@@ -1,3 +1,4 @@
+import {rareHit} from "./origins/doses.mjs"
 import {areaEffect,glueField,recoverFromMixture,weakness} from "./origins/alchemical-area.mjs"
 import {maySwallow} from "./origins/alchemy.mjs"
 import {counterPair,quietAttack,withoutReactions} from "./origins/tempo.mjs"
@@ -3759,6 +3760,7 @@ class EncounterSimulator {
             if (bonus) rolledParts.push({...bonus,amount:roller.roll(bonus.formula)})
         }
         const poison=weapon?.key==="dagger-of-venom" && spendVenom(ctx,target,weapon)
+        if(ctx.dose?.startsWith("rare-"))rareHit(ctx,target,rolledParts)
         if (poison) rolledParts.push({type:"poison",formula:weapon.formula,amount:roller.roll(weapon.formula),magical:true})
         const followUp=action.hitSave && onMonsterHit(ctx,target,rolledParts)
         if (hitDetails.reduceWeaponDamage && rolledParts[0]) rolledParts[0].amount=Math.max(1,rolledParts[0].amount-roller.die(4))

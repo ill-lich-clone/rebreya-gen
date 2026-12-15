@@ -63,6 +63,7 @@ export function applyDamageTraits(parts,target,enabled,weaponWard=false) {
         let flags=enabled ? defenses(target,type,part.magical,part.material) : 0
         if (weaponWard && enabled && physical.has(type))flags|=RESISTANT
         if (part.ignoreResistance) flags &= ~RESISTANT
+        if (part.ignoreImmunity) flags &= ~IMMUNE
         let prior=0
         if (groups && (flags & RESISTANT)) {
             const group=type+":"+flags

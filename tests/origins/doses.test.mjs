@@ -84,3 +84,58 @@ test("Безумная зараза меняет защиту при полов�
     c.roll(.5)
     assert.equal(c.hit(),7)
 })
+
+function rareDose(rules,creature="undead",id="undead",ranged=false){
+    const c=battle(rule("rare-poison"),...rules)
+    const i={_id:"rare",type:"consumable",system:{type:{value:"poison",subtype:"injury"},
+        uses:{max:1,spent:0},quantity:1},flags:{"rebreya-gen":{originDose:"rare-"+id}}}
+    c.action=strike({damageType:"piercing",sourceId:"main",...ranged && {tags:["weaponAttack","rwak","ranged"]}})
+    c.actor.actions=[c.action]
+    projectOrigins({},c.actor,null,[i],CombatActionModel)
+    c.target.srd.kind=creature
+    c.target.immunities=["poison"]
+    c.target.saveBonuses.con=-16
+    c.roll(.5)
+    c.use=()=>c.resolve("rare-poison",id)
+    c.hit=()=>{
+        const hp=c.target.currentHP
+        c.attempt()
+        return hp-c.target.currentHP
+    }
+    return c
+}
+test("Особый яд учитывает тип существа, спасбросок и ровно одно попадание после промаха",()=>{
+    for(const [kind,save,damage] of [["undead",-10,47],["undead",16,27],["elemental",-10,7]]){
+        const c=rareDose([],kind)
+        assert.ok(c.use())
+        assert.equal(c.actor.actionSlotsRemaining,0)
+        assert.ok(!c.actor.bonusSpent)
+        c.next()
+        c.roll(0)
+        assert.equal(c.hit(),0)
+        c.roll(.5)
+        c.target.saveBonuses.con=save
+        assert.equal(c.hit(),damage)
+        assert.equal(c.hit(),7)
+        assert.ok(!c.use())
+    }
+})
+test("Все 14 рецептов имеют фиксированные параметры и работают только из фактического запаса",()=>{
+    for(const [type,n] of Object.entries({aberration:6,giant:4,humanoid:7,dragon:8,beast:4,fiend:15,construct:12,
+        monstrosity:7,celestial:8,undead:10,plant:4,ooze:4,fey:5,elemental:6})){
+        const c=rareDose([master],type,type)
+        assert.ok(c.use(),type)
+        assert.ok(c.actor.bonusSpent)
+        assert.equal(c.hit(),7+4*n,type)
+    }
+    assert.ok(!rareDose([],"undead","invalid").get("rare-poison"))
+})
+test("Одна доза покрывает три боеприпаса, промах тратит боеприпас, но не добавляет урона",()=>{
+    const c=rareDose([quick],"undead","undead",true)
+    c.target.maxHP=c.target.currentHP=500
+    assert.ok(c.use())
+    c.roll(0)
+    assert.equal(c.hit(),0)
+    c.roll(.5)
+    for(const expected of [47,47,7])assert.equal(c.hit(),expected)
+})
