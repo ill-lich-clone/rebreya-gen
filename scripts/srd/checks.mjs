@@ -1,3 +1,4 @@
+import {intimidateBonus} from "../origins/banner.mjs"
 import {rallyCommand} from "../origins/leadership.mjs"
 import {useShow} from "../origins/talents.mjs"
 import {hexFailure} from "../origins/hex.mjs"
@@ -102,6 +103,7 @@ export function checkMode(ctx,actor,ability,opts={}) {
 function rollCheck(ctx,actor,ability,opts,dc) {
     const skill=actor.srd?.skills?.[opts.skill]
     let bonus=opts.total ?? skill?.total ?? ((opts.mod ?? mod(actor,ability))+untrainedBonus(actor,ability))
+    if(ctx.state.banners && opts.skill==="itm" && ability==="cha")bonus+=intimidateBonus(ctx,actor,true)
     if(opts.skill==="itm" && actor.srd?.origins?.rules["strength-intimidation"]){
         const delta=mod(actor,"str")-mod(actor,skill?.ability??ability)
         if(delta>0){ability="str";bonus+=delta}

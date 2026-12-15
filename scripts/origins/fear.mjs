@@ -3,7 +3,7 @@ import {srdRule} from "../srd/rules.mjs"
 import {offerTemporaryHP} from "../combat/temporary-hp.mjs"
 import {charged,expend,originRule} from "./rules.mjs"
 
-const scare=(action,repeat)=>repeat==="frightened" || action?.srd?.control==="frightened" ||
+export const scare=(action,repeat)=>repeat==="frightened" || action?.srd?.control==="frightened" ||
     action?.conditionPayload?.id==="frightened" || srdRule(action?.srd?.key)?.condition==="frightened"
 const ignoresFearImmunity=(actor,id)=>id==="frightened" && !!originRule(actor,"fear-master")
 export const resistsCondition=(actor,t,id)=>t.conditionImmunities?.includes(id) && !ignoresFearImmunity(actor,id)

@@ -1,3 +1,4 @@
+import {bannerRoll} from "../origins/banner.mjs"
 import {rallyCommand} from "../origins/leadership.mjs"
 import {useShow,hatredDrop,giftAttack} from "../origins/talents.mjs"
 import {glueSave,fadingDamage} from "../origins/alchemical-area.mjs"
@@ -410,6 +411,7 @@ function beforeDamage(ctx, details) {
         const {multiplier,reduction}=mitigate(ctx,details)
         value=Math.floor((value-reduction)*multiplier)
     }
+    if(value>0 && ctx.state.banners)value=Math.max(0,value-bannerRoll(ctx,target,"defend",value))
     if(value>0 && target.guardDice)value=sweepDefense(ctx,target,value)
     if(target.srd?.origins)value=originReduction(ctx,details,value)
     if(value>0 && action?.type==="attack" && ctx.state.originInterceptors?.size)value=intercept(ctx,target,value)
@@ -546,6 +548,11 @@ function savingThrow(ctx, phase, details) {
         missing -= roller.die(10)
         if (details.result) details.result.total=dc-missing
         if (missing<=0) return true
+    }
+    if(ctx.state.banners){
+        missing-=bannerRoll(ctx,actor,"resist",missing)
+        if(details.result)details.result.total=dc-missing
+        if(missing<=0)return true
     }
     if(ctx.state.fieldCommanders?.size){
         missing-=rallyCommand(ctx,actor,missing)
@@ -1028,6 +1035,7 @@ export function srdEvent(ctx, phase, details = {}) {
             bonus += chance(ctx,actor,"bardic-inspiration")
         if((actor.srd?.origins || actor.originWrit) && details.margin+bonus<0)bonus+=improveRoll(ctx,actor,-details.margin-bonus,"attack")
         if(actor.bloodGift && details.margin+bonus<0)bonus+=giftAttack(ctx,details.margin+bonus)
+        if(state.banners && details.margin+bonus<0)bonus+=bannerRoll(ctx,actor,"inspire",-details.margin-bonus)
         const hitBy = details.margin + bonus
         return bonus - cuttingWords(ctx,target,hitBy)
     }

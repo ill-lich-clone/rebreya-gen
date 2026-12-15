@@ -1,4 +1,5 @@
 import {choice, feature, skillChoice} from "../fields.mjs"
+export const emblems=[["inspire","Вдохновение"],["speed","Скорость"],["dread","Устрашение"]]
 export const one={uses:1,recovery:"lr"}
 export const pb={uses:"pb",recovery:"lr"}
 export const effect=(key,params={})=>({effects:[{key,...params}]})

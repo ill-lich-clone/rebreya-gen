@@ -1,5 +1,5 @@
 import {feature as f,choice,spell} from "../fields.mjs"
-import {effect as e,one,pb,alternatives,elementChoices,elements} from "./helpers.mjs"
+import {effect as e,emblems,one,pb,alternatives,elementChoices,elements} from "./helpers.mjs"
 
 const anatomyTypes={aberration:"Аберрации",beast:"Звери",dragon:"Драконы",elemental:"Элементали",fey:"Феи",
     fiend:"Исчадия",giant:"Великаны",monstrosity:"Монстры",plant:"Растения",humanoid:"Гуманоиды"}
@@ -33,6 +33,8 @@ export const weaveSources=[
 ]
 const colors=[["acid","Кислота"],["fire","Огонь"],["lightning","Электричество"],["cold","Холод"],["poison","Яд"]]
 const physical=["piercing","bludgeoning","slashing"]
+const combined=[...emblems,["rally","Воодушевление"],["defend","Защита"],["resist","Сопротивление"]]
+    .map(([mode,name])=>f(mode,name,e("advanced-banner",{mode,...mode==="rally"&&{uses:1,recovery:"sr"}})))
 export const generalRules={
     642:e("cancel-crit",{uses:"con",recovery:"lr",unarmored:true}),649:e("analyze"),656:e("archive-spell"),
     663:e("branch-infection"),671:{effects:[{key:"initiative",bonus:"pb"},{key:"alert",preventSurprise:true}]},
@@ -56,7 +58,8 @@ export const generalRules={
     920:e("medium-armor",{maxDex:3}),927:e("absorb",{armor:"heavy",damage:physical,amount:"pb"}),
     933:{effects:[{key:"spell-sniper",...pb},{key:"reduce-cover",steps:1,spells:true}]},
     940:e("charger",{distance:15}),946:e("summon-boost",{hp:"2level",magical:true}),955:e("grapple-bonus"),
-    963:e("quick-dose"),972:e("advanced-banner"),986:e("mounted-assist"),
+    963:e("quick-dose"),972:{choices:[choice("emblem","Первая эмблема",combined),
+        {...choice("second","Вторая эмблема",combined),distinctFrom:"emblem"}]},986:e("mounted-assist"),
     993:{choices:[choice("entity","Сущность",weaveSources)]},
     1043:{tools:["pois"],...e("poisoner",{convertAt:10})},1049:e("push-voice",{ability:"class"}),
     1057:e("mobile",{bonus:10,allAttacks:true}),1063:e("weak-spot",{range:60}),1069:e("commander"),

@@ -110,7 +110,12 @@ export function createSceneRuntime(snapshot) {
     let revision = 0
     // Sight, sound and areas observe every transition. Only path searches
     // can reuse the geometry from before a single reversed door change.
-    let routeRevision=0, lastDoor
+    let routeRevision=0, lastDoor, paceZones
+    function addPaceZone(anchor,radius){
+        ;(paceZones??=[]).push({center:footprint(anchor),team:anchor.team,radius})
+        routeRevision=++revision
+        lastDoor=undefined
+    }
     const detect=detectInScene(grid,lineOfEffect,ray,barrierBetween)
     const spreads=spreadingVolume(snapshot,physical)
     const shadowSpread=spreadingVolume(snapshot,(a,b)=>ray(a,b,"light",null,{includeEnd:true}))
@@ -1151,10 +1156,17 @@ export function createSceneRuntime(snapshot) {
             const minimum=profile.ignored.has("all") || profile.ignored.has("nonmagical") || profile.ignored.has("passage") ? 1 : 2
             return {...cost,kind:cost.kind || "ally",factor:Math.max(minimum,cost.factor ?? cost),transit:true,noJump:true}
         }
-        const terrain=!regions.hasWater || profile.ether ? groundCost : (p,from,proposed)=>{
+        const baseTerrain=!regions.hasWater || profile.ether ? groundCost : (p,from,proposed)=>{
             if (!regions.water(p)) return profile.aquaticOnly ? Infinity : groundCost(p,from,proposed)
             const cost=groundCost(p,from,proposed,"swim")
             return {factor:(cost.factor ?? cost)+(profile.swim ? 0 : 1),swim:true,noJump:true,transit:cost.transit}
+        }
+        const pacing=paceZones?.some(z=>z.team===actor.team)
+        const terrain=!pacing ? baseTerrain : (p,from,proposed)=>{
+            const price=baseTerrain(p,from,proposed)
+            if(!paceZones.some(z=>z.team===actor.team && distance(grid,z.center,p)<=z.radius+EPS &&
+                physical(z.center,p,proposed)))return price
+            return typeof price==="number"?price/2:{...price,factor:price.factor/2}
         }
         const finish = (p, proposed) => {
             if (passages?.has(p)) return null
@@ -1168,7 +1180,9 @@ export function createSceneRuntime(snapshot) {
             if (!interactions.length || !physical(p, goal, new Set([...(proposed ?? []), ...interactions]))) return null
             return interactions
         }
-        const steps = findPath({ grid, start, target: goal, range: Math.max(0, rangeFeet), regions: routesThroughRegions, action, travel, finish, terrain, profile, parity, retreatFeet, direction })
+        const steps = findPath({ grid, start, target: goal, range: Math.max(0, rangeFeet), regions:
+            pacing?{...routesThroughRegions,minCost:routesThroughRegions.minCost/2}:routesThroughRegions,
+            action, travel, finish, terrain, profile, parity, retreatFeet, direction })
         if (profile.guards || retreatFeet !== null || direction || avoid) return steps
         const entry=reusable ? cached : {routeRevision,passageId:target.passageId,profile:profile.key,start,action,parity,others,empty:[]}
         if (!reusable) routes.set(actor,entry)
@@ -1181,7 +1195,7 @@ export function createSceneRuntime(snapshot) {
         return steps.map(step => ({ ...step }))
     }
 
-    return { grid, doors, extinguished, stormCloud, setTokens, setZones, lightsOverlap, insideTerrain, groundProbe, guardianSlow, lightlyObscured, door, nearbyDoors, searchDoors, inspectDoor, canPlace, validStart, placement, forcedMovement, path, lineOfEffect, cover, searchView,
+    return { grid, doors, addPaceZone, extinguished, stormCloud, setTokens, setZones, lightsOverlap, insideTerrain, groundProbe, guardianSlow, lightlyObscured, door, nearbyDoors, searchDoors, inspectDoor, canPlace, validStart, placement, forcedMovement, path, lineOfEffect, cover, searchView,
         screenedArea:(actor,area)=>!!searchView(actor,area), canSee, previewSight:sightCheck, canHear, canEmitSound, canSense,
         screenCrosses:(observer,target,zone)=>crossesZone({...zone,center:footprint(zone.position)},
             footprint(observer,senseOrigin(observer)),footprint(target)),

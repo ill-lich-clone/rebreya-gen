@@ -48,7 +48,7 @@ export function heatFollow(ctx,link) {
 
 export function refreshHands(actor) {
     const held=actor.srd.heldObjects?.filter(o=>!o.reserve && !actor.srdDropped?.has(o.sourceId)) ?? []
-    actor.srd.handsUsed=held.some(o=>o.two) ? 2 : held.length+Number(!!actor.srd.carriesShield)
+    actor.srd.handsUsed=held.some(o=>o.two) ? 2 : held.length+Number(!!actor.srd.carriesShield)+Number(!!actor.holdsBanner)
     actor.srd.handsFull=actor.srd.handsUsed>=2
 }
 

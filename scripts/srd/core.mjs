@@ -1,6 +1,7 @@
 import {giftSave} from "../origins/talents.mjs"
 import {settleFocus,hideOneComponent} from "../origins/casters.mjs"
-import {heart} from "../origins/fear.mjs"
+import {intimidateBonus} from "../origins/banner.mjs"
+import {heart,scare} from "../origins/fear.mjs"
 import {redirectHealing} from "../origins/dying.mjs"
 import {exposeCover} from "../origins/oaths.mjs"
 import {raiseShield} from "../origins/shields.mjs"
@@ -382,6 +383,7 @@ export function save(ctx, target, ability, dc = ctx.action?.saveDC, options = {}
     let bonus = base + sim.rollActiveSaveBonus(state, target, ability, roller).total + closeDefense(sim,state,actor,target)
         + (cover && state.oathArchers?exposeCover(ctx,target,cover):cover)
     const roll = roller.d20(mode)
+    if(state.banners && scare(action,options.repeatCondition))bonus-=intimidateBonus(ctx,actor,false)
     if(actor.bloodGift)bonus-=giftSave(ctx,target,ability,roll+bonus-dc)
     const element=actor.srd?.origins?.rules["element-master"]
     const result=options.result??(element?{}:undefined)

@@ -1,3 +1,5 @@
+import {bannerBurden,intimidateBonus} from "./origins/banner.mjs"
+import {scare} from "./origins/fear.mjs"
 import {leadAtStart,analyzeOpponent} from "./origins/leadership.mjs"
 import {giftSave,hatredTurn} from "./origins/talents.mjs"
 import {rareHit} from "./origins/doses.mjs"
@@ -2012,7 +2014,7 @@ class EncounterSimulator {
         actor.position=actor.originDuel || actor.chainTether ? duelMove({sim:this,state,actor,roller,roundStats,event:srdEvent},proposed,true) : proposed
         if (!positionsDiffer(oldPosition, actor.position)) return false
 
-        spendMovement(actor, oldPosition)
+        spendMovement(actor, oldPosition,state.paceZones)
         if (shouldDisengage && (this.bonusMovement(actor,true) || this.useDisengageAction(actor))) {
             this.emit(state,"disengage",actor)
             this.log(state, `[movement] ${actor.name} disengages and moves (${formatCoord(oldPosition.x)}, ${formatCoord(oldPosition.y)}) -> (${formatCoord(actor.position.x)}, ${formatCoord(actor.position.y)})`)
@@ -2071,7 +2073,7 @@ class EncounterSimulator {
         if (tracksCharge(actor)) chargeStep(state,actor,oldPosition,actor.position,
             this.distance(state,{position:oldPosition},{position:actor.position}),target)
 
-        spendMovement(actor, oldPosition)
+        spendMovement(actor, oldPosition,state.paceZones)
         if(actor.srd?.origins)actor.originTravel=actor.movementSpent
         if(actor.originWhip)commitWhipMovement(actor)
         this.log(state, `[movement] ${actor.name} moves (${formatCoord(oldPosition.x)}, ${formatCoord(oldPosition.y)}) -> (${formatCoord(actor.position.x)}, ${formatCoord(actor.position.y)}) toward ${target.name}`)
@@ -2083,7 +2085,7 @@ class EncounterSimulator {
     }
 
     chooseMovementPosition(state, actor, target, rangeFeet, movementCells, action = null) {
-        const directPosition = moveTowardRange(actor, target, rangeFeet / 5, movementCells)
+        const directPosition = moveTowardRange(actor, target, rangeFeet / 5, state.paceZones?movementCells*2:movementCells)
         if (!canMoveCloserUnderConditions(actor, target, directPosition)) {
             this.logReasoning(state, `${actor.name} cannot approach ${target.name} while frightened`)
             return clonePosition(actor.position)
@@ -2097,7 +2099,8 @@ class EncounterSimulator {
             this.logReasoning(state, `${actor.name} positioning toward ${target.name}: chosen (${formatCoord(choice.position.x)}, ${formatCoord(choice.position.y)}) score ${formatScore(choice.score)} aura ${formatScore(choice.auraScore)} danger ${formatScore(choice.incomingDamage)}; direct (${formatCoord(directPosition.x)}, ${formatCoord(directPosition.y)}) score ${formatScore(choice.directScore)}${aggressionLabel}`)
         }
         // Walking in the abstract grid only changes horizontal coordinates.
-        if (actor.srdGuards) choice.position=guardedMove(actor,actor.position,choice.position,movementCells).position
+        if (actor.srdGuards || state.paceZones)
+            choice.position=guardedMove(actor,actor.position,choice.position,movementCells,state.paceZones).position
         return actor.position.levelId || actor.position.elevation!=null ?
             {...actor.position,...choice.position} : choice.position
     }
@@ -4090,6 +4093,7 @@ class EncounterSimulator {
         srdEvent(ctx,"saveMode",{ability,mode:saveMode,action,caster:actor})
         const d20 = saveMode.autoFail ? 0 : roller.d20(saveMode)
         const activeBonus = saveMode.autoFail ? {total:0,label:""} : this.rollActiveSaveBonus(state, target, ability, roller)
+        if(state.banners && !saveMode.autoFail && scare(action))activeBonus.total-=intimidateBonus(ctx,actor,false)
         if(actor.bloodGift && !saveMode.autoFail)activeBonus.total-=giftSave({...ctx,actor},target,ability,d20+saveBonus+activeBonus.total-action.saveDC)
         const saveRoll = d20 + saveBonus + activeBonus.total
         const measured=actor.srd?.origins?.rules["element-master"]?{total:saveRoll}:undefined
@@ -4639,6 +4643,10 @@ class EncounterSimulator {
     rollActiveSaveBonus(state, actor, ability, roller) {
         const activeBonus=rollActiveFormulaBonus(activeBonusFormulas(actor,"saveBonusFormula",ability),roller)
         if (state?.srdLeaders?.size) leadership({sim:this,state,actor,roller},activeBonus)
+        if(state?.banners && ability==="dex" && bannerBurden(state,actor)){
+            activeBonus.total-=2
+            activeBonus.label+=" - 2 [Знамя]"
+        }
         const auraBonus = this.rollPassiveSaveAuraBonus(state, actor, ability, roller)
         return {
             total: activeBonus.total + auraBonus.total + (srdEvent({...state.turn,sim:this,state,actor,roller},"save",{ability})||0),
@@ -7763,8 +7771,8 @@ function createSpawnPosition(combatant, index = 0, rng = Math.random, options = 
     })
 }
 
-function spendMovement(actor, start) {
-    const cost=actor.srdGuards ? guardedMove(actor,start,actor.position).cost :
+function spendMovement(actor, start,pace) {
+    const cost=actor.srdGuards || pace ? guardedMove(actor,start,actor.position,Infinity,pace).cost :
         Math.max(Math.abs(start.x-actor.position.x),Math.abs(start.y-actor.position.y))
     actor.movementSpent=(actor.movementSpent ?? 0)+cost*5
 }
