@@ -633,3 +633,37 @@ run("Улучшенное тело даёт ровно одну из пяти а
         assert.ok(readPreset(JSON.stringify({combatants:[a]}),true))
     }
 })
+
+run("Адепт заклинаний открывает один дополнительный выбор и влияет только на выбранную школу",async()=>{
+    const id=featByHeading.get(1316).id
+    for(const name of ["wizard","cleric","bard"]){
+        const base=await raw(race.id,{"improvement-8":id},name,8)
+        assert.equal(base.flags["rebreya-gen"].hero.choices["improvement-8"],id,name)
+        const choices=Object.keys(base.flags["rebreya-gen"].hero.choices)
+        const n=k=>choices.filter(x=>x.startsWith(k+"-")).length
+        if(name==="wizard"){
+            assert.equal(n("known"),21)
+            const int=base.system.abilities.int.value
+            assert.equal(n("prepared"),9+Math.floor((int-10)/2))
+        }else if(name==="cleric")assert.equal(n("prepared"),9+Math.floor((base.system.abilities.wis.value-10)/2))
+        else assert.equal(n("known"),12)
+    }
+    const get=async s=>importHero(await raw(race.id,{"improvement-8":id,["improvement-8-"+id+"-school"]:s},"wizard",12))
+    const enc=await get("enc"),evo=await get("evo")
+    const find=(f,k)=>f.actions.find(a=>a.srd?.key===k)
+    assert.equal(find(enc,"hold-person").saveDC,find(evo,"hold-person").saveDC+1)
+    assert.equal(find(evo,"fireball").saveDC,find(enc,"fireball").saveDC+1)
+    assert.equal(find(evo,"fire-bolt").attackBonus,find(enc,"fire-bolt").attackBonus)
+    assert.deepEqual(evo,importHero(await raw(race.id,{"improvement-8":id,["improvement-8-"+id+"-school"]:"evo"},"wizard",12)))
+})
+run("Ломающий ограничения получает альтернативную цену действия, обычные чары сохраняют стоимость",async()=>{
+    const f=await raw(race.id,{"improvement-8":featByHeading.get(1436).id},"wizard",12)
+    const hero=importHero(f)
+    const modes=hero.actions.filter(a=>a.srd?.key==="misty-step")
+    assert.deepEqual(modes.map(a=>a.actionSlot).sort(),["action","bonus"])
+    assert.notEqual(modes[0].id,modes[1].id)
+    assert.ok(modes.every(a=>a.consumesSpellSlot))
+    const normal=importHero(await raw(race.id,{},"wizard",12))
+    assert.deepEqual(normal.actions.filter(a=>a.srd?.key==="misty-step").map(a=>a.actionSlot),["bonus"])
+    assert.ok(readPreset(JSON.stringify({combatants:[hero]}),true))
+})

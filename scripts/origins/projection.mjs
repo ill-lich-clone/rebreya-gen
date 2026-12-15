@@ -1,3 +1,4 @@
+import {spellModifiers} from "./spellcraft.mjs"
 import {training} from "./training.mjs"
 import {readDoses} from "./doses.mjs"
 import {originActions} from "./actions.mjs"
@@ -136,10 +137,13 @@ export function projectOrigins(doc,hero,race,items,Action){
     for(const [key,field] of [["pack-tactics","packTactics"],["sunlight","sunlight"],["aggressive","aggressive"],["immutable","immutableForm"]])
         if(originRule(hero,key))(hero.srd.monster??={})[field]=true
     if(!Action)return
-    const spells=new Map(items.filter(i=>i.type==="spell" && flag(i)).map(i=>[itemId(i),i]))
+    const modify=originRule(hero,"school-dc") || originRule(hero,"spell-attack") || originRule(hero,"bonus-spell-limit")
+    const spells=new Map(items.filter(i=>i.type==="spell" && (modify || flag(i))).map(i=>[itemId(i),i]))
     hero.actions=hero.actions.flatMap(action=>{
         const item=spells.get(action.sourceId)
-        return item?spellModes(hero,item,action,Action):[adjustWeapon(hero,action,Action)]
+        if(!item)return [adjustWeapon(hero,action,Action)]
+        const variants=spellModes(hero,item,action,Action)
+        return modify?variants.flatMap(a=>spellModifiers(hero,item,a,Action)):variants
     })
     if(originRule(hero,"spell-sniper"))hero.actions=hero.actions.map(a=>{
         if(!a.tags.includes("spell") || a.isAoE || a.range<=5 || a.srd?.selfOnly || a.tags.includes("self"))return a

@@ -1,3 +1,4 @@
+import {extendMagic,strongSlot} from "./origins/spellcraft.mjs"
 import {attemptedGrip} from "./origins/grip.mjs"
 import {gruumshTurn} from "./origins/gruumsh.mjs"
 import {applyOrder,initialSwap,swiftBlow} from "./origins/order.mjs"
@@ -2892,7 +2893,9 @@ class EncounterSimulator {
     }
 
     effectiveSlot(actor,action) {
-        return action.consumesSpellSlot ? findAvailableSpellSlotForAction(actor,action) : (action.srd?.level || action.spellLevel || 0)
+        if(!action.consumesSpellSlot)return action.srd?.level || action.spellLevel || 0
+        const base=findAvailableSpellSlotForAction(actor,action)
+        return actor.srd?.origins?.rules["strong-magic"]?strongSlot(actor,action,base):base
     }
 
     isActionAvailable(action, options, actor = null, familiarOrder = false, component = false) {
@@ -6340,7 +6343,11 @@ function reserveForMainSpell(sim,state,actor,bonus,planning) {
         srdActionScore({sim,state,actor,action,planning})>(action.srd.key==="tree-stride"?srdRule(action.srd.key).score:0))
 }
 
-function canUseActionWithTurnSpellRule(actor, action) {
+function canUseActionWithTurnSpellRule(actor,action){
+    return allowedSpellTiming(actor,action) || extendMagic(actor,action)
+}
+
+function allowedSpellTiming(actor, action) {
     const state = actor?.turnSpellCast
     if (!state || (!action?.tags?.includes("spell") && !action?.consumesSpellSlot)) return true
     const slot = action.actionSlot || "action"
@@ -6352,6 +6359,7 @@ function recordTurnSpellCast(actor, action) {
     const state = actor?.turnSpellCast
     if (!state || (!action?.tags?.includes("spell") && !action?.consumesSpellSlot)) return
     const slot = action.actionSlot || "action"
+    if (actor.srd?.origins?.rules["bonus-spell-limit"] && !allowedSpellTiming(actor,action))extendMagic(actor,action,true)
     if (slot === "bonus") state.bonusSpell = true
     else if (slot === "reaction") state.reactionSpell = true
     else if (action.spellLevel > 0 || action.srd?.castTurns > 1) state.actionLeveled = true
@@ -6493,7 +6501,8 @@ function applyActionCosts(actor,action) {
         action.rechargeCharged = false
         if(action.rechargeKey) for(const other of actor.actions) if(other.rechargeKey===action.rechargeKey) other.rechargeCharged=false
     }
-    return consumedSpellSlot
+    return consumedSpellSlot && actor.srd?.origins?.rules["strong-magic"]?
+        strongSlot(actor,action,consumedSpellSlot,true):consumedSpellSlot
 }
 
 function recordResourceUse(actor, label, amount = 1) {

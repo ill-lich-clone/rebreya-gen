@@ -89,6 +89,8 @@ export function improveRoll(ctx,actor,missing,kind,ability,skill){
         added+=ctx.roller.die(foot.die)
     const life=kind==="check" && skill && originRule(actor,"past-life")
     if(added<missing && charged(actor,life) && missing-added<=life.die && expend(actor,life))added+=ctx.roller.die(life.die)
+    if(added<missing && kind==="check" && skill==="arc" && missing-added<=4 && expend(actor,originRule(actor,"strong-magic")))
+        added+=ctx.roller.die(4)
     const precise=originRule(actor,"precision-die")
     if(added<missing && charged(actor,precise) && missing-added<=precise.die && expend(actor,precise))
         added+=ctx.roller.die(precise.die)

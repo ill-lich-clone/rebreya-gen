@@ -175,6 +175,10 @@ function chooseCantrips(ctx, pool, known) {
   }
 }
 
+function extraClassSpell(ctx) {
+  return ctx.state?.feats.some(f => f.ix === 1316) ? 1 : 0;
+}
+
 function chooseKnown(ctx, pool, known) {
   const { classId, cls, level, entries, owners, catalog, pickItem, add, initialSpells, sourceId } = ctx;
   const wizard = classId === "wizard";
@@ -187,7 +191,8 @@ function chooseKnown(ctx, pool, known) {
   for (let at = 1; at <= level; at++) {
     const max = maxSpell(classId, at);
     const bardSecrets = classId === "bard" ? [10, 14, 18].filter(n => n <= at).length * 2 : 0;
-    const count = wizard ? 6 + 2 * (at - 1) : scale(scaleKnown, at) - bardSecrets;
+    const count = (wizard ? 6 + 2 * (at - 1) : scale(scaleKnown, at) - bardSecrets)
+      + (at === level ? extraClassSpell(ctx) : 0);
     while (book.length < count) {
       const index = book.length;
       let legal = pool.filter(i => !known.has(i) && i.system.level > 0 && i.system.level <= max);
@@ -197,7 +202,7 @@ function chooseKnown(ctx, pool, known) {
         const required = [];
         if (!book.some(i => i.system.level === 2)) required.push(2);
         if (level === 20) for (let i = book.filter(i => i.system.level === 3).length; i < 2; i++) required.push(3);
-        if (required.length >= 6 + 2 * (level - 1) - index) legal = legal.filter(i => required.includes(i.system.level));
+        if (required.length >= 6 + 2 * (level - 1) + extraClassSpell(ctx) - index) legal = legal.filter(i => required.includes(i.system.level));
       }
       const label = wizard ? "Книга" : "Известное заклинание";
       const spell = pickItem(`known-${index}`, `${label} · ур. ${at} · ${index + 1}`,
@@ -251,7 +256,7 @@ function prepareList(ctx, pool) {
   }
   const ability = cls.system.spellcasting.ability;
   const mod = Math.floor((actor.system.abilities[ability].value - 10) / 2);
-  const count = Math.max(1, mod + (classId === "paladin" ? Math.floor(level / 2) : level));
+  const count = Math.min(legal.length, Math.max(1, mod + (classId === "paladin" ? Math.floor(level / 2) : level)) + extraClassSpell(ctx));
   const prepared = new Set();
   if (wizard && level >= 18) {
     for (const n of [1, 2]) {
