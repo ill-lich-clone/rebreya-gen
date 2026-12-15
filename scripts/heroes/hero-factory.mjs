@@ -216,6 +216,14 @@ function assemble(catalog, options, describe, enhanced=false) {
   if (origin.extended?.size) includeExtended(context);
   prepareSpells(context);
   prepareFeatures(context);
+  const stale = context.spellChecks?.prune(selected);
+  if (stale) {
+    // Rebuild only when an actual selection lost its prerequisite. Replaying
+    // without that answer also removes its grants and dependent choices.
+    const next = { ...choices };
+    delete next[stale];
+    return assemble(catalog, { ...options, choices: next }, describe, enhanced);
+  }
   const bonus = weaponBonus(level);
   if (bonus) pick("weaponKit", "Оружие", [
     { id: "level", label: "По уровню (+" + bonus + ")" },

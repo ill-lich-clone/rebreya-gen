@@ -1,3 +1,4 @@
+import {formulaValue} from "../combat/formula.mjs"
 import {linkInvention} from "./inventions.mjs"
 import {tattooStats} from "./spell-tattoos.mjs"
 import {gemStats} from "./spell-gem.mjs"
@@ -44,7 +45,8 @@ function applySheet(doc,hero,race,items){
     // only species speeds and the source values of the armor and initiative.
     if(!doc._source && !doc.system?._source){
         const attrs=doc.system.attributes
-        const extra=Number(attrs.init?.bonus)
+        const bonus=String(attrs.init?.roll?.bonus||attrs.init?.bonus||"").replace(/@prof\b/g,String(hero.proficiencyBonus))
+        const extra=formulaValue(bonus,{die:()=>0})
         if(extra && hero.initiativeBonus===hero.abilityMods.dex)hero.initiativeBonus+=extra
         if(!armor){
             const ac=profile.naturalAC
@@ -105,9 +107,14 @@ function spellModes(actor,item,action,Action){
     const price="uses:"+itemId(item)
     const other=action.costs.filter(c=>c.key!==price)
     const paid=level>0 && g.slots
-    if(action.consumesSpellSlot && paid)return [new Action({...action,srd:info})]
     const extra=extraSpellRule(g.grant)
     if(extra)info.extraSpell=g.grant
+    // SRD rules may already have projected a forward Activity. Generic
+    // activities often expose just the primary (slot) cast. Supply its twin
+    // once, retaining the same material components on both branches.
+    const split=paid && action.consumesSpellSlot
+    if(split && (!(Number(uses?.max)>0) || actor.actions.some(a=>a.sourceId===action.sourceId && !a.consumesSpellSlot)))
+        return [new Action({...action,srd:info,costs:other,uses:0,usesRemaining:0})]
     const costs=[...other]
     if(Number(uses?.max)>0){
         const left=Math.max(0,Number(uses.value??(uses.max-(uses.spent||0))))
@@ -120,7 +127,7 @@ function spellModes(actor,item,action,Action){
     if(ward?.resource && info.key==="blade-ward")result.push(new Action({...result[0],id:action.id+"-quick",
         actionSlot:"bonus",atWill:false,consumesResource:true,srd:{...info,quickWard:true},
         costs:[...costs,{key:ward.resource,cost:1,remaining:actor.pools[ward.resource],label:item.name}]}))
-    if(paid && !actor.actions.some(a=>a.sourceId===action.sourceId && a.consumesSpellSlot))
+    if(split || paid && !actor.actions.some(a=>a.sourceId===action.sourceId && a.consumesSpellSlot))
         result.push(new Action({...action,srd:info,id:action.id+"-slot",costs:other,spellLevel:level,uses:0,usesRemaining:0,
             consumesResource:true,requiresSpellSlot:true,consumesSpellSlot:true,atWill:false}))
     return result

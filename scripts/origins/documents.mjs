@@ -4,9 +4,11 @@ import {prepareInvention} from "./inventions.mjs"
 import {chooseAmmo} from "./supplies.mjs"
 import {chooseSharpening} from "./sharpening.mjs"
 import {trainedCapacity,countGrants} from "./capacity.mjs"
+import {spellChecks,summonsCreature} from "./spell-requirements.mjs"
+import {additionalSchool} from "./additional-spells.mjs"
 import {chooseFeats,hasPartner} from "./eligibility.mjs"
 import {applyGrants,proficiencyGroups} from "./grants.mjs"
-import {proficiency} from "./selection.mjs"
+import {proficiency,traitItem} from "./selection.mjs"
 import {chooseGrantedSpells,originSpells} from "./spell-grants.mjs"
 
 const moduleId="rebreya-gen"
@@ -102,10 +104,8 @@ function refresh(ctx,at){
     s.spells=granted.map(g=>g.id)
     for(const entry of s.feats)for(const g of entry.chosenSpells??[])if(g && (g.at??1)<=at)s.spells.push(g.id)
     s.magic=s.spellcasting || classId==="warlock" || !!s.spells.length || s.feats.some(f=>f.parts.some(p=>p.spellChoice||p.spellChoices))
-    const spellIds=ctx.initialSpells.filter(i=>i.system.level<=Math.ceil(at/2)).map(i=>i.system.identifier)
-    if(s.spellcasting||classId==="warlock")s.spells.push(...spellIds)
-    s.schools=s.spells.map(id=>ctx.catalog.spells.get(id)?.system.school)
-    s.summon=s.spells.some(id=>/^(?:conjure-|summon-|animate-dead|find-familiar|find-steed)/.test(id))
+    s.schools=s.spells.map(id=>ctx.catalog.spells.get(id)?.system.school??additionalSchool(id))
+    s.summon=s.spells.some(summonsCreature)
     s.effects=origin.effects.map(e=>e.key)
     s.naturalWeapon=s.effects.includes("natural-attack")
     s.flight=!!origin.speed.fly||s.effects.includes("flight")
@@ -120,6 +120,7 @@ export function applyOrigin(ctx,scores,skillLabels) {
     merge(ctx,origin.parts,origin.id)
     ctx.state={race:origin.race.mainId,classId:ctx.classId,skills:{},skillBonus:{},abilities:{},feats:[],
         background:actor.items.find(i=>i.type==="background")?.system.identifier}
+    if(origin.source==="rebreya")ctx.spellChecks=spellChecks()
     ctx.refreshFeats=at=>refresh(ctx,at)
     ctx.acceptFeat=entry=>{
         for(const id of columns)actor.system.abilities[id].value=ctx.state.abilities[id]
@@ -166,6 +167,18 @@ function newId(key,ids) {
     return value
 }
 
+function sharedActivity(ctx,item,rule,flag){
+    const pools=ctx.sharedUses??=new Map()
+    if(!pools.has(rule.pool))pools.set(rule.pool,item._id)
+    const owner=flag.poolOwner=pools.get(rule.pool)
+    if(owner!==item._id)item.system.uses={max:"",spent:0,recovery:[]}
+    const type=rule.key==="ash-shield"?"reaction":rule.key==="element-master"?"special":"bonus"
+    const target=owner===item._id?"":owner
+    const id="genSharedPool001"
+    item.system.activities[id]={_id:id,type:"utility",name:item.name,activation:{type,value:1},
+        consumption:{spellSlot:false,targets:[{type:"itemUses",target,value:"1"}]}}
+}
+
 function featItem(ctx,parts,parent,index,entry){
     const {origin,level,actor,ids}=ctx
     const [p]=parts
@@ -186,6 +199,7 @@ function featItem(ctx,parts,parent,index,entry){
             type:entry?{value:"feat",subtype:p.section==="fightingStyle"?"fightingStyle":"general"}:{value:"race",subtype:""},
             prerequisites:{level:p.requires?.level??0,repeatable:(p.limit??1)>1,items:[]},
             properties:[],activities:{},uses:usages}}
+    if(resource?.pool)sharedActivity(ctx,item,resource,flag)
     for(const e of resources){
         if(!e.activity)continue
         const max=maximumUses(e,level,actor.system.abilities,ctx.effectCounts)
@@ -248,7 +262,12 @@ function prepareBody(ctx) {
     }
     if(origin.effects.some(e=>e.key==="infection-control"))speeds.climb=Math.max(Number(speeds.climb)||0,speeds.walk)
     for(const [k,v] of Object.entries(speeds))if(v==="walk")speeds[k]=speeds.walk
-    if(initiative)init.bonus=init.bonus && init.bonus!=="0"?init.bonus+" + "+initiative:String(initiative)
+    if(initiative){
+        const roll=init.roll??={}
+        const base=String(roll.bonus||init.bonus||"").trim()
+        roll.bonus=base && base!=="0"?base+" + "+initiative:String(initiative)
+        if(Object.hasOwn(init,"bonus"))init.bonus=roll.bonus
+    }
     // attributes.ac.bonus is derived in 6.x. Transfer a single additive effect
     // so a character's equipment, Defense and racial bonus can coexist.
     if(origin.acBonus)race.effects.push({_id:"genOriginArmor01",name:race.name,type:"base",transfer:true,disabled:false,
@@ -291,18 +310,17 @@ export function grantOriginItems(ctx) {
     race.system.description.value=describeParts([origin.race],origin,ctx.level,origin.report)
     ctx.effectCounts=countGrants(origin.effects)
     grantSlots(ctx)
-    const spells=[]
-    const spellSource=(parts,parent,entry)=>spells.push({parts,parent,entry})
+    const spells=[],traits=new Map()
     for(const [index,part] of origin.parts.entries()){
-        if(index && (part.packId || part.effects || part.features===undefined && !part.spells))
-            featItem(ctx,[part],race._id,index)
+        if(index && traitItem(part))
+            traits.set(part,featItem(ctx,[part],race._id,index))
     }
-    spellSource(origin.parts,race)
+    spells.push({parts:origin.parts,parent:race,traits})
     for(const [index,entry] of ctx.state.feats.entries()){
         const item=featItem(ctx,entry.parts,race._id,index,entry)
         if(entry.ix===2165)prepareInvention(ctx,entry,item,newId)
         if(entry.curseAbilities)actor.flags[moduleId].curseAbilities=entry.curseAbilities
-        spellSource(entry.parts,item,entry)
+        spells.push({parts:entry.parts,parent:item,entry})
     }
     originSpells(ctx,spells,key=>newId(key,ids))
     const flag={...provenance(origin),role:"actor",parent:race._id,notes:[...origin.notes],report:origin.report}

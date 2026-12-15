@@ -1,6 +1,8 @@
 import test from "node:test"
 import assert from "node:assert/strict"
 
+import {FoundryActorAdapter} from "../../scripts/foundry-actor-adapter.mjs"
+import {check} from "../../scripts/srd/checks.mjs"
 import {feat,equipped} from "./equipment.mjs"
 import {originRule,originRules,expend,charged} from "../../scripts/origins/rules.mjs"
 import {rebreyaRaces} from "../../scripts/origins/rebreya.mjs"
@@ -169,4 +171,63 @@ test("Особенности внутри общего документа Main �
     const minotaur=l=>replay(equipped([species("минотавры"),horns],l).actor)
     assert.ok(!originRule(minotaur(2),"demon-form"))
     assert.equal(left(minotaur(3),"demon-form"),1)
+})
+
+test("Гибрид с самодельной расой сохраняет особенности по точной метке, без остальных свойств родителя",()=>{
+    const goblin=race("гоблины").features.find(x=>x.effects?.some(e=>e.key==="fury-small"))
+    const custom={type:"race",name:"Гибрид",id:"custom",system:{}}
+    const valid=equipped([custom,feature(goblin)]).actor
+    assert.ok(originRule(valid,"fury-small"))
+    assert.deepEqual(Object.keys(replay(valid).srd.origins.rules),["fury-small"])
+    for(const bad of [species("люди"),species("unknown"),species("дампир")])
+        assert.ok(!originRule(equipped([bad,feature(goblin)]).actor,"fury-small"))
+    const wrong=feature(goblin)
+    wrong.flags["rebreya-main"].raceId="орки"
+    assert.ok(!originRule(equipped([custom,wrong]).actor,"fury-small"))
+})
+
+test("Настройка племени в Main определяет особенности и Наследие независимо от порядка предметов",()=>{
+    const name="полувеликаны"
+    for(const tribe of ["hill","stone","frost","fire","cloud","storm","unknown"]){
+        const item=feature(race(name).features[2])
+        item.flags["rebreya-main"].raceAutomation={giantTribe:tribe}
+        const a=equipped([feat(2670),species(name),item]).actor
+        assert.equal(originRule(a,"giant-legacy")?.tribe,tribe==="unknown"?undefined:tribe,tribe)
+        assert.equal(originRule(a,"contact-damage")?.formula,tribe==="storm"?"1d4":undefined)
+        if(tribe==="cloud")assert.equal(originRule(a,"flat-skill").bonus,2)
+        if(tribe==="hill")assert.deepEqual(originRule(a,"skill-advantage").skills,["sur"])
+        assert.ok(replay(a))
+    }
+})
+
+test("Облачный великан имеет +2 к Обману и Убеждению на исходном и подготовленном листе ровно один раз",()=>{
+    const name="полувеликаны"
+    const item=feature(race(name).features[2])
+    item.flags["rebreya-main"].raceAutomation={giantTribe:"cloud"}
+    item.effects=["dec","per"].map(key=>({transfer:true,disabled:false,
+        flags:{"rebreya-main":{giantTribe:{managed:true,tribe:"cloud"}}},
+        changes:[{key:"system.skills."+key+".bonuses.check",value:"2"}]}))
+    const ctx=equipped([species(name),item])
+    const total=(actor,skill)=>check({...ctx,actor},actor,"cha",1,{skill})
+    for(const skill of ["dec","per"])assert.equal(total(ctx.actor,skill),13)
+    ctx.doc._source={}
+    ctx.doc.system.skills={dec:{total:7,bonus:3,roll:{bonus:"1 + 2"}},per:{total:0,bonus:0,roll:{bonus:""}}}
+    const prepared=FoundryActorAdapter.fromActor(ctx.doc,{team:"party"})
+    assert.equal(total(prepared,"dec"),18)
+    assert.equal(total(prepared,"per"),13)
+    item.effects[0].disabled=true
+    const disabled=FoundryActorAdapter.fromActor(ctx.doc,{team:"party"})
+    assert.equal(total(disabled,"dec"),20)
+})
+
+test("Общие заряды разных специализаций Main вычитаются раздельно, зеркала Item и Activity считаются один раз",()=>{
+    const a=spend(feat(839,{element:"fire"}),"84b76bd1ddb8c11e",1)
+    const b=spend(feat(839,{element:"cold"}),"06502c2bd366fa18",2)
+    b.id+="b"
+    b.system.uses={max:4,spent:2}
+    for(const items of [[a,b],[b,a]]){
+        const {actor}=equipped(items)
+        assert.equal(left(actor,"element-master"),1)
+        assert.equal(left(replay(actor),"element-master"),1)
+    }
 })

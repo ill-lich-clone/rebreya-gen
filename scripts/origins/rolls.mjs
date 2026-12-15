@@ -116,7 +116,7 @@ export function checkExtra(ctx,actor,ability,opts,mode) {
         if(rule.ability===ability)bonus+=originAmount(actor,rule.bonus,rule)
     if(skill){
         for(const rule of originRules(actor,"flat-skill"))
-            if(skillApplies(actor,rule,skill))bonus+=originAmount(actor,rule.bonus,rule)
+            if((!rule.owner || data?.includedFlat!==rule.owner) && skillApplies(actor,rule,skill))bonus+=originAmount(actor,rule.bonus,rule)
         for(const rule of originRules(actor,"expertise-die"))
             if(skillApplies(actor,rule,skill))bonus+=ctx.roller.die(rule.die)
         if(ctx.state.options.useAdvantage!==false && !mode.advantage){

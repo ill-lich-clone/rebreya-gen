@@ -59,7 +59,7 @@ export function studyInvocations(ctx,has,eligible){
         const item=ctx.add(options.find(i=>i.system.identifier===id))
         item.name=titles[id]
         ;(item.flags["rebreya-gen"]??={}).learnedInvocation=entry.key
-        if(warlock)grantPactSpells(ctx,item)
+        if(warlock || id==="fiendish-vigor")grantPactSpells(ctx,item,entry.level)
         else if(id==="thief-of-five-fates")ctx.origin.notes.add("Вор пяти судеб · требуется ячейка Магии договора")
     }
 }

@@ -308,7 +308,7 @@ export function prepareFeatures(ctx) {
           const legal = pool.filter(item => !selected.has(sourceId(item)) && eligible(item, at, has, ctx.blastAt));
           const item = pickItem(`feat-${a._id}-${at}-${i}`, `${a.title || owner.name} · ур. ${at} · ${i+1}`, legal, prior[i]);
           const feature = add(item, owner, a, at);
-          if (ctx.classId === "warlock") grantPactSpells(ctx, feature);
+          if (ctx.classId === "warlock") grantPactSpells(ctx, feature, at);
           selected.add(sourceId(item));
         }
       }

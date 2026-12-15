@@ -19,16 +19,23 @@ export function abilityOptions(ids,scores={}) {
         (scores[b.id]??0)-(scores[a.id]??0) || a.i-b.i)
 }
 
+// Generated traits with their own Item can own charges and innate spells.
+export const traitItem=part=>!!(part.packId || part.effects || part.features===undefined && !part.spells)
+
 // Only selected children are materialized. The local path keeps variant-specific
 // answers from leaking across races or duplicate occurrences of the same feat.
-export function resolveParts(root,prefix,pick,level,{cost,elapsed=0,finalLevel=level,exclude,decisions={},replay,inherited,defer,enhanced=false,aspectLimit=enhanced?Math.ceil(proficiency(level)/2):proficiency(level)}={}) {
+export function resolveParts(root,prefix,pick,level,{cost,elapsed=0,finalLevel=level,spellOwners,exclude,decisions={},replay,inherited,defer,enhanced=false,aspectLimit=enhanced?Math.ceil(proficiency(level)/2):proficiency(level)}={}) {
     const parts=[],removed=new Set()
     let aspects=0
-    function visit(current,path){
+    function visit(current,path,owner=root){
         if((current.at??1)>level)return
         parts.push(current)
+        if(spellOwners){
+            if(current!==root && traitItem(current))owner=current
+            if(current.spells)spellOwners.set(current,owner)
+        }
         for(const key of current.removeFeatures??[])removed.add(key)
-        for(const child of current.features??[])visit(child,path+"-"+child.id)
+        for(const child of current.features??[])visit(child,path+"-"+child.id,owner)
         let closed=false
         for(const choice of current.choices??[]){
             if(choice.mainOnly && !["human","asi"].includes(cost) || closed && choice.optional)continue
@@ -50,7 +57,7 @@ export function resolveParts(root,prefix,pick,level,{cost,elapsed=0,finalLevel=l
             const selected=pool.find(o=>o.id===value)
             if(choice.aspect && selected!==options[0])aspects++
             if(choice.optional && selected.id==="none"){closed=true;continue}
-            visit(selected,key+"-"+value)
+            visit(selected,key+"-"+value,owner)
         }
     }
     visit(root,prefix)
@@ -112,7 +119,8 @@ export function chooseOrigin({pick,level,classId,defaultRace,races,scores={},enh
         }
         scores=chosen
     }
-    const parts=resolveParts(race,id,pick,level,{defer,decisions,enhanced})
+    const spellOwners=new Map()
+    const parts=resolveParts(race,id,pick,level,{defer,decisions,enhanced,spellOwners})
     if(race.inherit)parts.push(heritage(pick,level))
     const asi=scoresFor(parts,id,pick,scores)
     for(const {key,choice} of defer){
@@ -121,7 +129,7 @@ export function chooseOrigin({pick,level,classId,defaultRace,races,scores={},enh
         decisions.gift=gift
         parts.push(allowed.find(o=>o.id===gift))
     }
-    const result={source,id,race,parts,scores,asi,decisions,speed:{},senses:{},languages:[]}
+    const result={source,id,race,parts,scores,asi,decisions,spellOwners,speed:{},senses:{},languages:[]}
     for(const p of parts){
         if(p.size)result.size=p.size
         if(p.type)result.type=p.type

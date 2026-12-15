@@ -13,6 +13,8 @@ def main():
                         help="Exercise these levels in the class and race matrix")
     parser.add_argument("--rounds", type=int, default=3, choices=range(0, 101), metavar="0..100",
                         help="Maximum rounds per fight, 0 only builds and reloads")
+    parser.add_argument("--main-packs", type=Path, metavar="PATH",
+                        help="Check Main sources and replay encounters from temporary copies of a world's packs")
     parser.add_argument("--feats", action="store_true", help="Build a legal example for every available Rebreya feat")
     parser.add_argument("--variants", action="store_true", help="Exercise each individual nested choice")
     parser.add_argument("--consumables", action="store_true", help="Build every spell gem and spellwrought tattoo")
@@ -20,6 +22,7 @@ def main():
     parser.add_argument("--benchmark", action="store_true", help="Time the default SRD workflow and hash its outcomes")
     parser.add_argument("--json", action="store_true", help="Print the full catalogue with evidence paths")
     args = parser.parse_args()
+    folder = args.main_packs.resolve() if args.main_packs is not None else None
     os.chdir(Path(__file__).resolve().parents[1])
     os.environ.update(UV_THREADPOOL_SIZE="1", OMP_NUM_THREADS="1", OPENBLAS_NUM_THREADS="1")
     check = preflight(limit_windows) if os.name == "nt" else lambda: None
@@ -39,6 +42,8 @@ def main():
             raise SystemExit(result.returncode)
 
     run("audit", *(["--json"] if args.json else []))
+    if folder is not None:
+        run("packs", folder, args.rounds)
     if args.benchmark:
         run("benchmark")
     if args.feats:

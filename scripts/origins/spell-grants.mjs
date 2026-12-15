@@ -99,7 +99,7 @@ export function chooseGrantedSpells(ctx,entry){
 
 export function originSpells(ctx,sources,makeId){
     const {actor,level,catalog,pick,origin}=ctx
-    for(const {parts,parent,entry} of sources){
+    for(const {parts,parent,entry,traits} of sources){
         const grants=parts.flatMap(p=>p.spells??[]).filter(g=>(g.at??1)<=level)
         const questions=spellQuestions(parts)
         if(entry)faithSpells(ctx,entry,grants,questions)
@@ -126,8 +126,11 @@ export function originSpells(ctx,sources,makeId){
             }
             const ability=g.ability==="choose"?chosen:g.ability==="hunter"?
                 origin.effects.find(e=>e.key==="hunter-base")?.ability??"wis":g.ability
-            const method=g.slots && !g.uses && template.system.level?(ctx.classId==="warlock"?"pact":"spell"):"innate"
-            const item=configure(structuredClone(template),parent,method,2,ability)
+            // Innate disables dnd5e's slot check. The forward Activity alone uses a charge.
+            const method=g.slots && template.system.level?(ctx.classId==="warlock"?"pact":"spell"):"innate"
+            const part=parts.findIndex(p=>p.spells?.includes(g))
+            const owner=traits?.get(origin.spellOwners.get(parts[part]))??parent
+            const item=configure(structuredClone(template),owner,method,2,ability)
             delete item.folder
             delete item.ownership
             item._id=makeId(path+"-"+i+"-"+g.id)
@@ -142,8 +145,8 @@ export function originSpells(ctx,sources,makeId){
             }else tune(item,g,level)
             if(g.gem)loadGem(item,g.gem)
             if(g.tattoo)loadTattoo(item,g.tattoo)
-            const part=parts.findIndex(p=>p.spells?.includes(g))
             ;(item.flags??={})["rebreya-gen"]={...item.flags["rebreya-gen"],origin:{source:origin.source,id:origin.id,role:"spell",parent:parent._id,
+                ...owner!==parent&&{trait:owner._id},
                 grant:g.id,...part>=0&&{part},...g.at>1&&{at:g.at},...g.answer&&{answer:g.answer},
                 ...g.gem&&{gem:g.gem},...g.tattoo&&{tattoo:g.tattoo},slots:!!g.slots,self:!!g.self,mode:g.mode,target:g.target,noSun:g.noSun,...g.concentration===false&&{noConcentration:true}}}
             if(origin.report){

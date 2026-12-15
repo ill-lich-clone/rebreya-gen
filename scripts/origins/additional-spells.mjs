@@ -37,6 +37,7 @@ const definitions={
 }
 export const extraSpellRule=id=>Object.hasOwn(definitions,id)?definitions[id][6]:undefined
 
+export const additionalSchool=id=>Object.hasOwn(definitions,id)?definitions[id][3]:undefined
 export function additionalSpell(id){
     if(!Object.hasOwn(definitions,id))return
     const [number,name,level,school,range,components,rule]=definitions[id]

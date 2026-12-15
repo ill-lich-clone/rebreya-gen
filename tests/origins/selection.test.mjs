@@ -1,4 +1,5 @@
 import test from "node:test"
+import {readFileSync} from "node:fs"
 import assert from "node:assert/strict"
 
 import {chooseOrigin} from "../../scripts/origins/selection.mjs"
@@ -276,4 +277,11 @@ test("Две специализации ремесленника разреша�
     assert.equal(selected.flatMap(x=>x.parts).reduce((v,p)=>v+(p.craftIncome??0),0),2)
     assert.deepEqual(selected.map(x=>[x.decisions.first,x.decisions.second]),[["armor","instrument"],["weapon","potion"]])
     assert.ok(!c.pools["minor-6-"+id(399)+"-specialty-craft-first"].includes("instrument"))
+})
+
+test("Справка отмечает исключения к повышению характеристики при обмене младшей черты",()=>{
+    const manual=readFileSync(new URL("../../docs/origins.md",import.meta.url),"utf8")
+    const exceptions=[...feats.values()].filter(f=>f.keepRacialAbility)
+    assert.ok(exceptions.length)
+    for(const f of exceptions)assert.ok(manual.includes(f.name),f.name)
 })

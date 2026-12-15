@@ -1,20 +1,20 @@
 {
-  "checked": "2026-12-15T04:52:59+00:00",
+  "checked": "2026-12-15T23:01:27+00:00",
   "foundry": "14.369",
-  "gen": "1.7.85",
+  "gen": "1.8.0",
   "main": "1.6.54",
   "system": "6.0.6",
-  "codeHash": "18c5d8636952b98306a7e5274510e013a8ab743783390727739c05b1fa4b5868",
+  "codeHash": "8c5d8a7927e5704dfbf304209d10d72f9180b43a4d38187e9832b1e8f1741533",
   "tests": {
-    "total": 3362,
-    "passed": 3362,
+    "total": 4230,
+    "passed": 4230,
     "failed": 0,
     "cancelled": 0,
     "skipped": 0,
     "todo": 0,
     "failures": []
   },
-  "fingerprint": "0e37d73898e2e4d1d81defb95fbccd65f5897b160c5f7bc22c3ab5b7cc561a9d",
+  "fingerprint": "53ee19e70b8673b397c2375de73b8bf941b0067fae9e48f7fa79fa2cd3c83225",
   "summonBaseline": {
     "profiles": 117,
     "defence": 3,
@@ -5013,10 +5013,10 @@
   "bestiaryBaseline": {
     "actors": 337,
     "action": 960,
-    "spell": 248,
-    "outside": 61,
+    "spell": 249,
+    "outside": 60,
     "excluded": 4,
-    "hash": "1bc4875ec7d7c3abee158d8eab8d12c908151ab278961d943cec6a0f9ec5ba03"
+    "hash": "b5f1783aeaaa9d09920e9cb10f4ea12ff62f7b8f2457bbe547a12bb950b39936"
   },
   "bestiaryChecks": [
     {
@@ -6428,8 +6428,8 @@
         {
           "id": "kjmjY0zlE6IEiQVL",
           "key": "mending",
-          "type": "outside",
-          "mapped": false
+          "type": "spell",
+          "mapped": true
         },
         {
           "id": "MUO1uYN7JR1hm4dR",
@@ -17367,8 +17367,8 @@
       "type": "spell",
       "level": 0,
       "context": "spell",
-      "status": "noncombat",
-      "reason": "Путешествие, предметы или подготовка вне сражения"
+      "status": "partial",
+      "reason": "Только Лечащая машина. Требуется минута непрерывного сотворения и Кость Хитов цели. Ремонт предметов вне боя."
     },
     {
       "id": "icZokbgV1jIMpNCv",
@@ -24245,7 +24245,7 @@
         "used": [
           "srd-pybg5MNc3lkerH4Y"
         ],
-        "alternatives": 21,
+        "alternatives": 23,
         "decisions": [
           {
             "key": "blight",
@@ -24371,7 +24371,7 @@
         "used": [
           "srd-qHQNgvJmuP9l3iPA"
         ],
-        "alternatives": 18,
+        "alternatives": 20,
         "decisions": [
           {
             "key": "burning-hands",
@@ -24430,7 +24430,7 @@
         "used": [
           "srd-qHQNgvJmuP9l3iPA"
         ],
-        "alternatives": 11,
+        "alternatives": 13,
         "decisions": [
           {
             "key": "burning-hands",
@@ -24562,7 +24562,7 @@
         "used": [
           "srd-qHQNgvJmuP9l3iPA"
         ],
-        "alternatives": 7,
+        "alternatives": 8,
         "decisions": [
           {
             "key": "burning-hands",
@@ -24757,7 +24757,7 @@
         "used": [
           "srd-QbTxN5dWIbYZ4jLU-empowered-spell"
         ],
-        "alternatives": 38,
+        "alternatives": 40,
         "decisions": [
           {
             "key": "chain-lightning",
@@ -25061,7 +25061,7 @@
         "used": [
           "srd-LWTUqKkUQdMAmOe0"
         ],
-        "alternatives": 7,
+        "alternatives": 8,
         "decisions": [
           {
             "key": "color-spray",
@@ -26374,7 +26374,7 @@
         "used": [
           "srd-QbTxN5dWIbYZ4jLU-empowered-spell"
         ],
-        "alternatives": 41,
+        "alternatives": 43,
         "decisions": [
           {
             "key": "chain-lightning",
@@ -26552,7 +26552,7 @@
         "used": [
           "srd-A4RsPuSvB9wFtz1j"
         ],
-        "alternatives": 21,
+        "alternatives": 23,
         "decisions": [
           {
             "key": "dimension-door",
@@ -27006,7 +27006,7 @@
           "srd-3647zjKSE9zFwOXc",
           "srd-HPvZm8YJO91k6Qdg-empowered-spell"
         ],
-        "alternatives": 45,
+        "alternatives": 47,
         "decisions": [
           {
             "key": "dragon-wings",
@@ -27199,7 +27199,7 @@
           "srd-3647zjKSE9zFwOXc",
           "srd-HPvZm8YJO91k6Qdg-distant-spell"
         ],
-        "alternatives": 45,
+        "alternatives": 47,
         "decisions": [
           {
             "key": "dragon-wings",
@@ -27322,7 +27322,7 @@
         "used": [
           "srd-qHQNgvJmuP9l3iPA"
         ],
-        "alternatives": 11,
+        "alternatives": 13,
         "decisions": [
           {
             "key": "burning-hands",
@@ -27899,7 +27899,7 @@
         "used": [
           "srd-7e3QXF10hLNDEdr6"
         ],
-        "alternatives": 7,
+        "alternatives": 8,
         "decisions": [
           {
             "key": "false-life",
@@ -29122,7 +29122,7 @@
           "srd-3647zjKSE9zFwOXc",
           "srd-XbwGq5kDJNvAxNXV"
         ],
-        "alternatives": 52,
+        "alternatives": 54,
         "decisions": [
           {
             "key": "dragon-wings",
@@ -29829,7 +29829,7 @@
         "used": [
           "srd-FSMy6VAjDnXY9vWz"
         ],
-        "alternatives": 11,
+        "alternatives": 13,
         "decisions": [
           {
             "key": "gust-of-wind",
@@ -29956,7 +29956,7 @@
         "used": [
           "srd-qHQNgvJmuP9l3iPA"
         ],
-        "alternatives": 18,
+        "alternatives": 20,
         "decisions": [
           {
             "key": "burning-hands",
@@ -30693,7 +30693,7 @@
         "used": [
           "srd-qHQNgvJmuP9l3iPA"
         ],
-        "alternatives": 21,
+        "alternatives": 23,
         "decisions": [
           {
             "key": "burning-hands",
@@ -30757,7 +30757,7 @@
           "srd-3647zjKSE9zFwOXc",
           "srd-HPvZm8YJO91k6Qdg-empowered-spell"
         ],
-        "alternatives": 45,
+        "alternatives": 47,
         "decisions": [
           {
             "key": "dragon-wings",
@@ -31209,7 +31209,7 @@
         "used": [
           "srd-MRxldJd6C4bsBo3O"
         ],
-        "alternatives": 11,
+        "alternatives": 13,
         "decisions": [
           {
             "key": "levitate",
@@ -31451,7 +31451,7 @@
         "used": [
           "srd-CKZTpZlxj7hjjo2H"
         ],
-        "alternatives": 7,
+        "alternatives": 8,
         "decisions": [
           {
             "key": "mage-armor",
@@ -31629,7 +31629,7 @@
         "used": [
           "srd-41JIhpDyM9Anm7cs"
         ],
-        "alternatives": 7,
+        "alternatives": 8,
         "decisions": [
           {
             "key": "magic-missile",
@@ -32115,6 +32115,69 @@
       }
     },
     {
+      "key": "mending",
+      "uuid": "Compendium.dnd5e.spells.Item.kjmjY0zlE6IEiQVL",
+      "level": 0,
+      "triggered": true,
+      "issues": [],
+      "slot": "action",
+      "ai": {
+        "selected": false,
+        "candidates": [
+          "srd-kjmjY0zlE6IEiQVL"
+        ],
+        "used": [
+          "Actor.wizard20.Item.WmTpVLcSdZVoDrWA.Activity.dnd5eactivity000"
+        ],
+        "alternatives": 1,
+        "decisions": [
+          {
+            "key": "attack",
+            "kind": "basic",
+            "slot": 0,
+            "spent": 0
+          }
+        ],
+        "costVerified": true,
+        "issues": []
+      },
+      "turns": 10,
+      "observed": [
+        "healing"
+      ],
+      "spent": {},
+      "situational": {
+        "selected": false,
+        "candidates": [
+          "srd-kjmjY0zlE6IEiQVL"
+        ],
+        "used": [
+          "srd-0ScXCaYzzyhWZttx",
+          "Actor.druid1.Item.mzogRoFZkIMPl0Hc.Activity.dnd5eactivity000"
+        ],
+        "alternatives": 6,
+        "decisions": [
+          {
+            "key": "shillelagh",
+            "kind": "spell",
+            "slot": 0,
+            "spent": 0
+          },
+          {
+            "key": "attack",
+            "kind": "basic",
+            "slot": 0,
+            "spent": 0
+          }
+        ],
+        "costVerified": true,
+        "issues": [],
+        "classId": "druid",
+        "level": 1,
+        "itemSource": "Compendium.dnd5e.spells.Item.kjmjY0zlE6IEiQVL"
+      }
+    },
+    {
       "key": "meteor-swarm",
       "uuid": "Compendium.dnd5e.spells.Item.mF52ldF79Cr7wfQo",
       "level": 9,
@@ -32273,7 +32336,7 @@
         "used": [
           "srd-qHQNgvJmuP9l3iPA"
         ],
-        "alternatives": 7,
+        "alternatives": 8,
         "decisions": [
           {
             "key": "burning-hands",
@@ -32450,7 +32513,7 @@
         "used": [
           "srd-qHQNgvJmuP9l3iPA"
         ],
-        "alternatives": 11,
+        "alternatives": 13,
         "decisions": [
           {
             "key": "burning-hands",
@@ -32945,7 +33008,7 @@
         "used": [
           "srd-qHQNgvJmuP9l3iPA"
         ],
-        "alternatives": 7,
+        "alternatives": 8,
         "decisions": [
           {
             "key": "burning-hands",
@@ -33258,7 +33321,7 @@
         "used": [
           "srd-QbTxN5dWIbYZ4jLU-empowered-spell"
         ],
-        "alternatives": 41,
+        "alternatives": 43,
         "decisions": [
           {
             "key": "chain-lightning",
@@ -33816,7 +33879,7 @@
         "used": [
           "srd-qHQNgvJmuP9l3iPA"
         ],
-        "alternatives": 7,
+        "alternatives": 8,
         "decisions": [
           {
             "key": "burning-hands",
@@ -34447,7 +34510,7 @@
         "used": [
           "srd-qHQNgvJmuP9l3iPA"
         ],
-        "alternatives": 11,
+        "alternatives": 13,
         "decisions": [
           {
             "key": "burning-hands",
@@ -34968,7 +35031,7 @@
         "used": [
           "srd-KkTW5WHbmwInMvyL"
         ],
-        "alternatives": 7,
+        "alternatives": 8,
         "decisions": [
           {
             "key": "minor-illusion",
@@ -35028,7 +35091,7 @@
         "used": [
           "srd-KkTW5WHbmwInMvyL"
         ],
-        "alternatives": 7,
+        "alternatives": 8,
         "decisions": [
           {
             "key": "minor-illusion",
@@ -35088,7 +35151,7 @@
         "used": [
           "srd-qHQNgvJmuP9l3iPA"
         ],
-        "alternatives": 18,
+        "alternatives": 20,
         "decisions": [
           {
             "key": "burning-hands",
@@ -35150,7 +35213,7 @@
         "used": [
           "srd-qHQNgvJmuP9l3iPA"
         ],
-        "alternatives": 18,
+        "alternatives": 20,
         "decisions": [
           {
             "key": "burning-hands",
@@ -35340,7 +35403,7 @@
         "used": [
           "srd-qHQNgvJmuP9l3iPA"
         ],
-        "alternatives": 11,
+        "alternatives": 13,
         "decisions": [
           {
             "key": "burning-hands",
@@ -36178,7 +36241,7 @@
         "used": [
           "srd-WTbOQBsarsL1LuXJ"
         ],
-        "alternatives": 7,
+        "alternatives": 8,
         "decisions": [
           {
             "key": "thunderwave",
@@ -36568,7 +36631,7 @@
         "used": [
           "srd-qHQNgvJmuP9l3iPA"
         ],
-        "alternatives": 7,
+        "alternatives": 8,
         "decisions": [
           {
             "key": "burning-hands",
@@ -37277,7 +37340,7 @@
         "used": [
           "srd-qHQNgvJmuP9l3iPA"
         ],
-        "alternatives": 18,
+        "alternatives": 20,
         "decisions": [
           {
             "key": "burning-hands",
@@ -53631,7 +53694,8 @@
         "Compendium.dnd5e.spells.Item.A3q2gTNqG6fvNGrv"
       ],
       "presetLimits": [
-        "Compendium.dnd5e.spells.Item.MUO1uYN7JR1hm4dR"
+        "Compendium.dnd5e.spells.Item.MUO1uYN7JR1hm4dR",
+        "Compendium.dnd5e.spells.Item.kjmjY0zlE6IEiQVL"
       ],
       "presetVerified": true,
       "winner": "enemy",
@@ -53698,7 +53762,8 @@
         "Compendium.dnd5e.spells.Item.z1mx84ONwkXKUZd7"
       ],
       "presetLimits": [
-        "Compendium.dnd5e.spells.Item.MUO1uYN7JR1hm4dR"
+        "Compendium.dnd5e.spells.Item.MUO1uYN7JR1hm4dR",
+        "Compendium.dnd5e.spells.Item.kjmjY0zlE6IEiQVL"
       ],
       "presetVerified": true,
       "winner": "enemy",
@@ -53803,7 +53868,8 @@
         "Compendium.dnd5e.classfeatures.Item.DZpAa3LzMNBexbmX"
       ],
       "presetLimits": [
-        "Compendium.dnd5e.spells.Item.MUO1uYN7JR1hm4dR"
+        "Compendium.dnd5e.spells.Item.MUO1uYN7JR1hm4dR",
+        "Compendium.dnd5e.spells.Item.kjmjY0zlE6IEiQVL"
       ],
       "presetVerified": true,
       "winner": "party",
@@ -53921,7 +53987,8 @@
         "Compendium.dnd5e.classfeatures.Item.DZpAa3LzMNBexbmX"
       ],
       "presetLimits": [
-        "Compendium.dnd5e.spells.Item.MUO1uYN7JR1hm4dR"
+        "Compendium.dnd5e.spells.Item.MUO1uYN7JR1hm4dR",
+        "Compendium.dnd5e.spells.Item.kjmjY0zlE6IEiQVL"
       ],
       "presetVerified": true,
       "winner": "party",
@@ -54020,7 +54087,8 @@
         "Compendium.dnd5e.classfeatures.Item.DZpAa3LzMNBexbmX"
       ],
       "presetLimits": [
-        "Compendium.dnd5e.spells.Item.MUO1uYN7JR1hm4dR"
+        "Compendium.dnd5e.spells.Item.MUO1uYN7JR1hm4dR",
+        "Compendium.dnd5e.spells.Item.kjmjY0zlE6IEiQVL"
       ],
       "presetVerified": true,
       "winner": "party",
@@ -54131,7 +54199,8 @@
         "Compendium.dnd5e.classfeatures.Item.DZpAa3LzMNBexbmX"
       ],
       "presetLimits": [
-        "Compendium.dnd5e.spells.Item.MUO1uYN7JR1hm4dR"
+        "Compendium.dnd5e.spells.Item.MUO1uYN7JR1hm4dR",
+        "Compendium.dnd5e.spells.Item.kjmjY0zlE6IEiQVL"
       ],
       "presetVerified": true,
       "winner": "party",
@@ -54245,7 +54314,8 @@
         "Compendium.dnd5e.classfeatures.Item.DZpAa3LzMNBexbmX"
       ],
       "presetLimits": [
-        "Compendium.dnd5e.spells.Item.MUO1uYN7JR1hm4dR"
+        "Compendium.dnd5e.spells.Item.MUO1uYN7JR1hm4dR",
+        "Compendium.dnd5e.spells.Item.kjmjY0zlE6IEiQVL"
       ],
       "presetVerified": true,
       "winner": "party",
@@ -54346,7 +54416,8 @@
         "Compendium.dnd5e.classfeatures.Item.DZpAa3LzMNBexbmX"
       ],
       "presetLimits": [
-        "Compendium.dnd5e.spells.Item.MUO1uYN7JR1hm4dR"
+        "Compendium.dnd5e.spells.Item.MUO1uYN7JR1hm4dR",
+        "Compendium.dnd5e.spells.Item.kjmjY0zlE6IEiQVL"
       ],
       "presetVerified": true,
       "winner": "party",
@@ -54438,7 +54509,8 @@
         "Compendium.dnd5e.classfeatures.Item.DZpAa3LzMNBexbmX"
       ],
       "presetLimits": [
-        "Compendium.dnd5e.spells.Item.MUO1uYN7JR1hm4dR"
+        "Compendium.dnd5e.spells.Item.MUO1uYN7JR1hm4dR",
+        "Compendium.dnd5e.spells.Item.kjmjY0zlE6IEiQVL"
       ],
       "presetVerified": true,
       "winner": "party",
@@ -54512,7 +54584,8 @@
         "Compendium.dnd5e.classfeatures.Item.IWpe0Y9uAStHGiH1"
       ],
       "presetLimits": [
-        "Compendium.dnd5e.spells.Item.MUO1uYN7JR1hm4dR"
+        "Compendium.dnd5e.spells.Item.MUO1uYN7JR1hm4dR",
+        "Compendium.dnd5e.spells.Item.kjmjY0zlE6IEiQVL"
       ],
       "presetVerified": true,
       "winner": "party",
@@ -54588,7 +54661,8 @@
         "Compendium.dnd5e.classfeatures.Item.IWpe0Y9uAStHGiH1"
       ],
       "presetLimits": [
-        "Compendium.dnd5e.spells.Item.MUO1uYN7JR1hm4dR"
+        "Compendium.dnd5e.spells.Item.MUO1uYN7JR1hm4dR",
+        "Compendium.dnd5e.spells.Item.kjmjY0zlE6IEiQVL"
       ],
       "presetVerified": true,
       "winner": "party",
@@ -54676,7 +54750,8 @@
         "Compendium.dnd5e.classfeatures.Item.IWpe0Y9uAStHGiH1"
       ],
       "presetLimits": [
-        "Compendium.dnd5e.spells.Item.MUO1uYN7JR1hm4dR"
+        "Compendium.dnd5e.spells.Item.MUO1uYN7JR1hm4dR",
+        "Compendium.dnd5e.spells.Item.kjmjY0zlE6IEiQVL"
       ],
       "presetVerified": true,
       "winner": "party",
@@ -54764,7 +54839,8 @@
         "Compendium.dnd5e.classfeatures.Item.IWpe0Y9uAStHGiH1"
       ],
       "presetLimits": [
-        "Compendium.dnd5e.spells.Item.MUO1uYN7JR1hm4dR"
+        "Compendium.dnd5e.spells.Item.MUO1uYN7JR1hm4dR",
+        "Compendium.dnd5e.spells.Item.kjmjY0zlE6IEiQVL"
       ],
       "presetVerified": true,
       "winner": "party",
@@ -54887,7 +54963,8 @@
         "Compendium.dnd5e.classfeatures.Item.IWpe0Y9uAStHGiH1"
       ],
       "presetLimits": [
-        "Compendium.dnd5e.spells.Item.MUO1uYN7JR1hm4dR"
+        "Compendium.dnd5e.spells.Item.MUO1uYN7JR1hm4dR",
+        "Compendium.dnd5e.spells.Item.kjmjY0zlE6IEiQVL"
       ],
       "presetVerified": true,
       "winner": "party",
@@ -54989,7 +55066,8 @@
         "Compendium.dnd5e.classfeatures.Item.IWpe0Y9uAStHGiH1"
       ],
       "presetLimits": [
-        "Compendium.dnd5e.spells.Item.MUO1uYN7JR1hm4dR"
+        "Compendium.dnd5e.spells.Item.MUO1uYN7JR1hm4dR",
+        "Compendium.dnd5e.spells.Item.kjmjY0zlE6IEiQVL"
       ],
       "presetVerified": true,
       "winner": "party",
@@ -55091,7 +55169,8 @@
         "Compendium.dnd5e.classfeatures.Item.IWpe0Y9uAStHGiH1"
       ],
       "presetLimits": [
-        "Compendium.dnd5e.spells.Item.MUO1uYN7JR1hm4dR"
+        "Compendium.dnd5e.spells.Item.MUO1uYN7JR1hm4dR",
+        "Compendium.dnd5e.spells.Item.kjmjY0zlE6IEiQVL"
       ],
       "presetVerified": true,
       "winner": "party",
@@ -55195,7 +55274,8 @@
         "Compendium.dnd5e.classfeatures.Item.tQxlKyAx9sgPrbgj"
       ],
       "presetLimits": [
-        "Compendium.dnd5e.spells.Item.MUO1uYN7JR1hm4dR"
+        "Compendium.dnd5e.spells.Item.MUO1uYN7JR1hm4dR",
+        "Compendium.dnd5e.spells.Item.kjmjY0zlE6IEiQVL"
       ],
       "presetVerified": true,
       "winner": "party",
@@ -55299,7 +55379,8 @@
         "Compendium.dnd5e.classfeatures.Item.tQxlKyAx9sgPrbgj"
       ],
       "presetLimits": [
-        "Compendium.dnd5e.spells.Item.MUO1uYN7JR1hm4dR"
+        "Compendium.dnd5e.spells.Item.MUO1uYN7JR1hm4dR",
+        "Compendium.dnd5e.spells.Item.kjmjY0zlE6IEiQVL"
       ],
       "presetVerified": true,
       "winner": "party",
@@ -55403,7 +55484,8 @@
         "Compendium.dnd5e.classfeatures.Item.tQxlKyAx9sgPrbgj"
       ],
       "presetLimits": [
-        "Compendium.dnd5e.spells.Item.MUO1uYN7JR1hm4dR"
+        "Compendium.dnd5e.spells.Item.MUO1uYN7JR1hm4dR",
+        "Compendium.dnd5e.spells.Item.kjmjY0zlE6IEiQVL"
       ],
       "presetVerified": true,
       "winner": "party",
@@ -55520,7 +55602,8 @@
         "Compendium.dnd5e.classfeatures.Item.tQxlKyAx9sgPrbgj"
       ],
       "presetLimits": [
-        "Compendium.dnd5e.spells.Item.MUO1uYN7JR1hm4dR"
+        "Compendium.dnd5e.spells.Item.MUO1uYN7JR1hm4dR",
+        "Compendium.dnd5e.spells.Item.kjmjY0zlE6IEiQVL"
       ],
       "presetVerified": true,
       "winner": "party",
@@ -60309,7 +60392,7 @@
           "srd-3647zjKSE9zFwOXc",
           "srd-QbTxN5dWIbYZ4jLU-empowered-spell"
         ],
-        "alternatives": 56,
+        "alternatives": 58,
         "decisions": [
           {
             "key": "dragon-wings",
@@ -60336,7 +60419,7 @@
           "srd-3647zjKSE9zFwOXc",
           "srd-mF52ldF79Cr7wfQo-empowered-spell"
         ],
-        "alternatives": 56,
+        "alternatives": 58,
         "decisions": [
           {
             "key": "dragon-wings",
@@ -60392,7 +60475,7 @@
           "srd-3647zjKSE9zFwOXc",
           "srd-QbTxN5dWIbYZ4jLU-empowered-spell"
         ],
-        "alternatives": 56,
+        "alternatives": 58,
         "decisions": [
           {
             "key": "dragon-wings",
@@ -60419,7 +60502,7 @@
           "srd-3647zjKSE9zFwOXc",
           "srd-QbTxN5dWIbYZ4jLU-empowered-spell"
         ],
-        "alternatives": 56,
+        "alternatives": 58,
         "decisions": [
           {
             "key": "dragon-wings",
@@ -89810,13 +89893,13 @@
   "progress": {
     "combat": {
       "count": 362,
-      "total": 396,
-      "percent": 91.4
+      "total": 397,
+      "percent": 91.2
     },
     "spells": {
       "count": 201,
-      "total": 234,
-      "percent": 85.9
+      "total": 235,
+      "percent": 85.5
     },
     "features": {
       "count": 161,
@@ -89825,12 +89908,12 @@
     },
     "outside": {
       "choice": 47,
-      "noncombat": 106,
+      "noncombat": 105,
       "excluded": 4
     },
     "inventory": {
       "count": 1727,
-      "total": 1955,
+      "total": 1956,
       "percent": 88.3
     },
     "bestiaryActors": 337,
@@ -89842,11 +89925,11 @@
       "percent": 95.4
     },
     "bestiarySpells": {
-      "count": 248,
-      "total": 248,
+      "count": 249,
+      "total": 249,
       "percent": 100
     },
-    "bestiaryOutside": 61,
+    "bestiaryOutside": 60,
     "bestiaryExcluded": 4,
     "pendingBestiary": [
       {
@@ -90227,6 +90310,12 @@
         "status": "partial"
       },
       {
+        "uuid": "Compendium.dnd5e.spells.Item.kjmjY0zlE6IEiQVL",
+        "key": "mending",
+        "type": "spell",
+        "status": "partial"
+      },
+      {
         "uuid": "Compendium.dnd5e.spells.Item.d9MwcXi7Il3HROXd",
         "key": "passwall",
         "type": "spell",
@@ -90371,8 +90460,8 @@
     },
     "presets": {
       "count": 4059,
-      "total": 4253,
-      "percent": 95.4
+      "total": 4273,
+      "percent": 95
     },
     "presetCount": 240,
     "presetPartial": [
@@ -90400,6 +90489,14 @@
         "builds": 20,
         "classes": [
           "druid"
+        ]
+      },
+      {
+        "uuid": "Compendium.dnd5e.spells.Item.kjmjY0zlE6IEiQVL",
+        "key": "mending",
+        "builds": 20,
+        "classes": [
+          "sorcerer"
         ]
       },
       {
@@ -91415,8 +91512,8 @@
     },
     "spellDecisions": {
       "count": 177,
-      "total": 230,
-      "percent": 77
+      "total": 231,
+      "percent": 76.6
     },
     "featureDecisions": {
       "count": 6,
@@ -91430,8 +91527,8 @@
     },
     "spellSituations": {
       "count": 43,
-      "total": 230,
-      "percent": 18.7
+      "total": 231,
+      "percent": 18.6
     },
     "featureSituations": {
       "count": 14,
@@ -91444,8 +91541,8 @@
       "percent": 1.9
     },
     "spellRuns": {
-      "count": 234,
-      "total": 234,
+      "count": 235,
+      "total": 235,
       "percent": 100
     },
     "featureRuns": {
@@ -91456,7 +91553,7 @@
   },
   "blockers": [
     "Локальные ограничения в сборках — 147",
-    "Заклинания с неполными или неизвестными правилами — 33",
+    "Заклинания с неполными или неизвестными правилами — 34",
     "Умения с неполными или неизвестными правилами — 1",
     "Требуют разбора Cast — 25",
     "Нет актуального подтверждения — эффекты правил и тактика",

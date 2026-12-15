@@ -90,18 +90,32 @@ export function giveTreats(ctx,Action){
     serve(ctx,(t,r,index)=>t.actions.push(new Action(dataFor(t,treats.treat,r,index,""))))
 }
 
-export function validOriginAction(actor,a){
+// Compare plain preset data with the same normalized model used by combat.
+// JSON drops undefined properties and object key order is immaterial.
+function sameActionData(value,model){
+    if(value===model)return true
+    if(!value || !model || typeof value!=="object" || typeof model!=="object")return false
+    if(Array.isArray(model))return Array.isArray(value) && value.length===model.length &&
+        model.every((v,i)=>sameActionData(value[i],v))
+    if(Array.isArray(value))return false
+    for(const name of Object.keys(value))
+        if(!Object.hasOwn(model,name) || !sameActionData(value[name],model[name]))return false
+    for(const name of Object.keys(model))
+        if(model[name]!==undefined && !Object.hasOwn(value,name))return false
+    return true
+}
+
+export function validOriginAction(actor,a,Action){
     const s=a.srd
     if(!s || s.originKey===undefined)return s?.key!=="origin"
     if(s.originKey==="treat" || !Object.hasOwn(powers(),s.originKey) || !Number.isInteger(s.originIndex))return false
     const p=powers()[s.originKey],r=entry(actor,s.originKey,s.originIndex)
     if(!r || !variants(p,r,actor).includes(s.originVariant))return false
     const expected=dataFor(actor,p,r,s.originIndex,s.originVariant)
-    if(!expected || a.type!==expected.type || a.actionSlot!==expected.actionSlot || s.key!==expected.srd.key ||
-        a.sourceId!==r.owner || !Array.isArray(a.costs) || a.costs.length!==expected.costs.length)return false
-    for(const field of ["range","saveDC","saveAbility","areaSize","areaWidth","aoeShape","isAoE","healingFormula","damageFormula","damageType"])
-        if(expected[field]!==undefined && a[field]!==expected[field])return false
-    return expected.costs.every((x,i)=>x.key===a.costs[i]?.key && x.cost===a.costs[i].cost)
+    if(!expected)return false
+    const model=new Action(expected)
+    if(a.disabled===true)model.disabled=true
+    return sameActionData(a,model)
 }
 
 function ready(ctx,p,r){

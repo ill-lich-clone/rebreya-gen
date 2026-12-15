@@ -1,3 +1,4 @@
+import {needsSpell} from "./spell-requirements.mjs"
 import {remainingTraining} from "./weapon-training.mjs"
 import {featById,rebreyaFeats} from "./feats.mjs"
 import {abilityOptions,option,optionToggle,proficiency,resolveParts} from "./selection.mjs"
@@ -27,11 +28,11 @@ export function hasPartner(list,ix){
     const track=partnerTrack(ix)
     return !!track && list?.some(f=>f.ix===342 && f.decisions?.partner===track)
 }
-function matches(r,s,ix){
+function matches(r,s,ix,checkLater){
     if(!r)return true
     if(r.level>s.level || r.gm && !s.gm || r.firearm && !s.firearm || r.died && !s.died)return false
     if(r.magic && !s.magic || r.prepares && !s.prepares || r.spellcasting && !s.spellcasting ||
-       r.summon && !s.summon || r.flight && !s.flight || r.naturalWeapon && !s.naturalWeapon)return false
+       r.flight && !s.flight || r.naturalWeapon && !s.naturalWeapon)return false
     if(r.abilities && !meets(s.abilities,r.abilities) || r.anyAbility && !meets(s.abilities,r.anyAbility,true))return false
     if(r.skills?.some(k=>!(s.skills?.[k]>0)) || r.skillBonus && !meets(s.skillBonus,r.skillBonus,true))return false
     if(r.excludedClass && hasClass(s,r.excludedClass))return false
@@ -41,13 +42,13 @@ function matches(r,s,ix){
     if(r.feats?.some(other=>!has(s,other) && !(other===963 && hasPartner(s.feats,ix))) || r.exclude?.some(ix=>has(s,ix)))return false
     if(r.armor && !s.armor?.includes(r.armor) || r.weapon && !s.weapons?.includes(r.weapon))return false
     if(r.tool && !(r.tool==="any"?s.tools?.length:s.tools?.includes(r.tool)))return false
-    if(r.spell && !s.spells?.includes(r.spell) || r.school && !s.schools?.includes(r.school))return false
+    if(!checkLater && needsSpell(r,s))return false
     if(r.originEffect && !s.effects?.includes(r.originEffect))return false
     return !r.anyOf || r.anyOf.some(one=>matches(one,s))
 }
 
-export function eligibleFeat(f,s){
-    if(f?.status!=="active" || !matches(f.requires,s,f.ix))return false
+export function eligibleFeat(f,s,checkLater){
+    if(f?.status!=="active" || !matches(f.requires,s,f.ix,checkLater))return false
     if(s.oneShot && [1838,2148].includes(f.ix))return false
     if(knights.includes(f.ix) && knights.some(ix=>has(s,ix)))return false
     if(f.masterTraining && s.weapons){
@@ -68,6 +69,7 @@ export function eligibleFeat(f,s){
         if(f.choices[0].options.filter(o=>!used(s,f,f.choices[0].id,o.id)).length<needed)return false
     }
     if(f.limit && f.choices?.some(c=>c.options.every(o=>used(s,f,c.id,o.id))))return false
+    if(checkLater && needsSpell(f.requires,s))checkLater.push(f)
     return true
 }
 
@@ -128,7 +130,9 @@ function take(ctx,book,at,key,label,cost,skip){
     state.level=at
     state.cost=cost
     ctx.refreshFeats?.(at)
-    const pool=book.filter(f=>eligibleFeat(f,state)).map(f=>names.get(f.id))
+    const checkLater=ctx.spellChecks && (state.spellcasting || ctx.classId==="warlock" || has(state,2183))?[]:null
+    const pool=book.filter(f=>eligibleFeat(f,state,checkLater)).map(f=>names.get(f.id))
+    if(checkLater?.length)ctx.spellChecks.defer(key,at,pool,checkLater)
     if(skip)pool.unshift(skip)
     if(!pool.length)return false
     const id=pick(key,label,pool)

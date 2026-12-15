@@ -18,6 +18,33 @@ export function* classTrials(selected=levels){
     }
 }
 
+// The adapter can model both costs even when a malformed Activity would
+// have allowed free casts in dnd5e. Check sheet and combat independently.
+function verifyCasting(sheet,hero,classId){
+    for(const item of sheet.items){
+        if(item.type!=="spell")continue
+        const g=item.flags?.["rebreya-gen"]?.origin,s=item.system
+        if(!g?.slots || !(s.level>0) || !(Number(s.uses?.max)>0))continue
+        const id=g.grant
+        assert.equal(s.method,classId==="warlock"?"pact":"spell","Метод заклинания · "+id)
+        const acts=Object.values(s.activities)
+        const base=acts.filter(a=>a.consumption?.spellSlot)
+        assert.ok(base.length,"Нет активности за ячейку · "+id)
+        for(const activity of base){
+            assert.ok(acts.some(a=>a.type==="forward" && a.activity.id===activity._id &&
+                !a.consumption.spellSlot && a.consumption.targets.some(t=>t.type==="itemUses" && !t.target && Number(t.value)===1)),
+                "Нет отдельного применения за заряд · "+id)
+        }
+        const actions=hero.actions.filter(a=>a.sourceId===item._id && a.executable && !a.disabled)
+        const price="uses:"+item._id
+        if(!actions.length)continue
+        assert.ok(actions.some(a=>a.requiresSpellSlot),"Нет варианта с ячейкой · "+id)
+        assert.ok(actions.some(a=>!a.requiresSpellSlot),"Нет варианта без ячейки · "+id)
+        for(const a of actions)assert.equal(a.costs.some(c=>c.key===price && c.cost===1),
+            !a.requiresSpellSlot,"Неверный расход · "+id)
+    }
+}
+
 export async function trialEnvironment(){
     const {TestActor}=await import("../tests/heroes/test-actor.mjs")
     const {heroPackMap,readPacks}=await import("../tests/heroes/srd-fixture.mjs")
@@ -53,6 +80,7 @@ export async function trialEnvironment(){
             assert.equal(byId.get(k),v,"Недоступный выбор "+k+"="+v)
         const sheet=await buildHero(catalog,opts)
         const hero=Adapter.fromActor(sheet,{team:"party",trial:true})
+        verifyCasting(sheet,hero,classId)
         assert.equal(hero.srd.origins.id,choices.race)
         assert.equal(hero.srd.origins.source,choices.originSource)
         assert.equal(hero.level,level)

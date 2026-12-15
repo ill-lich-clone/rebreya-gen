@@ -9,14 +9,16 @@ export const packDirectory = fileURLToPath(new URL("../../../../systems/dnd5e/pa
 const heroPacks = ["classes", "heroes", "subclasses", "classfeatures", "spells", "rules", "races", "items"];
 
 // ClassicLevel writes recovery metadata even during extraction. Never open an installed DB.
-export async function readPacks(names = heroPacks) {
+export async function readPacks(names = heroPacks, source = packDirectory) {
   const root = resolve(tmpdir());
   const dir = await mkdtemp(join(root, "rebreya-srd-"));
   const data = {};
   try {
     for (const name of names) {
       const copy = join(dir, name);
-      await cp(join(packDirectory, name), copy, {
+      await cp(join(source, name), copy, {
+        // A linked pack must also become an independent copy before opening.
+        dereference: true,
         recursive: true,
         filter: path => !["LOCK", "LOG", "LOG.old", "lost"].includes(basename(path))
       });

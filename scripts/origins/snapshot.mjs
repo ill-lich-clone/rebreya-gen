@@ -2,7 +2,7 @@ import {projectCurses} from "./curses.mjs"
 import {countGrants} from "./capacity.mjs"
 import {originById,resolveParts} from "./selection.mjs"
 import {featById} from "./feats.mjs"
-import {mainResources} from "./main-uses.mjs"
+import {mainResources,sharedCounters} from "./main-uses.mjs"
 import {grantLevel,mainRaces,mainSource,originReference} from "./registry.mjs"
 import {maximumUses} from "./documents.mjs"
 import {projectOrigins} from "./projection.mjs"
@@ -23,10 +23,10 @@ const id=item=>item?.id??item?._id
 const imported=x=>x?.contents??(Array.isArray(x)?x:Array.from(x?.values?.()??[]))
 const validId=x=>typeof x==="string" && /^[a-zA-Z0-9_-]{1,64}$/.test(x)
 const note=(fighter,text)=>{if(!fighter.warnings.includes(text))fighter.warnings.push(text)}
-function selectedParts(row,key,answers,level,decisions,enhanced){
+function selectedParts(row,key,answers,level,decisions,enhanced,spellOwners){
     const pick=(id,label,options)=>options.find(o=>o.id===answers?.[id])?.id??options[0].id
     const defer=[]
-    const parts=resolveParts(row,key,pick,level,{defer,decisions,enhanced})
+    const parts=resolveParts(row,key,pick,level,{defer,decisions,enhanced,spellOwners})
     for(const {choice,key} of defer){
         const selected=choice.options.find(o=>o.id===answers?.[key])
         if(selected)parts.push(selected)
@@ -34,7 +34,7 @@ function selectedParts(row,key,answers,level,decisions,enhanced){
     return parts
 }
 
-function generated(doc,items,raceDoc,level) {
+function generated(doc,items,raceDoc,level,fighter) {
     const meta=read(doc),stamp=read(raceDoc)
     if(!meta || !stamp || stamp.role!=="race" || meta.parent!==id(raceDoc) ||
         meta.id!==stamp.id || meta.source!==stamp.source)return
@@ -49,12 +49,31 @@ function generated(doc,items,raceDoc,level) {
             f.parent!==id(raceDoc) || f.level<6 || f.level>level || f.featId!==f.grant || featById.get(f.featId)?.ix!==2702)return false
         return answers[(f.cost==="asi"?"improvement-":"minor-")+f.level]===f.featId
     })
-    const selected=selectedParts(race,race.id,answers,level,inherited,enhanced)
+    const spellOwners=new Map()
+    let selected=selectedParts(race,race.id,answers,level,inherited,enhanced,spellOwners)
+    // Item flags use the saved build's offsets. A later level change in
+    // Foundry can insert or remove an earlier trait, shifting every offset.
+    if(Number.isInteger(hero.level) && hero.level>0 && hero.level<=20 && hero.level!==level){
+        const current=new Set(selected)
+        selected=selectedParts(race,race.id,answers,hero.level,{},enhanced)
+            .map(p=>current.has(p)?p:undefined)
+    }
+    const traits=new Map([[race,raceDoc]])
     const rows=[{root:race,item:raceDoc,parts:[race]}]
-    const seen=new Set()
+    const seen=new Set(),additions=[]
     for(const item of items){
         const f=read(item)
-        if(!f || item.type!=="feat" || item.disabled===true || f.id!==race.id ||
+        if(item.type!=="feat" || item.disabled===true)continue
+        if(!f){
+            // A saved Rebreya hero can acquire more feats from Main. Resolve
+            // those after the generated slots, independent of Item ordering.
+            if(stamp.source==="rebreya"){
+                const source=mainSource(item)
+                if(source?.kind==="feat")additions.push({...source,item})
+            }
+            continue
+        }
+        if(f.id!==race.id ||
             f.source!==stamp.source || f.parent!==id(raceDoc))continue
         const key=f.role+":"+f.part
         if(seen.has(key))continue
@@ -62,6 +81,7 @@ function generated(doc,items,raceDoc,level) {
             const part=selected[f.part]
             if(!part || !Number.isInteger(f.part) || part.id!==f.grant)continue
             rows.push({root:race,item,parts:[part]})
+            traits.set(part,item)
         }else if(f.role==="feat" && stamp.source==="rebreya"){
             const root=featById.get(f.featId)
             if(!root || root.id!==f.grant || !Number.isInteger(f.level) || f.level<1 || f.level>level ||
@@ -75,7 +95,12 @@ function generated(doc,items,raceDoc,level) {
         }else continue
         seen.add(key)
     }
-    return {race,source:stamp.source,rows,selected}
+    if(additions.length)fromMain(items,raceDoc,level,fighter,{race,rows,inherited,additions})
+    // Earlier 1.8 builds pointed every racial spell at the race. Accept
+    // these only while its actual granting Item still belongs to the sheet.
+    const spellItems=new Map()
+    for(const [part,owner] of spellOwners)spellItems.set(part,traits.get(owner))
+    return {race,source:stamp.source,rows,selected,spellItems}
 }
 
 function acquisition(item,row,level,owners,fighter){
@@ -98,9 +123,13 @@ function acquisition(item,row,level,owners,fighter){
 
 // Main mirrors the native ItemChoice answers on its two parent feats.
 // Values identify children of that specific feat, never standalone grants.
+const giantTribes=new Map([["hill","skill-advantage"],["cloud","flat-skill"],["storm","contact-damage"],
+    ["frost","frost"],["fire","fire"],["stone","stone"]])
 function mainAnswers(row,item){
     const flag=item.flags?.["rebreya-main"],config=flag?.choiceConfig
     const answers={...flag?.choices}
+    if(row.mainId==="полувеликаны::полувеликаны-ability-3" && flag?.raceAutomation?.giantTribe!=null)
+        answers.tribe=giantTribes.get(flag.raceAutomation.giantTribe)
     if(!config)return answers
     if(row.ix===241 && typeof config.selectedValue==="string"){
         const id=row.id+"-"+config.selectedValue
@@ -122,7 +151,7 @@ function mainAnswers(row,item){
 function mainParts(info,found,level,inherited,enhanced,fighter){
     const {row,item,at}=info
     if(!row.choices?.length)return [row]
-    const answers=mainAnswers(row,item)
+    const {answers}=info
     for(const c of row.choices){
         // If the selected child is already an embedded Item it owns the
         // counter. Replaying the parent's stale answer would give both paths.
@@ -155,34 +184,41 @@ function appendBundled(race,info,parts,level){
     if(part && !(part.at>level))parts.push(part)
 }
 
-function fromMain(items,raceDoc,level,fighter){
-    const race=mainSource(raceDoc??{})?.row
-    const stamp=raceDoc?.flags?.["rebreya-main"]
-    const raceId=race?.mainId??(stamp?.sourceType==="race" && stamp.raceId==="дампир"?stamp.raceId:undefined)
-    const rows=race?[{root:race,item:raceDoc,parts:[race]}]:[]
-    const inherited={...raceDoc?.flags?.["rebreya-main"]?.choices}
-    const found=new Map(),active=[]
-    let enhanced=false
-    let byId
-    const owners=()=>byId??=new Map(items.map(i=>[id(i),i]))
+function* mainFeatures(items){
     for(const item of items){
         if(item.type!=="feat" || item.disabled===true)continue
         const source=mainSource(item)
-        if(!source)continue
-        const {row,kind}=source
+        if(source)yield {...source,item}
+    }
+}
+
+function fromMain(items,raceDoc,level,fighter,existing){
+    const race=existing?.race??mainSource(raceDoc??{})?.row
+    const stamp=raceDoc?.flags?.["rebreya-main"]
+    const raceId=race?.mainId??(stamp?.sourceType==="race" && stamp.raceId==="дампир"?stamp.raceId:undefined)
+    const rows=existing?.rows??(race?[{root:race,item:raceDoc,parts:[race]}]:[])
+    const inherited=existing?.inherited??{...raceDoc?.flags?.["rebreya-main"]?.choices}
+    const found=new Map(),active=[]
+    if(existing)for(const {root} of rows)if(root.ix)found.set(root,(found.get(root)??0)+1)
+    let enhanced=false
+    let byId
+    const owners=()=>byId??=new Map(items.map(i=>[id(i),i]))
+    for(const {row,kind,item} of existing?.additions??mainFeatures(items)){
         if(row.status && row.status!=="active"){
             note(fighter,row.name+" · архивная или незавершённая запись, сохранены только свойства листа")
             continue
         }
         if(grantLevel(row)>level || row.requires?.level>level)continue
-        if(kind==="raceFeature" && raceDoc && row.raceId!==race?.mainId)continue
+        // A handmade hybrid has no canonical parent. A declared or
+        // recognized race still binds all children to its exact identity.
+        if(kind==="raceFeature" && (race || stamp?.sourceType) && row.raceId!==race?.mainId)continue
         if(kind==="feat" && row.requires?.races && !row.requires.races.includes(raceId))continue
         if((found.get(row)??0)>=(row.limit??1))continue
         found.set(row,(found.get(row)??0)+1)
         const at=kind==="feat"?acquisition(item,row,level,owners,fighter):1
-        active.push({row,item,kind,at})
+        const choices=row.choices?.length?mainAnswers(row,item):item.flags?.["rebreya-main"]?.choices
+        active.push({row,item,kind,at,answers:choices})
         if(row.ix===2702)enhanced=true
-        const choices=item.flags?.["rebreya-main"]?.choices
         if(choices && kind==="raceFeature" && race)
             for(const key of ["element","tribe"])if(choices[key])inherited[key]=choices[key]
     }
@@ -206,6 +242,24 @@ function remaining(item,maximum,activity) {
     return Math.max(0,maximum-spent)
 }
 
+// In a prepared Main sheet a transferred Cloud Giant effect can already
+// be part of the total. Keep the authoritative total and mark its owner so
+// the roll does not add the same bonus again. Raw exports have no total.
+function preparedTribeSkills(doc,fighter,item,rule){
+    if(item.flags?.["rebreya-main"]?.raceAutomation?.giantTribe!=="cloud")return
+    for(const effect of imported(item.effects)){
+        const stamp=effect.flags?.["rebreya-main"]?.giantTribe
+        if(!stamp?.managed || stamp.tribe!=="cloud" || effect.disabled || !effect.transfer || effect.isSuppressed)continue
+        for(const key of rule.skills){
+            const data=doc.system?.skills?.[key],skill=fighter.srd.skills?.[key]
+            if(!skill || !Number.isFinite(data?.total) || !(data.roll?.bonus || data.bonus))continue
+            if(effect.changes?.some(c=>Number(c.value)===rule.bonus &&
+                (c.key==="system.skills."+key+".bonuses.check" || c.key==="system.skills."+key+".roll.bonus")))
+                skill.includedFlat=rule.owner
+        }
+    }
+}
+
 function install(fighter,rule){
     const {srd}=fighter
     if(sameFeatures.has(rule.key) || rule.key==="gnome-cunning" && !rule.spellsOnly)srd.features[rule.key]=true
@@ -226,8 +280,12 @@ function orphanSpells(items,result,doc,level,warnings){
         if(flag?.role!=="spell")continue
         parents??=new Map(result?.selected?result.rows.map(row=>[id(row.item),row]):[])
         const owner=parents.get(flag.parent)
-        const parts=owner?.root===result?.race?result?.selected:owner?.parts
-        const fixed=flag.part===undefined || parts?.[flag.part]?.spells?.some(s=>s.id===flag.grant && !(s.at>level))
+        const racial=owner && owner.root===result?.race
+        const part=racial?result.selected[flag.part]:owner?.parts[flag.part]
+        const source=racial?result.spellItems.get(part):owner?.item
+        const fixed=flag.part===undefined?!racial:Number.isInteger(flag.part) && source && !source.disabled &&
+            (!racial || owner.item.type==="race" && (flag.trait===undefined || flag.trait===id(source))) &&
+            part?.spells?.some(s=>s.id===flag.grant && !(s.at>level))
         if(owner && !item.disabled && !owner.item.disabled && flag.id===result.race.id &&
             flag.source===result.source && fixed && !(flag.at>level) &&
             (!flag.answer || answers?.[flag.answer]===flag.grant))continue
@@ -243,7 +301,7 @@ export function inspectOrigins(doc,items,level=1){
     if(!items.length)return null
     const raceDoc=items.find(i=>i.type==="race")
     const warnings=[]
-    const result=read(raceDoc)?generated(doc,items,raceDoc,level):fromMain(items,raceDoc,level,{warnings})
+    const result=read(raceDoc)?generated(doc,items,raceDoc,level,{warnings}):fromMain(items,raceDoc,level,{warnings})
     const missing=orphanSpells(items,result,doc,level,warnings)
     if(!result)return warnings.length?{warnings,missing}:null
     const effects=[],removed=new Set(),weapons=new Set()
@@ -274,7 +332,7 @@ export function prepareOrigins(doc,fighter,items=imported(doc.items),Action,scan
     if(!race && result.raceId==="дампир")srd.origins.unlistedRace="дампир"
     for(const name of Object.keys(srd.choices??{}))
         if(!workerChoices.has(name))delete srd.choices[name]
-    const stock=result.selected?null:mainResources(rows)
+    let stock,shared
     for(const [n,row] of rows.entries()){
         const {item,parts,root,taken=1,attribute}=row
         const owner=validId(id(item))?id(item):"row-"+n
@@ -289,7 +347,8 @@ export function prepareOrigins(doc,fighter,items=imported(doc.items),Action,scan
                 if(e.uses){
                     const key=rule.resource="origin:"+(e.pool??owner)
                     const maximum=maximumUses(e,level,doc.system?.abilities??{},result.keys)
-                    const rest=stock?stock(row,e,maximum):remaining(item,maximum,e.activity)
+                    const rest=e.pool && !e.activity?(shared??=sharedCounters(rows))(e,maximum):
+                        read(item)?remaining(item,maximum,e.activity):(stock??=mainResources(rows))(row,e,maximum)
                     fighter.pools[key]=Math.min(fighter.pools[key]??rest,rest)
                 }
                 ;(rules[e.key]??=[]).push(rule)
@@ -297,6 +356,7 @@ export function prepareOrigins(doc,fighter,items=imported(doc.items),Action,scan
                     srd.scoutOrigin=item.uuid
                     ;(srd.familiarOrigins??=[]).push(item.uuid)
                 }
+                if(e.key==="flat-skill")preparedTribeSkills(doc,fighter,item,rule)
                 install(fighter,rule)
             }
         }
