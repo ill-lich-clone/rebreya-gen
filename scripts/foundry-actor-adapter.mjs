@@ -1346,7 +1346,7 @@ function mapLegacyItemAction(item, actor, context) {
     const damageParts = damageFormula ? [{ formula: damageFormula, type: damageType }] : []
     const save = item?.system?.save ?? {}
     const actionType = healingFormula ? "heal" : (save.ability || save.dc ? "save" : "attack")
-    const attackTags = actionType === "attack" ? [...new Set([...getLegacyAttackTags(item, actor, context), ...getWeaponPropertyTags(item,context)])] : []
+    const attackTags = actionType === "attack" ? [...new Set([...getLegacyAttackTags(item, actor, context), ...getWeaponPropertyTags(item,context,actor)])] : []
     // A legacy formula is already complete. The adapter adds no weapon bonus to it.
     if (attackTags.length && usesWeaponBonuses(item,context)) attackTags.push("legacyWeaponRoll")
     if (item?.type==="weapon" && (attackTags.includes("str") || attackTags.includes("finesse"))) {
@@ -1467,7 +1467,7 @@ function mapActivityAction(activity, item, actor, context) {
     }
     const conditionPayload = getActivityConditionPayload(activity, item)
     const actionType = healingFormula ? "heal" : (type === "save" || (type === "damage" && hasSave) ? "save" : (type === "damage" ? "damage" : "attack"))
-    const attackTags = actionType === "attack" ? [...new Set([...getActivityAttackTags(activity, item, actor, context), ...getWeaponPropertyTags(item,context)])] : []
+    const attackTags = actionType === "attack" ? [...new Set([...getActivityAttackTags(activity, item, actor, context), ...getWeaponPropertyTags(item,context,actor)])] : []
     if (item?.type==="weapon" && activity.attack?.flat) attackTags.push("fixedAttack")
     if (usesWeaponBonuses(item,context) &&
         (activity.damage?.includeBase===false || !getDamagePartFormula(item.system.damage?.base)))
@@ -2309,7 +2309,7 @@ function getAttackStyleTags(actionType, ability = "") {
     return [...new Set(tags.filter(Boolean))]
 }
 
-function getWeaponPropertyTags(item,context={}) {
+function getWeaponPropertyTags(item,context={},actor) {
     if (item?.type !== "weapon") return []
     const rawProperties = [
         ...collectionContents(item?.system?.properties),
@@ -2324,7 +2324,9 @@ function getWeaponPropertyTags(item,context={}) {
         item.system?.ammunition?.type==="firearmBullet"
     if(firearm)tags.push("firearm")
     if (rawProperties.includes("thr")) tags.push("thrown")
-    if (rawProperties.includes("lod") && !(context.crossbowExpert && /crossbow/i.test(base)) &&
+    const expert=context.originKeys?.has("crossbow-expert") && /crossbow/i.test(base) &&
+        getItemProficiencyBonus(item,actor,context)>0
+    if (rawProperties.includes("lod") && !expert && !(context.crossbowExpert && /crossbow/i.test(base)) &&
         !((context.gunner || context.originKeys?.has("firearm-training")) && firearm)) tags.push("loading","noExtraAttack")
     if (item.system?.identifier==="rock") tags.push("rock")
     if (item.system?.type?.value==="siege" || item.flags?.["rebreya-gen"]?.siegeProjectile===true) tags.push("siegeProjectile")

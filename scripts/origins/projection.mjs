@@ -145,5 +145,16 @@ export function projectOrigins(doc,hero,race,items,Action){
         if(!a.tags.includes("spell") || a.isAoE || a.range<=5 || a.srd?.selfOnly || a.tags.includes("self"))return a
         return new Action({...a,range:a.range*2,attacks:a.attacks.map(p=>({...p,range:p.range*2}))})
     })
+    if(originRule(hero,"crossbow-expert")){
+        hero.srd.closeRanged=true
+        const hand=new Set(items.filter(i=>i.type==="weapon" && i.system?.equipped &&
+            (i.system.type?.baseItem??i.system.identifier)?.replaceAll("-","")==="handcrossbow").map(itemId))
+        for(const a of hero.actions.filter(a=>hand.has(a.sourceId) && a.type==="attack" && a.actionSlot==="action" &&
+            a.attacks?.length && a.tags.includes("rwak") && !a.tags.includes("twoHanded"))){
+            const part={...a.attacks[0],tags:a.attacks[0].tags.filter(t=>t!=="extraAttack")}
+            hero.actions.push(makeAction(Action,a,[part],{id:a.id+"-crossbow",name:a.sourceName+" · Эксперт в арбалетах",
+                tags:a.tags.filter(t=>t!=="extraAttack"),actionSlot:"bonus",srd:{...a.srd,crossbowBonus:true}}))
+        }
+    }
     originActions(hero,Action)
 }

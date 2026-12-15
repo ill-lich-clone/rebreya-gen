@@ -3439,8 +3439,11 @@ class EncounterSimulator {
             rollMode.disadvantage=true
             rollMode.reasons.push("Под водой")
         }
-        if(actor.srd?.origins && state.turn?.actor===actor && isWeaponAttackAction(action,attackPart))
+        if(actor.srd?.origins && state.turn?.actor===actor && isWeaponAttackAction(action,attackPart)){
             actor.originWeaponTurn=state.srdTurn??0
+            if(action.actionSlot==="action" && !attackPart.opportunity && !action.tags.includes("unarmed") &&
+                !action.tags.includes("twoHanded") && !action.tags.includes("spell"))actor.originOneHand=true
+        }
         if (actor.srd?.berserkerAxe) axeMode(ctx,action,rollMode)
         srdEvent(ctx,"attackMode",{target,action,attackPart,mode:rollMode,sight})
         const noRoll=action.srd?.automaticTail && actor.srdHold?.target===target
@@ -6230,6 +6233,7 @@ function actionAvailable(action, options, actor = null, familiarOrder = false, c
     if (action?.srd?.ammunition && shotsLeft(actor,action)<1) return false
     if (!component && limitedActions(actor) && actor.turnSpellCast && (actor.bonusSpent || !hasActionAvailable(actor))) return false
     if (actor?.bonusSpent && action?.actionSlot==="bonus") return false
+    if(action.srd?.crossbowBonus && (!actor?.originOneHand || !originRule(actor,"crossbow-expert")))return false
     if (actor && (action.srd?.key==="mace-of-terror" || action.srd?.specialThrow || action.srd?.key==="coat-venom" || action.srd?.key==="adjust-hood" || action.srd?.key==="wings-of-flying" || action.srd?.dose?.kind==="climbing") && !hasActionAvailable(actor)) return false
     if (action?.tags?.includes("offhand") && (!actor?.srdOffhandReady || actor.srdOffhandReady!==action.srd?.mainHand ||
         action.sourceId===action.srd.mainHand && !actor.srdOffhandPair)) return false

@@ -633,6 +633,7 @@ function boundary(ctx, phase) {
         }
         if(actor.srd?.origins?.rules["iron-will"])ironWill(ctx)
         if(actor.originHunt)hunterTurn(ctx)
+        if(actor.originOneHand)delete actor.originOneHand
         if(actor.srd?.origins?.rules["combat-hardening"])rally(ctx)
         if(actor.originBarbs || actor.srd?.origins?.rules["reptile-regeneration"])heritageTurn(ctx)
         if (actor.srdStomach || actor.srdSwallowed) stomachStart(ctx)
