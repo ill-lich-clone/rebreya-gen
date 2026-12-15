@@ -2,13 +2,23 @@ import {canSee} from "../srd/core.mjs"
 
 // Track only active marks. Dropping a marked target is the trigger, even
 // if that target is healed before the caster takes the next turn.
-export function markTarget(state,actor,target,range) {
+export function watchMark(state,target,mark) {
     const marks=state.huntersMarks ??= new Map()
     let owners=marks.get(target.id)
     if (!owners) marks.set(target.id,owners=new Set())
-    const mark={targetId:target.id,range,afterTurn:null}
+    mark.targetId=target.id
+    mark.afterTurn=null
     owners.add(mark)
-    actor.concentration.mark=mark
+    return mark
+}
+
+export function forgetMark(state,mark) {
+    const owners=state.huntersMarks?.get(mark.targetId)
+    if (owners?.delete(mark) && !owners.size) state.huntersMarks.delete(mark.targetId)
+}
+
+export function markTarget(state,actor,target,range) {
+    actor.concentration.mark=watchMark(state,target,{range})
 }
 
 export function markDropped(state,target) {
@@ -19,8 +29,7 @@ export function markDropped(state,target) {
 export function clearMark(state,caster) {
     const mark=caster.concentration?.mark
     if (!mark) return
-    const owners=state.huntersMarks?.get(mark.targetId)
-    if (owners?.delete(mark) && !owners.size) state.huntersMarks.delete(mark.targetId)
+    forgetMark(state,mark)
     delete caster.concentration.mark
 }
 

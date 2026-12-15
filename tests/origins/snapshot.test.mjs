@@ -516,3 +516,26 @@ run("Мастер средних доспехов меняет только на
     ranger.system.attributes.ac={calc:"flat",flat:15,value:15}
     assert.equal(importHero(ranger).AC,15)
 })
+
+run("Четыре ступени егеря используют один запас меток. Мастерство и Расширенные знания попадают в лист и пресет",async()=>{
+    const feat=n=>featByHeading.get(n).id
+    const choices={"improvement-4":feat(2065),"improvement-8":feat(2070),"improvement-12":feat(2076),"improvement-16":feat(2081)}
+    const doc=await raw(race.id,choices,"rogue",16)
+    const source=i=>doc.items.find(t=>t.flags?.["rebreya-gen"]?.origin?.featId===feat(i))
+    const hero=importHero(doc),r=originRule(hero,"hunter-mark")
+    assert.equal(hero.pools[r.resource],4)
+    assert.equal(Number(source(2065).system.uses.max),4)
+    assert.equal(Number(source(2076).system.uses.max),hero.proficiencyBonus)
+    assert.equal(Number(source(2081).system.uses.max),1)
+    assert.equal(hero.movement.walk,35)
+    assert.equal(hero.movement.swim,35)
+    assert.equal(hero.movement.climb,35)
+    const plain=await raw(race.id,{},"rogue",16)
+    const known=doc=>Object.values(doc.system.skills).filter(s=>s.value===2).length
+    assert.ok(known(doc)>known(plain))
+    source(2065).system.uses.spent=3
+    source(2065).system.uses.value=1
+    const next=importHero(doc)
+    assert.equal(next.pools[r.resource],1)
+    assert.ok(readPreset(JSON.stringify({combatants:[next]}),true))
+})

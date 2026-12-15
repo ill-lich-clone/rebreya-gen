@@ -834,7 +834,7 @@ class EncounterSimulator {
         if (!this.canAct(actor)) return false
         const quick=hasHasteAction(actor)
         const bonus=!quick && !actor.bonusSpent && (knows(actor,"cunning-action") || actor.srd?.monster?.nimbleEscape ||
-            knows(actor,"natures-veil") || actor.srd?.monster?.shadowStealth &&
+            knows(actor,"natures-veil") || originRule(actor,"respite") || actor.srd?.monster?.shadowStealth &&
                 ["dim","dark","magicalDarkness"].includes(state.world?.illumination(actor)))
         const natural=(knows(actor,"naturally-stealthy") || originRule(actor,"mask-of-wild") || actor.originCamouflage) && state.world?.canHideFrom
         if (!quick && !bonus && !(allowAction && natural && hasActionAvailable(actor))) return false

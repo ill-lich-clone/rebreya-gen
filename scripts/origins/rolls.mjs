@@ -28,7 +28,8 @@ function skillApplies(actor,rule,skill){
 }
 
 export function checkAdvantage(actor,ability,opts) {
-    return !!(ability==="str" && originRule(actor,"strength-advantage") ||
+    return !!(actor.originHunt && actor.originHunt.foe===opts.subject && actor.originHunt.ability===ability ||
+        ability==="str" && originRule(actor,"strength-advantage") ||
         opts.skill==="itm" && originRule(actor,"fighter-resolve") ||
         opts.skill==="ath" && opts.activity==="grapple" && originRule(actor,"grapple-bonus") ||
         opts.activity==="escape" && originRule(actor,"amorphous") ||

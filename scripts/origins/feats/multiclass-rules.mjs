@@ -1,9 +1,20 @@
-import {effect as e} from "./helpers.mjs"
+import {effect as e,alternatives,choose} from "./helpers.mjs"
 
 const grant=(...keys)=>({effects:keys.map(key=>({key}))})
 const magic=(id,ability,...levels)=>({spellChoices:levels.map(level=>({classes:[id],level,ability}))})
 const ki=(points,...keys)=>({effects:[{key:"ki",points},...grant(...keys).effects]})
-const hunt=uses=>({key:"hunter-mark",uses,recovery:"lr"})
+const hunt=max=>max===1?{key:"hunter-mark",uses:1,recovery:"lr"}:{key:"hunter-mark-plus",max}
+const hunterBase=alternatives("hunterBase","Базовая характеристика егеря",[
+    ["wis","Мудрость",e("hunter-base",{ability:"wis"})],["int","Интеллект",e("hunter-base",{ability:"int"})]
+])
+const knowledge=alternatives("hunterKnowledge","Расширенные знания",[
+    ["explorer","Исследователь природы",e("hunter-explorer")],
+    ["languages","Полиглот",{languageChoice:3}],["expert","Компетентность",{expertiseChoice:1}],
+    ["skills","Тщательная подготовка · два навыка",choose(2)],
+    ["skill-tool","Тщательная подготовка · навык и инструмент",{...choose(),toolChoice:1}],
+    ["tools","Тщательная подготовка · два инструмента",{toolChoice:2}],
+    ["magic","Углублённая магия",magic("wizard","hunter",0,0)]
+])
 
 export const multiclassRules={
     1984:e("bardic-inspiration",{uses:1,die:6,recovery:"lr",shortAt:5}),
@@ -16,8 +27,9 @@ export const multiclassRules={
     2037:{...magic("wizard","int",0,0,1),toolChoice:1},2042:magic("wizard","int",2,3),
     2046:e("arcane-recovery"),2050:magic("wizard","int",4,5),
     2055:magic("druid","wis",0,1),2060:e("wild-shape",{uses:1,recovery:"sr"}),
-    2065:{effects:[hunt(1)]},2070:{effects:[hunt(2),{key:"hunter-mastery"}]},
-    2076:{effects:[hunt(3),{key:"tireless"}]},2081:{effects:[hunt(4),{key:"respite"}]},
+    2065:{effects:[hunt(1)],...hunterBase},2070:{effects:[hunt(2)],walkBonus:5,expertiseChoice:1,...knowledge},
+    2076:{effects:[hunt(3),{key:"tireless",uses:"pb",recovery:"lr"}]},
+    2081:{effects:[hunt(4),{key:"respite",uses:1,recovery:"lr"}]},
     2087:e("domain-spells"),2093:magic("cleric","wis",0),2097:e("cleric-domain",{stage:1}),
     2102:e("cleric-domain",{stage:6}),2106:e("channel-divinity",{uses:1,recovery:"sr"}),
     2165:e("infusions"),2170:e("artificer-training"),2176:e("flash-of-genius"),2179:{attunementBonus:2},

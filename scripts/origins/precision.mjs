@@ -25,6 +25,7 @@ export function expirePrecision({actor,state}){
 }
 export function criticalRange({actor,action,state},t,mode){
     let amount=0
+    if(actor.originHunt?.foe===t && actor.level>=6 && isWeapon(action))amount++
     if(actor.originAim && ranged(action)){
         amount+=actor.originAim
         delete actor.originAim

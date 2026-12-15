@@ -1,3 +1,4 @@
+import {hunterHit,hunterTurn} from "../origins/hunt.mjs"
 import {rally} from "../origins/aid.mjs"
 import {guardWings,intercept} from "../origins/intervention.mjs"
 import {vortexTurn,retaliate} from "../origins/giants.mjs"
@@ -274,6 +275,7 @@ function hitParts(ctx, details) {
     if(actor.srd?.origins){
         surpriseDamage(ctx,target,add)
         hitTraits(ctx,details,tags,add)
+        if(actor.srd.origins.rules["hunter-mark"])hunterHit(ctx,details,add)
         if(isWeapon(action))weaponGifts(ctx,details,tags,add)
     }
     if (curseDamage(actor,target)) add("1d8","necrotic")
@@ -626,6 +628,7 @@ function boundary(ctx, phase) {
             if(caster)heal({...ctx,actor:caster},actor,1)
         }
         if(actor.srd?.origins?.rules["iron-will"])ironWill(ctx)
+        if(actor.originHunt)hunterTurn(ctx)
         if(actor.srd?.origins?.rules["combat-hardening"])rally(ctx)
         if(actor.originBarbs || actor.srd?.origins?.rules["reptile-regeneration"])heritageTurn(ctx)
         if (actor.srdStomach || actor.srdSwallowed) stomachStart(ctx)

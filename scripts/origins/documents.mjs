@@ -204,6 +204,9 @@ function prepareBody(ctx) {
         if(e.key==="armor-defense" && e.armor?.includes(armor) || e.key==="carapace" && !e.except?.includes(armor))origin.acBonus+=value
     }
     speeds.walk+=origin.walkBonus
+    if(origin.effects.some(e=>e.key==="hunter-explorer")){
+        for(const id of ["swim","climb"])speeds[id]=Math.max(Number(speeds[id])||0,speeds.walk)
+    }
     for(const [k,v] of Object.entries(speeds))if(v==="walk")speeds[k]=speeds.walk
     if(initiative)init.bonus=init.bonus && init.bonus!=="0"?init.bonus+" + "+initiative:String(initiative)
     // attributes.ac.bonus is derived in 6.x. Transfer a single additive effect

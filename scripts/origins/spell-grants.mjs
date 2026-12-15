@@ -91,7 +91,8 @@ export function originSpells(ctx,sources,makeId){
                 const scores=Object.fromEntries(abilities.map(id=>[id,actor.system.abilities[id].value]))
                 chosen=pick(path+"-casting",parent.name+" · базовая характеристика заклинаний",abilityOptions(abilities,scores))
             }
-            const ability=g.ability==="choose"?chosen:g.ability
+            const ability=g.ability==="choose"?chosen:g.ability==="hunter"?
+                origin.effects.find(e=>e.key==="hunter-base")?.ability??"wis":g.ability
             const item=configure(structuredClone(template),parent,"innate",2,ability)
             delete item.folder
             delete item.ownership
