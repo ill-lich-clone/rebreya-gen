@@ -1,3 +1,4 @@
+import {remainingTraining} from "./weapon-training.mjs"
 import {featById,rebreyaFeats} from "./feats.mjs"
 import {abilityOptions,option,optionToggle,proficiency,resolveParts} from "./selection.mjs"
 
@@ -49,6 +50,10 @@ export function eligibleFeat(f,s){
     if(f?.status!=="active" || !matches(f.requires,s,f.ix))return false
     if(s.oneShot && [1838,2148].includes(f.ix))return false
     if(knights.includes(f.ix) && knights.some(ix=>has(s,ix)))return false
+    if(f.masterTraining && s.weapons){
+        const {regular,special}=remainingTraining(s.weapons)
+        if(regular.length<f.weaponChoice && !(s.firearm && special.length))return false
+    }
     if(f.nextArmor && !nextArmor(s.armor))return false
     if(major(f) && s.cost!=="background" && !f.outsideMajorLimit && (s.majorCount??0)>=proficiency(s.level))return false
     if(s.cost==="minor"){

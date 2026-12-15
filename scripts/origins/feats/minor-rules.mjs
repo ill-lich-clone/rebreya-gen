@@ -94,7 +94,10 @@ export const minorRules={
     ],4)]},187:skills("per"),
     193:{effects:[{key:"natural-attack",die:4,type:"bludgeoning",brawl:true},{key:"brawler"}],weapons:["improvised"]},
     200:trained("ani",e("command-beast")),206:e("steady-athlete"),212:{modificationPoints:"pb"},
-    218:e("covering-fire"),223:{weaponChoice:1},230:e("stone-history"),235:{...e("lawyer"),note:"Знание местного права определяет мастер"},
+    218:e("covering-fire"),223:alternatives("chargeKind","Отдельное владение",[
+        ["hand","Ручная взрывчатка",{customTraining:"Ручная взрывчатка"}],
+        ["placed","Установочная взрывчатка",{customTraining:"Установочная взрывчатка"}]
+    ]),230:e("stone-history"),235:{...e("lawyer"),note:"Знание местного права определяет мастер"},
     241:{...alternatives("armor","Следующее владение",armor.map(([id,label])=>["znatok-dospehov-"+id,label,{armor:[id]}])),nextArmor:true},
     248:{...e("legend"),note:"Сведения об особом противнике определяет мастер",choices:[1,2,3].map(n=>({
         ...choice("legend"+n,"Знаток легенд · группа "+n,[feature("none","Без дополнительных групп"),
@@ -105,7 +108,7 @@ export const minorRules={
             [mode+(hand?"-hand":"-back"),title+(hand?" · в руке":" · за спиной"),e("banner",{mode,hand})]))]),271:e("initiative-swap",{distance:3}),
     277:e("dungeon"),284:e("perform"),290:e("historic-help"),295:e("book-check",{bonus:2}),
     301:e("root-magic",one),306:e("combat-hardening",{amount:"cond4",...one}),313:e("steal"),317:e("lunge",{reach:5}),
-    321:{tools:["disg"]},330:{weaponChoice:4},334:e("round-up"),337:e("rest-medic"),
+    321:{tools:["disg"]},330:{weaponChoice:4,masterTraining:true},334:e("round-up"),337:e("rest-medic"),
     371:alternatives("materials","Баррикада · подручные материалы",[
         ["absent","Наличие не подтверждено",{}],["available","Хватит на одну баррикаду",e("barricade",{uses:1,recovery:"manual"})]]),388:benefits("Воинское звание",command,4),399:craft,416:{trainingMultiplier:1.5},
     428:{...choose(),toolChoice:{count:1,group:"artisan"},instrumentChoice:1,languageChoice:1},431:e("memory"),436:e("tandem-help",{range:10}),

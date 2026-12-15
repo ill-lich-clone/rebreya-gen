@@ -443,3 +443,17 @@ run("Гурман из предыстории на четвёртом уровн
     assert.equal(get(4)?.value,"no")
     assert.deepEqual(get(4).options.map(o=>o.id),["no","self","ally"])
 })
+
+run("Мастер оружия даёт четыре разных владения или одно огнестрельное при разрешении кампании",async()=>{
+    const key="minor-3-"+id(330)+"-0-"
+    const opts={"minor-3":id(330)}
+    const sheet=extra=>build("wizard",3,choices("гоблины",{...opts,...extra}))
+    const selected=["estok","boevaya-kosa","sablya","mnogozaryadnyy-arbalet"]
+    const first=await sheet(Object.fromEntries(selected.map((value,i)=>[key+"weapon-"+i,value])))
+    for(const base of selected)assert.ok(first.system.traits.weaponProf.value.includes(base),base)
+    const gun={[key+"training-type"]:"firearm",[key+"firearm-0"]:"karabin"}
+    const off=await sheet(gun),other=await sheet({...gun,firearm:"yes"})
+    assert.ok(!off.system.traits.weaponProf.value.includes("karabin"))
+    assert.ok(other.system.traits.weaponProf.value.includes("karabin"))
+    assert.ok(!other.flags["rebreya-gen"].hero.choices[key+"weapon-0"])
+})

@@ -1,3 +1,4 @@
+import {firearmKinds,rebreyaWeapons,simpleKinds,remainingTraining} from "./weapon-training.mjs"
 import {abilityNames} from "./selection.mjs"
 
 const languages = {
@@ -33,6 +34,8 @@ export const groups={
 }
 export function proficiencyGroups(traits,tools) {
     const w=new Set(traits.weaponProf.value)
+    if(w.has("sim") || w.has("mar"))for(const id of Object.keys(rebreyaWeapons))
+        if(w.has(simpleKinds.has(id)?"sim":"mar"))w.add(id)
     if(w.has("mar"))for(const id of Object.keys(martial))w.add(id)
     if(w.has("sim"))for(const id of Object.keys(simple))w.add(id)
     for(const [group,ids] of Object.entries(groups))if(ids.split(" ").some(k=>w.has(k)))w.add(group)
@@ -143,9 +146,23 @@ export function applyGrants(ctx,part,path,entry) {
     if(part.kingdomLanguage)ctx.origin.kingdomLanguage=true
     if(part.languageChoice)choose("language","Язык",Object.keys(languages),languages,part.languageChoice,
         id=>!known.includes(id),id=>known.push(id))
-    if(part.weaponChoice){
+    if(part.customTraining){
+        const p=traits.weaponProf
+        p.custom=[p.custom,part.customTraining].filter(Boolean).join("; ")
+    }
+    if(part.masterTraining){
         const list=traits.weaponProf.value
-        choose("weapon","Владение",Object.keys(weaponNames),weaponNames,part.weaponChoice,
+        const {regular,special}=remainingTraining(list)
+        const modes=[]
+        if(regular.length>=part.weaponChoice)modes.push({id:"regular",label:"Четыре простых или воинских"})
+        if(ctx.state?.firearm && special.length)modes.push({id:"firearm",label:"Одно огнестрельное"})
+        const mode=modes.length>1?pick(path+"-training-type","Мастер оружия · вариант",modes):modes[0]?.id
+        if(mode==="firearm")choose("firearm","Владение",special,firearmKinds,1,id=>!list.includes(id),id=>list.push(id))
+        if(mode==="regular")choose("weapon","Владение",regular,rebreyaWeapons,part.weaponChoice,
+            id=>!list.includes(id),id=>list.push(id))
+    }else if(part.weaponChoice){
+        const list=traits.weaponProf.value
+        choose("weapon","Владение",Object.keys(part.martialOnly?martial:weaponNames),weaponNames,part.weaponChoice,
             id=>!list.includes(id)&&!list.includes(id in martial?"mar":"sim"),id=>list.push(id))
     }
     for(const id of part.saves??[])abilities[id].proficient=1

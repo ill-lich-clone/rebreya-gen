@@ -1,21 +1,21 @@
 import {effect as e, skills, choose} from "./helpers.mjs"
 
 const training=[
-    "quarterstaff lightcrossbow estoc rapier heavycrossbow",
-    "handaxe sling warhammer warscythe longbow",
+    "quarterstaff lightcrossbow estok rapier heavycrossbow",
+    "handaxe sling warhammer boevaya-kosa longbow",
     "lighthammer dart maul warpick heavycrossbow",
-    "greatclub shortbow sabre spear compositebow",
-    "dagger sling shamshir whip horsebow",
+    "greatclub shortbow sablya spear kompozitnyy-luk",
+    "dagger sling shamshir whip luk-vsadnika",
     "mace lightcrossbow shortsword warhammer handcrossbow",
-    "dagger sling scimitar sabre blowgun",
-    "greatclub dart longsword lance compositebow",
+    "dagger sling scimitar sablya blowgun",
+    "greatclub dart longsword lance kompozitnyy-luk",
     "spear shortbow longsword greatsword heavycrossbow",
-    "sickle dart katana chaindagger repeatingcrossbow",
+    "sickle dart katana kinzhal-na-tsepi mnogozaryadnyy-arbalet",
     "club shortbow shamshir flail heavycrossbow",
-    "spear shortbow estoc longbow compositebow",
-    "sickle lightcrossbow glaive morningstar horsebow",
-    "boneaxe sling scimitar whip longbow",
-    "shortsword spear longmace chainsickle longbow"
+    "spear shortbow estok longbow kompozitnyy-luk",
+    "sickle lightcrossbow glaive morningstar luk-vsadnika",
+    "kostyanoy-topor sling scimitar whip longbow",
+    "shortsword spear dlinnaya-bulava tsepnoy-serp longbow"
 ]
 export const otherRules={
     2753:e("dueling",{bonus:2}),2755:e("shield-cover",{range:5}),2757:e("armor-speed-bonus",{armor:["light"],bonus:5}),

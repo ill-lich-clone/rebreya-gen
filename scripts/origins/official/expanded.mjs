@@ -51,7 +51,7 @@ export const expanded={
     92:{...fairy,choices:[flexible()]},
     93:{speed:{walk:30,climb:30},choices:multi,features:[f("feet","Проворные ноги"),r("glide","Планирование",{reaction:true}),
         r("stone-endurance","Вёрткость хадози",{die:6,ability:"pb",uses:"pb",recovery:"lr"})]},
-    94:{asi:{con:2,int:1},...sight,...langs("goblin"),weaponChoice:2,armor:["lgt"],choices:[book("Хобгоблин","VGM","RLW")],
+    94:{asi:{con:2,int:1},...sight,...langs("goblin"),weaponChoice:2,martialOnly:true,armor:["lgt"],choices:[book("Хобгоблин","VGM","RLW")],
         features:[r("saving-face","Сохранить лицо",{cap:5,uses:1,recovery:"sr"})]},
     95:{asi:{cha:2},flex:[1],languageChoice:2,...changeling()}
 }

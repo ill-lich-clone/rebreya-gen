@@ -27,6 +27,8 @@ export function spellStatus(id){
 
 export function sheetFacts(p){
     const notes=[]
+    if(p.customTraining)notes.push(p.customTraining+". Лицензия и время броска вручную. Этот предмет хранится как снаряжение.")
+    if(p.masterTraining)notes.push("Доступны типы из пака Ребреи. Отдельной категории экзотического оружия в нём нет.")
     if(p.readOnlyLanguage)notes.push(p.readOnlyLanguage+". Разговор не изучен.")
     if(p.training)notes.push("Очки обучения +"+p.training)
     if(p.trainingMultiplier)notes.push("Прогресс обучения за день ×"+String(p.trainingMultiplier).replace(".",","))

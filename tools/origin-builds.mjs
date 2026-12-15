@@ -36,7 +36,7 @@ function profile(feat,route){
         ...r?.died&&{died:"yes"},...req.some(r=>r.firearm)&&{firearm:"yes"}}
     const magic=req.some(q=>q.magic||q.prepares||q.spellcasting||q.summon||q.school||q.classes?.includes("wizard"))
     const classId=[442,1707].includes(feat.ix)?"rogue":[497,612,1538].includes(feat.ix)?"cleric":
-        magic || [241,248,290,1796].includes(feat.ix)?"wizard":"fighter"
+        magic || [241,248,290,330,1796].includes(feat.ix)?"wizard":"fighter"
     const stats=new Set()
     for(const q of req){
         for(const key of Object.keys(q.abilities??{}))stats.add(key)

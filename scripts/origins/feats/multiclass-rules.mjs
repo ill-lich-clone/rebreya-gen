@@ -1,3 +1,4 @@
+import {firearmKinds} from "../weapon-training.mjs"
 import {knownInvention} from "../inventions.mjs"
 import {oaths} from "./devotions.mjs"
 import {effect as e,alternatives,choose} from "./helpers.mjs"
@@ -67,7 +68,7 @@ export const multiclassRules={
                 .map(([mode,label])=>[mode,label,e("gunslinger",{mode})])
         ]).choices,
         ...alternatives("gunTraining","Владение оружием",[
-            ["pistol","Пистолет",{weapons:["pistol"]}],["musket","Мушкет",{weapons:["musket"]}]
+            ...Object.entries(firearmKinds).map(([id,label])=>[id,label,{weapons:[id]}])
         ]).choices
     ]},2306:grant("critical-shot","initiative-advantage"),
     2323:e("sculpt-time",{uses:1,recovery:"lr"})

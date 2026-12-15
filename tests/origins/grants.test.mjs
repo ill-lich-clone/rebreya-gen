@@ -75,3 +75,73 @@ test("Первобытные знания дают чтение друидско
     assert.match(traits.languages.custom,/Друидский.*понимание/)
     assert.ok(!traits.languages.value.includes("druidic"))
 })
+
+import {dndsuRaces} from "../../scripts/origins/dndsu.mjs"
+import {FoundryActorAdapter as Adapter} from "../../scripts/foundry-actor-adapter.mjs"
+import {weapon,feat,equipped} from "./equipment.mjs"
+
+test("Все 15 культурных наборов используют базовые ключи Main. Способность учитывается на готовом листе ровно один раз",()=>{
+    const extras=new Map([[2778,"estok"],[2781,"boevaya-kosa"],[2787,"sablya kompozitnyy-luk"],
+        [2790,"luk-vsadnika"],[2796,"sablya"],[2799,"kompozitnyy-luk"],[2805,"kinzhal-na-tsepi mnogozaryadnyy-arbalet"],
+        [2811,"estok kompozitnyy-luk"],[2814,"luk-vsadnika"],[2817,"kostyanoy-topor"],[2820,"dlinnaya-bulava tsepnoy-serp"]])
+    for(let ix=2778;ix<=2820;ix+=3){
+        const row=featByHeading.get(ix)
+        assert.equal(new Set(row.weapons).size,5)
+        if(extras.has(ix))for(const key of extras.get(ix).split(" "))assert.ok(row.weapons.includes(key),ix+" · "+key)
+    }
+    const d=equipped([weapon("estok","1d8",[],{proficient:null})]).doc
+    d.system.traits={weaponProf:{value:[]}}
+    const hit=()=>Adapter.fromActor(d,{team:"party"}).actions.find(a=>a.sourceId==="estok").attackBonus
+    const plain=hit()
+    d.items.push(feat(2778))
+    assert.equal(hit(),plain+4)
+    d.system.traits.weaponProf.value=["estok"]
+    assert.equal(hit(),plain+4)
+    d.items[0].system.proficient=0
+    assert.equal(hit(),plain)
+})
+test("У хобгоблина VGM оба вида владения воинские. Свободный выбор простого оружия ему не подменяет дар",()=>{
+    const hob=dndsuRaces.find(d=>d.id==="dndsu-168")
+    const system={skills:{},traits:{armorProf:{value:[]},languages:{value:[]},weaponProf:{value:[]}}}
+    const pools=[]
+    applyGrants({actor:{system},origin:{notes:new Set()},pick(_id,_label,options){
+        pools.push(options.map(o=>o.id));return options[0].id
+    }},hob,"hob")
+    assert.equal(pools.length,2)
+    for(const p of pools)assert.ok(p.includes("rapier") && !p.includes("club") && !p.includes("estok"))
+    assert.equal(new Set(system.traits.weaponProf.value).size,2)
+})
+test("Владение взрывчаткой на листе не даёт случайного владения обычным оружием",()=>{
+    const row=featByHeading.get(223)
+    assert.deepEqual(row.choices?.[0]?.options.map(o=>o.id),["hand","placed"])
+    for(const o of row.choices[0].options){
+        const system={skills:{},traits:{languages:{value:[]},weaponProf:{value:[]}}}
+        for(const p of [row,o])applyGrants({actor:{system},origin:{notes:new Set()}},p,"row")
+        assert.deepEqual(system.traits.weaponProf.value,[])
+        assert.match(system.traits.weaponProf.custom,/взрывчатка/)
+    }
+})
+test("Посвящение в огнестрел использует все разные базовые типы из пака Ребреи",()=>{
+    const rows=featByHeading.get(2300).choices.find(c=>c.id==="gunTraining").options
+    assert.equal(new Set(rows.map(r=>r.id)).size,28)
+    assert.ok(rows.some(r=>r.id==="karabin" && r.weapons.length===1 && r.weapons[0]===r.id))
+})
+
+test("Адаптер не дублирует БМ при совпадении класса, эффекта Main и самой черты, сохраняет ручное значение",()=>{
+    const row=weapon("lance","1d10",[],{proficient:null,activities:{
+        main:{_id:"main",type:"attack",activation:{type:"action"},attack:{ability:"str",type:{classification:"weapon",value:"melee"}},
+            damage:{parts:[{number:1,denomination:10,types:["piercing"]}]}}}})
+    const doc=equipped([row]).doc
+    doc.system.traits={weaponProf:{value:[]}}
+    const bonus=()=>Adapter.fromActor(doc,{team:"party"}).actions.find(a=>a.sourceId==="lance").attackBonus
+    assert.equal(bonus(),3)
+    doc.items.push(feat(2799))
+    assert.equal(bonus(),7)
+    doc.system.traits.weaponProf.value=["mar","lance"]
+    assert.equal(bonus(),7)
+    row.system.prof={term:"8"}
+    assert.equal(bonus(),11)
+    row.system.activities.main.attack.flat=true
+    row.system.activities.main.attack.bonus="5"
+    assert.equal(bonus(),5)
+})

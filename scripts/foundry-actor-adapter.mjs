@@ -122,7 +122,7 @@ class FoundryActorAdapter {
         const warnings=[]
         const context = {
             paladin:paladinClass(actor,items),
-            warnings,spellStats:new WeakMap(),items,gear,originKeys:origins?.keys,
+            warnings,spellStats:new WeakMap(),items,gear,originKeys:origins?.keys,originWeapons:origins?.weapons,
             book:origins?.keys?.has("quick-prepare")?classBook(items):null,
             team: inferredTeam,
             cr,
@@ -1411,7 +1411,10 @@ function mapLegacyItemAction(item, actor, context) {
         item?.system?.attack?.bonus ?? item?.system?.attackBonus,
         actor,
         context,
-        estimateAttackBonus(context),
+        item.type==="weapon" && actor.type==="character" && actor.system?.traits?.weaponProf?.value &&
+            (item.system.proficient==null || Number(item.system.proficient)===0)
+            ? getItemProficiencyBonus(item,actor,context)+getActivityAbilityModifier(null,item,actor,context)
+            : estimateAttackBonus(context),
         item
     )
 
@@ -2285,6 +2288,12 @@ function getSpellcastingAbility(actor, context) {
 
 function getItemProficiencyBonus(item, actor, context, activity) {
     const term = item?.system?.prof?.term
+    if(item?.type==="weapon" && item.system?.proficient==null && actor?.type==="character" && (term==null || Number(term)===0)){
+        const category=item.system.type?.value
+        if(context.originWeapons?.has(item.system.type?.baseItem) ||
+            context.originKeys?.has("firearm-training") && (category==="firearmPrimitive" || category==="firearmAdvanced"))
+            return context.proficiencyBonus
+    }
     if (term != null && term !== "") return readFormulaNumber(term, actor, context, context.proficiencyBonus, item, activity)
     if (actor?.type === "npc") return context.proficiencyBonus * readNumber(item?.system?.proficient ?? 1,1)
 
@@ -2294,7 +2303,8 @@ function getItemProficiencyBonus(item, actor, context, activity) {
         const values = actor?.system?.traits?.weaponProf?.value
         const type = item.system?.type
         if (values && type?.value) {
-            const group = type.value.startsWith("simple") ? "sim" : type.value.startsWith("martial") ? "mar" : null
+            const group = type.value.startsWith("simple") || type.value==="firearmPrimitive" ? "sim" :
+                type.value.startsWith("martial") || type.value==="firearmAdvanced" ? "mar" : null
             const trained = id => id && (values.has?.(id) || values.includes?.(id))
             return trained(group) || trained(type.baseItem) || trained("all") || type.baseItem === "unarmed"
                 ? context.proficiencyBonus : 0
@@ -2378,7 +2388,7 @@ function getWeaponPropertyTags(item,context={},actor) {
     const category=item.system?.type?.value
     if(context.originKeys?.size && /^(simple|martial)[MR]$/.test(category))
         tags.push(category.slice(0,-1))
-    const firearm=/firearm|pistol|musket/i.test(base) || rawProperties.includes("fir") || rawProperties.includes("lchfirearmammunition") ||
+    const firearm=category==="firearmPrimitive" || category==="firearmAdvanced" || /firearm|pistol|musket/i.test(base) || rawProperties.includes("fir") || rawProperties.includes("lchfirearmammunition") ||
         item.system?.ammunition?.type==="firearmBullet"
     if(firearm)tags.push("firearm")
     if(firearm && (rawProperties.includes("scatter") || rawProperties.includes("lchfirearmscatter")))tags.push("scatter")

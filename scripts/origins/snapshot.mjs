@@ -153,7 +153,7 @@ export function inspectOrigins(doc,items,level=1){
     const warnings=[]
     const result=read(raceDoc)?generated(doc,items,raceDoc,level):fromMain(items,raceDoc,level,{warnings})
     if(!result)return warnings.length?{warnings}:null
-    const effects=[],removed=new Set()
+    const effects=[],removed=new Set(),weapons=new Set()
     const partner=result.rows.find(x=>x.root.ix===342)
     if(partner && !result.rows.some(x=>x.root.ix===963)){
         if(partner.parts.some(p=>p.id==="brewer"))removed.add("brewer")
@@ -161,11 +161,12 @@ export function inspectOrigins(doc,items,level=1){
     }
     for(const {parts} of result.rows)for(const p of parts){
         if(p.effects)effects.push(...p.effects)
+        for(const id of p.weapons??[])weapons.add(id)
         for(const name of p.removeEffects??[])removed.add(name)
     }
     const counts=countGrants(effects)
     for(const name of removed)counts.delete(name)
-    return {...result,raceDoc,removed,keys:counts,warnings}
+    return {...result,raceDoc,removed,keys:counts,weapons,warnings}
 }
 export function prepareOrigins(doc,fighter,items=imported(doc.items),Action,scan){
     if(fighter.srd?.origins || !items.length)return fighter
