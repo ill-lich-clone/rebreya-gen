@@ -332,7 +332,7 @@ export function applySrdFeatures(combatant, actor, options = {}) {
             consumesSpellSlot, requiresSpellSlot: consumesSpellSlot, targetCount: rule.count || (rule.size ? 20 : 1),
             tags: [spell ? "spell" : "feature", row.key], range: key === "eldritch-blast" && known.has("eldritch-spear") ? 300 : rule.range, isAoE: Boolean(rule.size),
             aoeShape: rule.shape, areaOrigin: ["cone", "line"].includes(rule.shape) || key === "thunderwave" ? "self" : "",
-            areaSize: rule.size, areaWidth: rule.width??5, aoeAngle: 90, saveDC: stats?.saveDC ?? spellDC,
+            areaSize: rule.size, areaWidth: rule.width??5, aoeAngle: 90, saveDC:key==="dust-devil" ? 12+combatant.proficiencyBonus : stats?.saveDC ?? spellDC,
             saveAbility: rule.ability, attackBonus: stats?.attackBonus ?? castMod + combatant.proficiencyBonus, damageType: rule.damage,
             srd: { key: row.key, origin: key, castMod, castAbility:spellAbility || ability, baseLevel: row.level, castTurns: minuteCast.has(row.key) ? 10 : 1,
                 ...(stats?.attackBonus!=null && {preparedAttack:true}),

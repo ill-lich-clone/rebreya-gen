@@ -382,3 +382,36 @@ run("Воин-орк получает МУ 2 на оружии из пака и 
     assert.equal(actor.pools[rule.resource],2)
     assert.equal(f.pools[rule.resource],3)
 })
+
+run("Два дара гениев следуют выбранной стихии. Смена не оставляет старую активацию или врождённое заклинание",async()=>{
+    const r=rebreyaRaces.find(r=>r.mainId==="гении")
+    const key=r.id+"-"+r.features[0].id+"-element"
+    for(const element of ["water","fire","air","earth"]){
+        const doc=await raw(r.id,{[key]:element,"improvement-4":featByHeading.get(2540).id,
+            "improvement-8":featByHeading.get(2551).id},"fighter",8)
+        const f=importHero(doc),burst=originRule(f,"element-burst")
+        assert.equal(burst?.element,element)
+        assert.equal(f.pools[burst.resource],element==="fire"?2:3)
+        assert.equal(!!f.conditionImmunities.includes("poisoned"),element==="water")
+        assert.equal(!!f.resistances.includes("poison"),element==="water")
+        assert.equal(doc.items.some(i=>i.system.identifier==="identify"),element==="earth")
+        const spell=f.actions.find(a=>a.srd?.key==="dust-devil")
+        assert.equal(!!spell,element==="air")
+        if(spell){assert.equal(spell.saveDC,15);assert.equal(spell.consumesSpellSlot,false)}
+        assert.ok(readPreset(JSON.stringify({combatants:[f]}),true))
+    }
+})
+run("Наследие полувеликана следует всем шести ветвям племени без второго выбора",async()=>{
+    const r=rebreyaRaces.find(r=>r.mainId==="полувеликаны")
+    const key=r.id+"-"+r.features[2].id+"-tribe"
+    for(const [i,id] of ["hill","stone","frost","fire","cloud","storm"].entries()){
+        const o=r.features[2].choices[0].options[i]
+        const doc=await raw(r.id,{mythic:"yes",[key]:o.id,"improvement-8":featByHeading.get(2670).id},"fighter",8)
+        const f=importHero(doc),rule=originRule(f,"giant-legacy")
+        assert.equal(rule?.tribe,id)
+        if(id==="stone")assert.equal(f.senses.darkvision,60)
+        if(id==="fire")assert.ok(f.resistances.includes("fire"))
+        if(id!=="hill")assert.equal(f.pools[rule.resource],id==="cloud"?2:3)
+        assert.ok(readPreset(JSON.stringify({combatants:[f]}),true))
+    }
+})

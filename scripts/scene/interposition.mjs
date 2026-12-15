@@ -1,3 +1,4 @@
+import {inside} from "../srd/core.mjs"
 import {body,hitsBody} from "./geometry.mjs"
 
 // Only the designated creature interacts with an interposing hand. Multiple
@@ -8,7 +9,8 @@ export function handCover(source,target) {
     return 0
 }
 export function coverBetween(state,source,target) {
-    const cover=state?.world?.cover?.(source,target) ?? handCover(source,target)
+    let cover=state?.world?.cover?.(source,target) ?? handCover(source,target)
+    if(cover<2 && source!==target && state?.srdZones?.some(e=>e.zone.halfCover && inside(state,e,target)))cover=2
     return target?.originShell?.trait.cover && source!==target ? Math.max(cover,target.originShell.trait.ac) : cover
 }
 

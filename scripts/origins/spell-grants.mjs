@@ -22,6 +22,7 @@ function upcast(item,level){
 function tune(item,grant,level){
     const s=item.system
     if(grant.level)upcast(item,grant.level)
+    if(grant.dc==="12pb")for(const a of Object.values(s.activities))if(a.save)a.save.dc={calculation:"",formula:"12 + @prof"}
     if(grant.concentration===false)s.properties=(s.properties??[]).filter(p=>p!=="concentration")
     if(grant.self){
         s.range={units:"self"}

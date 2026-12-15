@@ -20,7 +20,7 @@ const help={
     run(ctx,[t]){detach(ctx,holding(t))}
 }
 export const movementPowers={teleport:transfer,"rabbit-hop":transfer,escape:help}
-export const isOriginTransfer=a=>a?.srd?.originKey==="teleport" || a?.srd?.originKey==="rabbit-hop"
+export const isOriginTransfer=a=>a?.srd?.originKey==="teleport" || a?.srd?.originKey==="rabbit-hop" || a?.srd?.originKey==="element-burst" && a.srd.originVariant==="jet"
 
 export function canTransfer(ctx,point,speed){
     const {actor,action,sim,state}=ctx
@@ -31,6 +31,7 @@ export function canTransfer(ctx,point,speed){
     const distance=sim.distance(state,actor,destination)
     if(distance>action.range*(boosted?3:1) || distance<=0 || point.levelId!==actor.position.levelId)return false
     if(world && !world.canPlace(actor,point,state.combatants))return false
+    if(action.srd.originVariant==="jet")return !actor.flying && (!world || !!world.forcedMovement(actor,state.combatants)(point))
     if(jump)return speed>0 && (!world || !!world.forcedMovement(actor,state.combatants)(point))
     return (!world || world.canSee(actor,destination)) && !has(actor,"blinded")
 }

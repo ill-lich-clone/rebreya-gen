@@ -486,7 +486,7 @@ export function srdTargets(ctx, { ignoreRange = false, deciding = false } = {}) 
     }
     if (isTurning(key)) return state.combatants.filter(target=>target!==actor &&
         legalTarget(ctx,rule,key,target) && inTurningRange(ctx,target,ignoreRange))
-    if (key==="flaming-sphere" || key==="moonbeam" && ongoing) {
+    if (key==="flaming-sphere" || key==="dust-devil" || key==="moonbeam" && ongoing) {
         const available=state.combatants.filter(t=>legalTarget(ctx,rule,key,t) && srdCanTarget(actor,t,action) &&
             (ongoing || ignoreRange || sim.canTarget(state,actor,t,{...action,range:action.range+5})))
         if (key==="moonbeam") prioritizeShapechanger(ctx,available)

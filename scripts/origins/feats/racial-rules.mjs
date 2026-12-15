@@ -16,6 +16,24 @@ const grudge=choice("foe","Заклятые враги",[
     feature("pair","Две расы гуманоидов",{choices:[choice("first","Первая раса",humanoids()),
         {...choice("second","Вторая раса",humanoids()),distinctFrom:"first"}]})
 ])
+const inherited=(id,name,options)=>({choices:[{...choice(id,name,options),inherited:true}]})
+const elemental=grant=>inherited("element","Стихия",["water","fire","earth","air"].map((element,i)=>
+    feature(element,["Вода","Огонь","Земля","Воздух"][i],grant(element))))
+const heritage=element=>{
+    const trait=e("element-blood",{element})
+    if(element==="water")return {...trait,conditions:["poisoned"],resist:["poison"]}
+    if(element==="fire")return trait
+    return {...trait,spells:[spell(element==="air"?"dust-devil":"identify","con",1,1,{dc:"12pb"})]}
+}
+const legacy=(id,tribe,name,bonus={},cost=pb)=>feature(id,name,{...bonus,...e("giant-legacy",{tribe,...cost})})
+const tribe=inherited("tribe","Великанье племя",[
+    legacy("skill-advantage","hill","Холмовой",{},{}),
+    legacy("stone","stone","Каменный",{senseBonus:{darkvision:60}}),
+    legacy("frost","frost","Ледяной"),
+    legacy("fire","fire","Огненный",{resist:["fire"]}),
+    legacy("flat-skill","cloud","Облачный",{},{uses:"half-up",recovery:"lr"}),
+    legacy("contact-damage","storm","Штормовой")
+])
 const recharge={uses:1,recovery:"10m"}
 export const racialRules={
     2332:{upgradeSkills:["itm"],...e("barbs",{damage:"piercing",formula:"1d6"})},
@@ -36,7 +54,7 @@ export const racialRules={
     2485:{removeEffects:["revelation"],...e("renounce",{range:30,save:"wis",ability:"class",...pb})},
     2493:{tools:["disg"]},2501:e("improvise"),2508:e("goliath-hit"),2517:e("goliath-endurance"),
     2523:e("augmentation"),2534:{tools:["painter","calligrapher"],toolChoice:{count:1,group:"music"}},
-    2540:e("element-burst"),2551:e("element-blood"),2570:e("adventurous"),2577:e("dive",{altitude:20}),
+    2540:elemental(element=>e("element-burst",{element,...pb,...element==="fire"&&{uses:2}})),2551:elemental(heritage),2570:e("adventurous"),2577:e("dive",{altitude:20}),
     2582:e("reptile-regeneration",{formula:"1d4",bonus:"pb",...one}),
     2587:elementChoices("ancestor","Предок кобольда",ancestors,id=>{
         const damage=ancestors.find(row=>row[0]===id)[2]
@@ -46,6 +64,6 @@ export const racialRules={
     2616:e("rampage"),2621:{...choose(1,"acr","ste","slt"),...e("cat-disengage")},
     2627:e("nine-lives",{save:"con",dc:"15-pb",...one}),2632:e("blood-limit",{max:20}),2639:e("blood-limit",{max:8}),
     2647:e("greater-song"),2658:e("mount-size"),2664:{note:"Маскировка в городе зависит от ситуации"},
-    2670:e("giant-legacy"),2688:{conditions:["poisoned","nauseated"],spells:[spell("mirror-image","choose",1,1,{slots:true})],
+    2670:tribe,2688:{conditions:["poisoned","nauseated"],spells:[spell("mirror-image","choose",1,1,{slots:true})],
         spellChoice:{level:1,schools:["ill","div"]}},2695:{note:"У дампира Ребреи нет записи в паке рас. Только импорт готового персонажа.",resist:["necrotic"],...e("dhampir-strike")},2702:e("nephilim-aspects")
 }

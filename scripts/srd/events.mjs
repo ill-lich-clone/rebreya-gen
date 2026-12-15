@@ -1,3 +1,4 @@
+import {firePassage} from "../origins/genasi.mjs"
 import {expirePrecision} from "../origins/precision.mjs"
 import {weaponGifts} from "../origins/weapon-gifts.mjs"
 import {fade,heritageTurn,luckOnOne} from "../origins/heritage.mjs"
@@ -536,7 +537,7 @@ function triggerZones(ctx, phase) {
         if (present) entry.occupants.add(actor.id)
         else entry.occupants.delete(actor.id)
         if (!contact || actor.dead) continue
-        const onEntry = phase === "move" && entered && !["flaming-sphere", "stinking-cloud"].includes(key)
+        const onEntry = phase === "move" && entered && !["flaming-sphere","dust-devil","stinking-cloud"].includes(key)
         if (onEntry && key==="web" && state.turn && state.turn.actor!==actor) continue
         if (rule.when !== phase && !onEntry) continue
         if (entry.overlaps && entry.overlaps.find(e=>!e.removed && !e.zone.exempt?.includes(actor.id) &&
@@ -786,6 +787,7 @@ export function srdEvent(ctx, phase, details = {}) {
     if (phase === "start" || phase === "end" || phase === "move") {
         if(actor.srd?.origins){
             movementBoundary(ctx,phase)
+            if(phase==="move" && actor.disengaged)firePassage({...ctx,event:srdEvent})
             senseBoundary(ctx,phase)
         }
         if(phase==="start" && (actor.srdHold || actor.srdEffects?.length))contactTurn({...ctx,event:srdEvent})

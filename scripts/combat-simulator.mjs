@@ -1,3 +1,4 @@
+import {burnUnarmed} from "./origins/genasi.mjs"
 import {fearPenalty} from "./origins/lineage.mjs"
 import {criticalRange,lethal,weaponMinimum,improveWeaponDice,maximumCritical} from "./origins/precision.mjs"
 import {orcReprisal,earnedStrike} from "./origins/weapon-gifts.mjs"
@@ -1335,7 +1336,7 @@ class EncounterSimulator {
         }
         if (!this.canAct(actor) || this.getWinner(state)) return false
         const ctx={sim:this,state,actor,action,roller,roundStats,event:srdEvent}
-        const jump=action.srd?.originKey==="rabbit-hop"
+        const jump=action.srd?.originKey==="rabbit-hop" || power && action.srd.originVariant==="jet"
         if (!jump && !srdEvent(ctx,"teleport",{position})) return false
         if(power){
             transferEffect(ctx,true)
@@ -3514,6 +3515,8 @@ class EncounterSimulator {
         const maximize=critical && actor.srd?.origins && maximumCritical(actor)
         const rolledParts = this.rollDamageParts(roller, damageSource, action, { actor, critical, firstPart, maximize, enchanted:hitDetails.magical })
         if(actor.srd?.origins && !maximize)improveWeaponDice(ctx,rolledParts[0],critical,firstPart)
+        if(actor.srd?.origins && state.options.useResistances!==false && attackPart.tags?.includes("unarmed"))
+            burnUnarmed(actor,target,rolledParts[0])
         const fate=attackPart.vorpal && weapon.formula && d20===20 && vorpalFate(target)
         if (attackPart.vorpal && rolledParts[0]?.type==="slashing") rolledParts[0].ignoreResistance=true
         if (d20===20 && action.srd?.weaponEffect) {

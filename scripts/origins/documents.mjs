@@ -126,6 +126,7 @@ export function maximumUses(e,level,scores,counts) {
     const special=trainedCapacity(e,level,counts)
     if(special!=null)return special
     if(typeof e.uses==="number")return e.uses
+    if(e.uses==="half-up")return Math.ceil(proficiency(level)/2)
     if(e.uses.endsWith("pb"))return (Number(e.uses.slice(0,-2))||1)*proficiency(level)
     return Math.max(1,mod(scores[e.uses]?.value??10))
 }

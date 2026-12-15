@@ -156,7 +156,8 @@ run("non-SRD grants have 2014 data, resource activities and a real source link w
         for(const child of [...p.choices??[],...p.options??[],...p.features??[]])visit(child)
     }
     for(const p of [...dndsuRaces,...rebreyaRaces,...featByHeading.values()])visit(p)
-    assert.equal(missing.size,28)
+    assert.ok(missing.has("dust-devil"))
+    assert.equal(missing.size,29)
     for(const id of missing){
         const item=additionalSpell(id)
         assert.equal(item.system.identifier,id)

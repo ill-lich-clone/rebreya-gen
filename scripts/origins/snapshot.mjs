@@ -21,10 +21,10 @@ const id=item=>item?.id??item?._id
 const imported=x=>x?.contents??(Array.isArray(x)?x:Array.from(x?.values?.()??[]))
 const validId=x=>typeof x==="string" && /^[a-zA-Z0-9_-]{1,64}$/.test(x)
 const note=(fighter,text)=>{if(!fighter.warnings.includes(text))fighter.warnings.push(text)}
-function selectedParts(row,key,answers,level){
+function selectedParts(row,key,answers,level,decisions){
     const pick=(id,label,options)=>options.find(o=>o.id===answers?.[id])?.id??options[0].id
     const defer=[]
-    const parts=resolveParts(row,key,pick,level,{defer})
+    const parts=resolveParts(row,key,pick,level,{defer,decisions})
     for(const {choice,key} of defer){
         const selected=choice.options.find(o=>o.id===answers?.[key])
         if(selected)parts.push(selected)
@@ -40,7 +40,8 @@ function generated(doc,items,raceDoc,level) {
     const hero=doc.flags?.["rebreya-gen"]?.hero,answers=hero?.choices
     if(!race || answers?.race!==race.id || answers.originSource!==stamp.source ||
         stamp.source!==(race.book?"dndsu":"rebreya"))return
-    const selected=selectedParts(race,race.id,answers,level)
+    const inherited={}
+    const selected=selectedParts(race,race.id,answers,level,inherited)
     const rows=[{root:race,item:raceDoc,parts:[race]}]
     const seen=new Set()
     for(const item of items){
@@ -61,7 +62,7 @@ function generated(doc,items,raceDoc,level) {
             const slot=({culture:"culture",human:"human-feat",minor:"minor-"+f.level,
                 asi:"improvement-"+f.level,background:"background-feat",style:"style-"+f.level})[f.cost]
             if(!slot || !(slot==="culture"?[answers["culture-1"],answers["culture-2"]].includes(root.id):answers[slot]===root.id))continue
-            const options=resolveParts(root,root.id,null,level,{replay:f.decisions??{}})
+            const options=resolveParts(root,root.id,null,level,{replay:f.decisions??{},inherited})
             rows.push({root,item,parts:options,taken:f.level,attribute:f.ability})
         }else continue
         seen.add(key)
@@ -72,6 +73,13 @@ function generated(doc,items,raceDoc,level) {
 function fromMain(items,raceDoc,level,fighter){
     const race=mainSource(raceDoc??{})?.row
     const rows=race?[{root:race,item:raceDoc,parts:[race]}]:[]
+    const inherited={...raceDoc?.flags?.["rebreya-main"]?.choices}
+    if(race)for(const item of items){
+        if(item.type!=="feat" || item.disabled===true)continue
+        const flag=item.flags?.["rebreya-main"]
+        if(flag?.sourceType==="raceFeature" && flag.raceId===race.mainId && mainSource(item)?.kind==="raceFeature")
+            for(const key of ["element","tribe"])if(flag.choices?.[key])inherited[key]=flag.choices[key]
+    }
     const found=new Map()
     for(const item of items){
         if(item.type!=="feat" || item.disabled===true)continue
@@ -91,7 +99,7 @@ function fromMain(items,raceDoc,level,fighter){
         // Missing choices on older sheets never select the first option implicitly.
         const choice=item.flags?.["rebreya-main"]?.choices
         for(const c of row.choices??[]){
-            const p=c.options.find(p=>p.id===choice?.[c.id])
+            const p=c.options.find(p=>p.id===(c.inherited?inherited:choice)?.[c.id])
             if(p && (p.at??1)<=level)parts.push(p)
             else if(!c.options.every(o=>o.packId))note(fighter,row.name+" · нужен выбор варианта на листе")
         }

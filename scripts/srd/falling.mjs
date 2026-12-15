@@ -1,3 +1,4 @@
+import {waterJetFall} from "../origins/genasi.mjs"
 import {safeFall} from "./enhance-ability.mjs"
 import { suspendMovement } from "./movement-effects.mjs"
 import { applyCondition, attach, counter, damage, detach, effect, knows, level, nearby, spendReaction, takeReaction, canReact } from "./core.mjs"
@@ -19,6 +20,7 @@ export function impact(ctx,target,height) {
         if(!glide.reaction)height=Math.max(0,height-100)
         else if(takeReaction(target))return
     }
+    if(target.srd?.origins?.rules?.["element-burst"] && !target.srd?.wards?.fall)height=waterJetFall(ctx,target,height)
     const dice=Math.min(20,Math.floor(height/10))
     if (target.dead || !dice || target.srd?.wards?.fall || safeFall(ctx,target,height)) return
     let amount=ctx.roller.roll(dice+"d6")

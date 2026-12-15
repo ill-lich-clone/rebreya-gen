@@ -408,6 +408,10 @@ export function zoneTrigger(ctx, entry, target, phase) {
     const amount=ctx.initialZoneRoll ?? (multiplier ? spellAmount(ctx,dice(ctx),rule.damage,target) : 0)
     const type=key==="wall-of-thorns" && phase==="cast" ? "piercing" : rule.damage
     const dealt=multiplier ? damage(ctx,target,amount,type,multiplier) : 0
+    if (key==="dust-devil" && !saved && !target.dead){
+        const p=entry.zone.position,t=target.position
+        push(ctx,target,10,{vector:{x:t.x-p.x,y:t.y-p.y}})
+    }
     if (key === "guardian-of-faith" && (entry.dealt += dealt) >= 60) detach(ctx, entry)
 }
 

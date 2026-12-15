@@ -906,7 +906,8 @@ export function createSceneRuntime(snapshot) {
     function obstacles(actor, occupants) {
         const others = [], phase=ethereal(actor)
         const nimble=actor.srd?.features?.["halfling-nimbleness"]
-        const agile=(actor.originDashed || actor.disengaged) && !!actor.srd?.origins?.rules["agile-movement"]
+        const agile=(actor.originDashed || actor.disengaged) && !!actor.srd?.origins?.rules["agile-movement"] ||
+            actor.disengaged && actor.srd?.origins?.rules["element-blood"]?.[0]?.element==="fire"
         const rank=nimble && (actor.srd.sizeRank ?? 1)
         const overlap=actor.srd?.monster?.body
         const swarm=actor.srd?.monster?.swarm

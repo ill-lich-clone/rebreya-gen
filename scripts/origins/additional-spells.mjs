@@ -1,6 +1,7 @@
 // Additional 2014 grants are built locally. The document source is a rules page,
 // never a fabricated compendium UUID. Ranges and templates are in feet.
 const definitions={
+    "dust-devil":[406,"Пылевой вихрь",2,"con",60,"vsm",{focus:1,save:"str"}],
     "shape-water":[414,"Формование воды",0,"trs",30,"vs",{manual:true}],
     "gust":[415,"Шквал",0,"trs",30,"vs",{save:"str",push:5}],
     "ray-of-sickness":[147,"Луч болезни",1,"nec",60,"vs",{attack:true,damage:[2,8,"poison"],scale:1,condition:"poisoned",secondary:"con"}],
@@ -84,6 +85,7 @@ for(const id of ["ray-of-sickness","aganazzars-scorcher","tidal-wave","mind-spik
     "conjure-barrage","wither-and-bloom","gust"])combat(id)
 combat("maximilians-earthen-grasp",{repeat:true})
 combat("earthbind",{score:14})
+combat("dust-devil",{family:"zone",score:10,kind:"sphere",radius:5,dice:"1d8",damage:"bludgeoning",when:"end",scale:1})
 combat("cause-fear",{family:"condition",condition:"frightened",repeatSave:"wis"})
 export const grantSpellRule=key=>extraRules.get(key)
 export function grantedSpell(item){

@@ -145,3 +145,23 @@ test("Гном Ребреи ускоряется только на своём х
     assert.equal(advance(undefined,3),0)
     assert.equal(advance(1,2,false),0)
 })
+
+test("Пирогений проходит сквозь врага только при Отходе, обжигает за ход один раз и не заканчивает путь внутри",()=>{
+    const c=battle(rule("element-blood",{element:"fire"}))
+    const w=c.state.world=world()
+    const {actor,target}=c
+    actor.position={x:0,y:0}
+    target.position={x:3,y:0}
+    const guard=c.enemy("guard",{position:{x:1,y:0}})
+    const route=()=>w.path(actor,target,5,c.state.combatants)
+    actor.originDashed=true
+    assert.deepEqual(route(),[])
+    actor.disengaged=true
+    assert.ok(route().length)
+    assert.ok(!w.canPlace(actor,guard.position,c.state.combatants))
+    actor.position={...guard.position}
+    c.sim.moved(c.state,actor,c.roller,c.roundStats,5)
+    assert.equal(guard.currentHP,117)
+    c.sim.moved(c.state,actor,c.roller,c.roundStats,5)
+    assert.equal(guard.currentHP,117)
+})
