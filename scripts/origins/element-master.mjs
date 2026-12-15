@@ -1,3 +1,4 @@
+import {share} from "./rounding.mjs"
 import {applyCondition,attach,damage,detach,mod,nearby,save} from "../srd/core.mjs"
 import {strengthBeforeLoss,raiseStrength} from "../srd/giant-strength.mjs"
 import {magicalAttack} from "../combat/damage-traits.mjs"
@@ -55,7 +56,7 @@ function specialize(ctx,t,type,dc){
             applyCondition(source(ctx,"force"),t,"prone")
             attach(source(ctx,"force"),t,{key:"element-force",remaining:1,expireOnTarget:true,speedChange:-10})
             break
-        case "cold":mark(ctx,t,"fireWeakness",false,{bonus:Math.floor(actor.level/2)});break
+        case "cold":mark(ctx,t,"fireWeakness",false,{bonus:share(actor,actor.level)});break
         case "lightning":
             for(const other of state.combatants)if(other!==t && !other.dead && other.engaged!==false && nearby(ctx,t,other,10))
                 other.reactionAvailable=false
@@ -91,7 +92,7 @@ export function consumeMark(ctx,t,key){
     const e=t[key]
     if(!e)return 0
     detach(ctx,e)
-    return key==="fireBrand"?Math.floor(e.actor.proficiencyBonus/2):ctx.roller.die(4)
+    return key==="fireBrand"?share(e.actor,e.actor.proficiencyBonus):ctx.roller.die(4)
 }
 export function acidStrike(ctx){
     const {state,actor}=ctx,e=actor.acidBrand

@@ -1,3 +1,5 @@
+import {share} from "../origins/rounding.mjs"
+import {charmCheck} from "../origins/persuasion.mjs"
 import {intimidateBonus} from "../origins/banner.mjs"
 import {rallyCommand} from "../origins/leadership.mjs"
 import {useShow} from "../origins/talents.mjs"
@@ -18,7 +20,7 @@ import { active, sizeRank, bardDie, canHear, canSee, detach, effect, has, knows,
 const physical = new Set(["str","dex","con"])
 function untrainedBonus(actor,ability) {
     if (physical.has(ability) && knows(actor,"remarkable-athlete")) return Math.ceil(actor.proficiencyBonus/2)
-    return knows(actor,"jack-of-all-trades") ? Math.floor(actor.proficiencyBonus/2) : 0
+    return knows(actor,"jack-of-all-trades") ? share(actor,actor.proficiencyBonus) : 0
 }
 
 // Read only skills used by the combat model. A prepared total can legitimately
@@ -31,9 +33,9 @@ export function importChecks(actor,system,originSkills=false) {
         const data=system.skills?.[key]
         const ability=data?.ability || defaultAbility
         const value=Number(data?.value) || 0
-        const prof=value ? Math.floor(value*actor.proficiencyBonus) : untrainedBonus(actor,ability)
+        const prof=value ? value===.5?share(actor,actor.proficiencyBonus):Math.floor(value*actor.proficiencyBonus) : untrainedBonus(actor,ability)
         const total=Number.isFinite(data?.total) ? data.total+(srd.itemScores?.[ability]?.delta || 0) : mod(actor,ability)+prof
-        srd.skills[key]={ability,total,proficient:value>=1,min:Number(data?.roll?.min)||0,mode:Number(data?.roll?.mode)||0}
+        srd.skills[key]={ability,total,proficient:value>=1,...value>=2&&{expert:true},min:Number(data?.roll?.min)||0,mode:Number(data?.roll?.mode)||0}
     }
     srd.constitution=srd.itemScores?.con?.value || Number(system.abilities?.con?.value) || 10+2*mod(actor,"con")
     srd.strength=srd.itemScores?.str?.value || Number(system.abilities?.str?.value) || 10+2*mod(actor,"str")
@@ -112,7 +114,7 @@ function rollCheck(ctx,actor,ability,opts,dc) {
     if (opts.skill==="ath" && ability==="str" && actor.srd?.wards?.climbingGloves &&
         (opts.activity==="swim" || opts.activity==="climb")) bonus+=5
     if(actor.gruumsh?.blessing===4 && (opts.activity==="grapple" || opts.activity==="shove"))
-        bonus+=1+Math.floor(actor.proficiencyBonus/2)
+        bonus+=1+share(actor,actor.proficiencyBonus)
     const mode=checkMode(ctx,actor,ability,opts)
     if(opts.skill==="ath" && actor.srd?.origins?.rules["steady-athlete"]){
         const fixed=10+actor.proficiencyBonus
@@ -165,6 +167,8 @@ function improve(ctx,result,dc) {
         result.total+=ctx.roller.die(sides)
     }
     if(result.total<dc && (actor.srd?.origins || actor.originWrit))result.total+=improveRoll(ctx,actor,dc-result.total,"check",result.ability,result.skill)
+    if(result.total<dc && result.ability==="cha" && ctx.state.aristocrats?.size)
+        result.total+=charmCheck(ctx,actor,dc-result.total)
     if(result.total<dc && ctx.state.fieldCommanders?.size)result.total+=rallyCommand(ctx,actor,dc-result.total)
     if(result.total<dc && ctx.state.inventors?.size)result.total+=flash(ctx,actor,dc-result.total)
     if(result.total<dc && actor.srd?.origins?.rules["magical-guidance"])guidanceRoll(ctx,result,dc)

@@ -1,3 +1,4 @@
+import {share} from "./rounding.mjs"
 import {originRule} from "./rules.mjs"
 
 function usable(a,id){
@@ -19,7 +20,7 @@ export function chooseStance(a){
 }
 export function pairedArmor(a){
     if(a.srd.carriesShield || a.srdHold && !a.srdHold.handsFree || !a.actions.some(off=>available(a,off)))return 0
-    return Math.floor(a.proficiencyBonus/2)
+    return share(a,a.proficiencyBonus)
 }
 
 export function partner(ctx,part,t){

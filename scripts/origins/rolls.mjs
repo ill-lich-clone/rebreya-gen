@@ -1,3 +1,4 @@
+import {share} from "./rounding.mjs"
 import {writBonus} from "./law.mjs"
 import {foeMode} from "./lineage.mjs"
 import {steelHeart} from "./resolve.mjs"
@@ -14,7 +15,8 @@ export function saveAdvantage(actor,ability,action,repeat){
     const key=action?.srd?.key || action?.srd?.origin
     const spell=action?.tags?.includes("spell") || action?.srd?.spellEffect
     const condition=repeat || action?.conditionPayload?.id || action?.srd?.control || controls[key] || (key && srdRule(key)?.condition)
-    return !!(ability==="con" && key==="origin-blood" && originRule(actor,"blood-limit")?.max===20 ||
+    return !!(["natural","constructed"].includes(action?.srd?.trap) && originRule(actor,"dungeon") ||
+        ability==="con" && key==="origin-blood" && originRule(actor,"blood-limit")?.max===20 ||
         ability==="death" && originRule(actor,"death-advantage") ||
         originRules(actor,"save-advantage").some(r=>r.abilities.includes(ability)) ||
         originRules(actor,"mental-discipline").some(r=>r.conditions.includes(condition)) ||
@@ -29,7 +31,12 @@ function skillApplies(actor,rule,skill){
 }
 
 export function checkAdvantage(actor,ability,opts) {
-    return !!(actor.originHunt && actor.originHunt.foe===opts.subject && actor.originHunt.ability===ability ||
+    return !!(opts.activity==="secret-door" && (opts.skill==="prc" && ability==="wis" || opts.skill==="inv" && ability==="int") && originRule(actor,"dungeon") ||
+        opts.activity==="etiquette" && originRule(actor,"etiquette") ||
+        opts.activity==="puzzle" && ["int","wis"].includes(ability) && originRule(actor,"calm-mind") ||
+        opts.activity==="faith" && originRule(actor,"religious-social") &&
+            (ability==="cha" && ["itm","per"].includes(opts.skill) || ability==="wis" && opts.skill==="ins") ||
+        actor.originHunt && actor.originHunt.foe===opts.subject && actor.originHunt.ability===ability ||
         actor.activeGem?.gem==="topaz" && opts.skill==="prc" && ability==="wis" ||
         ability==="str" && originRule(actor,"strength-advantage") ||
         opts.skill==="sur" && opts.activity==="track" && originRule(actor,"tracker") ||
@@ -51,6 +58,20 @@ export function takeBiteBonus(actor){
 
 export function checkExtra(ctx,actor,ability,opts,mode) {
     let bonus=takeBiteBonus(actor)
+    const data=actor.srd.skills?.[opts.skill],trained=opts.trained || data?.proficient
+    const pb=actor.proficiencyBonus
+    if(ability==="int" && opts.activity==="text")bonus+=originRule(actor,"book-check")?.bonus??0
+    if(ability==="int" && opts.skill==="his"){
+        if(originRule(actor,"social-history"))bonus+=2
+        if(opts.activity==="stonework" && !data?.expert && !opts.expert){
+            const sources=originRules(actor,"stone-history")
+            if(sources.length)bonus+=!trained && sources.some(r=>r.expert)?pb*2:pb
+        }
+    }
+    if(ability==="cha" && opts.opponent?.srd?.kind==="beast" && originRule(actor,"tame"))bonus+=actor.abilityMods.wis||0
+    if(opts.activity==="chemistry" && originRule(actor,"chemistry"))bonus+=trained?share(actor,pb):pb
+    else if(opts.tool && !trained && !actor.srd.features?.["jack-of-all-trades"] && originRule(actor,"tool-dabbler"))
+        bonus+=share(actor,pb)
     if(!actor.srd?.skills?.[opts.skill]?.proficient)bonus+=originRule(actor,"untrained-check")?.bonus??0
     const {skill}=opts
     for(const rule of originRules(actor,"ability-check"))

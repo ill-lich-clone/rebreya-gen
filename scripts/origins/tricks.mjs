@@ -1,3 +1,4 @@
+import {share} from "./rounding.mjs"
 import {attach,mod,push,save,sizeRank} from "../srd/core.mjs"
 import {check,escapeDC,grappleContest} from "../srd/checks.mjs"
 import {dropObject} from "../srd/objects.mjs"
@@ -48,7 +49,7 @@ export function bruteHit(ctx,t,critical){
         t.originDazed=attach(ctx,t,{key:"brute-daze",remaining:1,expireOnTarget:true,onDetach(){delete t.originDazed}})
     }else if(style(actor,"brute","guard")){
         const base=mod(actor,action.tags.includes("dex")?"dex":"str")
-        const bonus=Math.max(1,Math.min(3,Math.floor(base/2)))+(action.srd?.magicBonus||0)
+        const bonus=Math.max(1,Math.min(3,share(actor,base)))+(action.srd?.magicBonus||0)
         const acBonus=bonus-(actor.srd?.shieldBonus||0)
         if(acBonus<=0)return
         actor.bonusSpent=true

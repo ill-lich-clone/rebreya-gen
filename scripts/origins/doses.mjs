@@ -1,3 +1,4 @@
+import {share} from "./rounding.mjs"
 import {applyCondition,attach,detach,isWeapon,kind,save,usePool} from "../srd/core.mjs"
 import {originRule} from "./rules.mjs"
 
@@ -118,7 +119,7 @@ export function rareHit(ctx,t,parts){
     const action={id:"origin-special-dose",name:"Особый яд",tags:["magical"],damageType:"poison"}
     const targetDC=originRule(actor,"expert-alchemy")?Math.max(dc,actor.srd.spellDC||0):dc
     const passed=save({...ctx,action},t,"con",targetDC)
-    const formula=n+"d6",amount=Math.floor(roller.roll(formula)*(passed?.5:1))
+    const formula=n+"d6",roll=roller.roll(formula),amount=passed?share(actor,roll):roll
     const trained=originRule(actor,"poisoner")
     const matched=kind(t)===type
     parts.push({formula,amount,type:trained && actor.level>=trained.convertAt?"acid":"poison",magical:true,

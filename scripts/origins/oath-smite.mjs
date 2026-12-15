@@ -1,3 +1,4 @@
+import {share} from "./rounding.mjs"
 import {applyCondition,attach,has,nearby,save} from "../srd/core.mjs"
 import {blockReactions} from "../srd/compulsion.mjs"
 import {offerTemporaryHP} from "../combat/temporary-hp.mjs"
@@ -31,7 +32,7 @@ function protect(ctx,amount){
 
 export function finishSmite(ctx,t,part){
     const {actor:a,smite:{option},state}=ctx
-    if(option==="guard")return protect(ctx,Math.floor((part?.adjusted??0)/2))
+    if(option==="guard")return protect(ctx,share(a,part?.adjusted??0))
     const action={name:"Божественная кара",tags:["feature"],srd:{originKey:"oath-channel"},
         saveDC:difficulty(a,{ability:"cha"})}
     const n={...ctx,action}

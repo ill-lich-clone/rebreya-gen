@@ -1,3 +1,4 @@
+import {share} from "./rounding.mjs"
 import {sizeRank,usePool} from "../srd/core.mjs"
 import {adjustDamageForTraits,attackMaterial,magicalAttack} from "../combat/damage-traits.mjs"
 
@@ -14,7 +15,7 @@ export function originAmount(actor,amount,rule){
     if(amount==="2level")return 2*actor.level
     if(amount==="pb")return pb
     if(amount==="2pb")return 2*pb
-    if(amount==="half-pb")return Math.floor(pb/2)
+    if(amount==="half-pb")return share(actor,pb)
     if(amount==="chosen")amount=rule?.attribute
     if(amount==="class")amount=actor.srd?.ability
     return actor.abilityMods?.[amount]??0

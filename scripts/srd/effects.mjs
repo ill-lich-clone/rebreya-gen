@@ -155,8 +155,11 @@ export function applySrdFeatures(combatant, actor, options = {}) {
     const grants = []
     const replace = new Set()
     const familiarOrigins = []
+    let traps
     const {links:deviceLinks,origins} = options.devices ?? deviceSources(items)
     for (const item of items) {
+        const trap=item.flags?.["rebreya-gen"]?.trap??item.flags?.["rebreya-main"]?.trap
+        if(trap==="constructed" || trap==="natural")(traps??=new Map()).set(item.id||item._id,trap)
         // Granted spells are represented by their owning Cast activity, even
         // when that item is currently unusable. Keep independently learnt spells.
         if (item.type === "spell" && deviceLinks.has(item.system?.sourceItem + "/" + item._stats?.compendiumSource)) {
@@ -214,7 +217,7 @@ export function applySrdFeatures(combatant, actor, options = {}) {
     }
     if (actor.type==="npc" && combatant.actions.some(a=>a.srd?.key==="variable-illumination"))
         (monster??={}).light={bright:5,dim:10,variable:true}
-    if (!monster && !closeRanged && !coverage.length && !known.size && !deviceLinks.size && actor.type !== "character" && !actor.system?.details?.type?.value && !actor.flags?.dnd5e?.summon?.origin &&
+    if (!traps && !monster && !closeRanged && !coverage.length && !known.size && !deviceLinks.size && actor.type !== "character" && !actor.system?.details?.type?.value && !actor.flags?.dnd5e?.summon?.origin &&
         !items.some(i=>i.type==="consumable" || i.type==="equipment") &&
         !["di", "dr", "dv"].some(k => entries(actor.system?.traits?.[k]?.bypasses).some(tag=>["mgc","sil","ada"].includes(tag))) &&
         !items.some(i => i.type === "weapon" && (actor.type==="npc" && projectileKind(i) ||
@@ -353,6 +356,7 @@ export function applySrdFeatures(combatant, actor, options = {}) {
     combatant.actions = combatant.actions.filter(action => !replace.has(action.sourceId) && !(known.has("lay-on-hands") && action.tags.includes("lay-on-hands"))).concat(additions)
     if (freeCasts.size) combatant.actions=combatant.actions.flatMap(a=>freeCasts.has(a)?[freeCasts.get(a),a]:[a])
     applyPassives(combatant, known)
+    if(traps)for(const a of combatant.actions)if(traps.has(a.sourceId))a.srd={...a.srd,trap:traps.get(a.sourceId)}
     if (monster) prepareMonster(combatant,actor,monster)
     if(options.originKeys?.has("martial-arts") && !known.has("martial-arts")){
         combatant.srd.features["martial-arts"]=true

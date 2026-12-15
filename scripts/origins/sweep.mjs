@@ -1,3 +1,4 @@
+import {share} from "./rounding.mjs"
 import {active} from "../srd/core.mjs"
 import {getArmorClass} from "../srd/armor.mjs"
 import {hostile} from "./active-common.mjs"
@@ -89,7 +90,7 @@ export function whirlOthers(ctx,part,d20,total,threshold){
     for(const other of ctx.circle.targets){
         if(other.dead || d20<threshold && total<getArmorClass(other))continue
         const critical=d20>=threshold && state.options.useCriticalHits && !other.srd?.stopCritical
-        const amount=Math.floor(roller.roll(base.formula,{critical})/2)
+        const amount=share(ctx.actor,roller.roll(base.formula,{critical}))
         if(weaponDamage(ctx,other,amount,base.type)>0)ctx.circle.damaged.push(other)
     }
 }

@@ -1,3 +1,4 @@
+import {share} from "../origins/rounding.mjs"
 import {giftSave} from "../origins/talents.mjs"
 import {settleFocus,hideOneComponent} from "../origins/casters.mjs"
 import {intimidateBonus} from "../origins/banner.mjs"
@@ -309,7 +310,7 @@ export const healableHP=target=>target.srdMummyRot ? 0 : Math.max(0,target.maxHP
 export const canRegainHP=target=>!target.dead && !target.srdMummyRot && (!target.srdIncurable || healableHP(target)>0) && !target.srd?.monster?.swarm && !drowning(target) && !target.srdEffects?.some(e=>e.key==="chill-touch" || e.key==="channel-negative-energy")
 export function heal(ctx, target, value) {
     if (!canRegainHP(target)) return
-    const applied = Math.max(0, Math.min(healableHP(target), Math.floor(target.fadedLife?value/2:value)))
+    const applied = Math.max(0, Math.min(healableHP(target), target.fadedLife?share(target,value):Math.floor(value)))
     if (!applied || target.awakeAtZero && redirectHealing(ctx,target,applied)) return
     target.currentHP += applied
     if(target.tendonWound)detach(ctx,target.tendonWound)
@@ -341,7 +342,7 @@ export function damage(ctx, target, amount, type, multiplier = 1, action = ctx.a
     const { sim, state, actor, roller, roundStats } = ctx
     const magical=!!(action.tags?.includes("spell") || action.srd?.follow)
     const saveMargin=takeSaveMargin(ctx,target,action)
-    const result = sim.finalizeRolledTypedDamage(state, target, spellParts(actor,target,action,[{type,amount,magical}],roller), { multiplier,action })
+    const result = sim.finalizeRolledTypedDamage(state, target, spellParts(actor,target,action,[{type,amount,magical}],roller), { multiplier,action,actor })
     if (result.total > 0 || target.srd?.monster?.absorb===type || target.srd?.split && (type==="slashing" || type==="lightning")) sim.applyDamage(state, actor, target, { ...action, damageType: type }, result.total, roundStats,
         { adjusted:true, roller, parts:result.adjustedParts, saveMargin })
     return result.total

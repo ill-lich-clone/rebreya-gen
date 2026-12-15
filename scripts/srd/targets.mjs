@@ -1,3 +1,4 @@
+import {share} from "../origins/rounding.mjs"
 import {willingToReplace} from "../origins/casters.mjs"
 import {resistsCondition} from "../origins/fear.mjs"
 import {gripSize} from "../origins/grip.mjs"
@@ -237,7 +238,7 @@ function legalTarget(ctx, rule, key, target) {
             !(machine && ["cure-wounds","healing-word","mass-cure-wounds","mass-healing-word"].includes(key)))return false
         if (key === "aid") return !effect(target, key)
         if (key === "false-life") return !target.tempHP && !target.srd?.monster?.swarm
-        if (key === "channel-divinity-preserve-life") return canRegainHP(target) && target.currentHP < Math.floor(target.maxHP / 2)
+        if (key === "channel-divinity-preserve-life") return canRegainHP(target) && target.currentHP < share(actor,target.maxHP)
         if (["lay-on-hands","heal","mass-heal"].includes(key) && availableCure(ctx,target,key)) return true
         return target.currentHP < target.maxHP && canRegainHP(target)
     }

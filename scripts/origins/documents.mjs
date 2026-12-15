@@ -140,7 +140,7 @@ export function maximumUses(e,level,scores,counts) {
     if(typeof e.uses==="number")return e.uses
     if(e.uses==="half-up")return Math.ceil(proficiency(level)/2)
     if(e.uses==="divine" || e.uses==="half-cha")
-        return Math.max(1,Number(e.uses==="divine")+Math.floor(mod(scores.cha?.value??10)/2))
+        return Math.max(1,Number(e.uses==="divine")+(counts?.has("round-up")?Math.ceil:Math.floor)(mod(scores.cha?.value??10)/2))
     if(e.uses.endsWith("pb"))return (Number(e.uses.slice(0,-2))||1)*proficiency(level)
     return Math.max(1,mod(scores[e.uses]?.value??10))
 }
@@ -203,7 +203,7 @@ function prepareBody(ctx) {
     }
     if(origin.naturalAC){
         const {base,ability,halfPB}=origin.naturalAC
-        const formula=base+(ability?" + @abilities."+ability+".mod":"")+(halfPB?" + floor(@prof / 2)":"")
+        const formula=base+(ability?" + @abilities."+ability+".mod":"")+(halfPB?(origin.effects.some(e=>e.key==="round-up")?" + ceil(@prof / 2)":" + floor(@prof / 2)"):"")
         ;(ac.formulas??=[]).push({label:race.name,formula:String(formula),armored:false})
     }
     let initiative=0

@@ -1,9 +1,10 @@
+import {share} from "./rounding.mjs"
 import {active,attach,canHear,canReact,canSee,canSpeakCommand,detach,kind,nearby,takeReaction} from "../srd/core.mjs"
 import {getArmorClass} from "../srd/armor.mjs"
 import {contest,check} from "../srd/checks.mjs"
 import {treat} from "../srd/restoration.mjs"
 import {enemies,maxStrikes} from "./active-common.mjs"
-import {originRule} from "./rules.mjs"
+import {originRule,charged,expend} from "./rules.mjs"
 
 const offer=(name,range=30)=>({
     variants:()=>["bonus","replace"],
@@ -72,7 +73,7 @@ function fooled(ctx,a,t){
         const type=mainType(story.protect?t:a)
         if(!type)return
         const rules=story.protect?(a.speechWards??=new Map()):(t.inventedWeakness??=new Map())
-        rules.set(e,{type,value:Math.floor(a.level/2)})
+        rules.set(e,{type,value:share(a,a.level)})
     }
 }
 
@@ -146,4 +147,16 @@ export function falseWeakness(t,parts){
         if(p.amount>0 && n>best){best=n;part=p}
     }
     if(part)part.amount+=best
+}
+
+export function charmCheck(ctx,t,missing){
+    for(const a of ctx.state.aristocrats){
+        const r=originRule(a,"aristocratic-charm")
+        const n=Math.max(1,a.abilityMods.cha||0)
+        if(a.team!==t.team || missing>n || !charged(a,r) || !active(ctx,a) || !canReact(a) ||
+            !canSpeakCommand(a) || !nearby(ctx,t,a,r.range) || !takeReaction(a) || !expend(a,r))continue
+        ctx.sim.emit(ctx.state,"origin",a,{name:"Обаяние аристократов",targetId:t.id,amount:n})
+        return n
+    }
+    return 0
 }

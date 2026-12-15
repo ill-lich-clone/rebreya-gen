@@ -1,3 +1,4 @@
+import {share} from "../origins/rounding.mjs"
 import {cureBurn} from "../origins/burn.mjs"
 import {mayDefer} from "../origins/casters.mjs"
 import {takeSaveMargin} from "./core.mjs"
@@ -114,7 +115,7 @@ function healTargets(ctx, targets) {
             cureBurn(ctx,target)
             treat(ctx,target,treatmentsFor(target,key))
         }
-        const max = preserve ? Math.floor(target.maxHP / 2) : target.maxHP
+        const max = preserve ? share(actor,target.maxHP) : target.maxHP
         const maximize = effect(target, "beacon-of-hope") || (spellHeal && knows(actor, "supreme-healing"))
         const amount = Math.min(healableHP(target), max - target.currentHP, pool, pool === Infinity ? (maximize ? roller.roll(maxed(expression)) : value) : Infinity)
         if (amount > 0) {
@@ -150,7 +151,7 @@ function attack(ctx, target, source=null) {
         if (!aim.target) continue
         intended=aim.intercepted
         target = aim.target
-        if (hit && key==="vampiric-touch") heal(ctx,actor,Math.floor(aim.primaryDamage/2))
+        if (hit && key==="vampiric-touch") heal(ctx,actor,share(actor,aim.primaryDamage))
         ctx.selected?.add(target)
         if (key==="acid-arrow" && !hit && !damage(ctx,target,spellAmount(ctx,formula,"acid",target),"acid",.5) &&
             target.srdFeyCharm) feyHarm(ctx,target)
@@ -195,7 +196,7 @@ function resolveSave(ctx, targets) {
             const payload = key === "blight" && disadvantage ? [{ ...parts[0], amount: roller.roll(maxed(parts[0].formula)) }] : rolled
             const life=!success && actor.srd?.origins?.rules["black-moon"] && lifeChannel(ctx,target)
             const hit=life?payload.map((p,i)=>i?p:{...p,amount:p.amount+life}):payload
-            const result = sim.finalizeRolledTypedDamage(state, target, spellParts(actor,target,action,hit,roller), { multiplier,action })
+            const result = sim.finalizeRolledTypedDamage(state, target, spellParts(actor,target,action,hit,roller), { multiplier,action,actor })
             let amount=result.total
             if (key === "harm") amount = Math.min(amount, target.tempHP + Math.max(0, target.currentHP - 1))
             const before=target.currentHP+target.tempHP

@@ -1,3 +1,4 @@
+import {share} from "./rounding.mjs"
 import {active,attach,detach,isWeapon,kind,mod,nearby} from "../srd/core.mjs"
 import {check} from "../srd/checks.mjs"
 import {offerTemporaryHP} from "../combat/temporary-hp.mjs"
@@ -24,7 +25,7 @@ export function brawlBoundary(ctx,t,grant=false){
 export function wildStrike(a,action,part){
     if(!natural(action) && !natural(part))return
     const pb=a.proficiencyBonus
-    return {name:"Буйство",attackPenalty:-pb,damageBonus:Math.floor(1.5*pb)}
+    return {name:"Буйство",attackPenalty:-pb,damageBonus:pb+share(a,pb)}
 }
 
 const lacksLegs=/^(?:.*-)?(?:snake|serpent|worm|shark|eel|fish|octopus|specter|wraith|ghost|will-o-wisp|naga|beholder|slug|water-elemental|air-elemental|fire-elemental)$/

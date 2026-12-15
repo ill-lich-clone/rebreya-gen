@@ -8,6 +8,7 @@ import {changeDoor,travelStep} from "../combat/scene-combat.mjs"
 export function rememberDefenders(state,a,distance){
     const r=a.srd?.origins?.rules
     if(r?.banner)rememberBanner(state,a)
+    if(r?.["aristocratic-charm"])(state.aristocrats??=new Set()).add(a)
     if(r?.["vigilant-guardian"])(state.originSentinels??=new Set()).add(a)
     if(r?.["shield-cover"]){
         ;(state.shieldBearers??=new Set()).add(a)

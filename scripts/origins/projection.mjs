@@ -1,3 +1,4 @@
+import {share} from "./rounding.mjs"
 import {applySharpening} from "./sharpening.mjs"
 import {projectGems} from "./gem-eyes.mjs"
 import {reverseThrow} from "./momentum.mjs"
@@ -37,7 +38,7 @@ function applySheet(doc,hero,race,items){
         if(!armor){
             const ac=profile.naturalAC
             if(ac){
-                const score=ac.base+(ac.ability ? hero.abilityMods[ac.ability] : 0)+(ac.halfPB?Math.floor(hero.proficiencyBonus/2):0)
+                const score=ac.base+(ac.ability ? hero.abilityMods[ac.ability] : 0)+(ac.halfPB?share(hero,hero.proficiencyBonus):0)
                 hero.AC=Math.max(hero.AC,score+(hero.srd.shieldBonus||0)+(hero.srd.itemAC||0))
             }
         }
@@ -101,7 +102,7 @@ function adjustWeapon(actor,action,Action){
     const ranged=tags.includes("ranged")||tags.includes("rwak")
     const thrown=action.srd?.thrownPool || tags.includes("thrown")
     const two=tags.includes("twoHanded")||tags.includes("two-handed")
-    const bonus=ranged && !thrown && originRule(actor,"archery")?Math.floor(actor.proficiencyBonus/2):0
+    const bonus=ranged && !thrown && originRule(actor,"archery")?share(actor,actor.proficiencyBonus):0
     let damage=0
     if(thrown && originRule(actor,"thrown-style"))damage+=2
     if(!ranged && !two && !tags.includes("unarmed") && !tags.includes("offhand") && !tags.includes("lightMain") &&
@@ -133,7 +134,7 @@ export function projectOrigins(doc,hero,race,items,Action){
     if(originRule(hero,"initiative-advantage"))hero.srd.features["feral-instinct"]=true
     if(originRule(hero,"jack-of-all-trades") && !hero.srd.features["jack-of-all-trades"]){
         hero.srd.features["jack-of-all-trades"]=true
-        const half=Math.floor(hero.proficiencyBonus/2)
+        const half=share(hero,hero.proficiencyBonus)
         if(hero.initiativeBonus===hero.abilityMods.dex)hero.initiativeBonus+=half
         for(const skill of Object.values(hero.srd.skills??{}))if(!skill.proficient &&
             skill.total===hero.abilityMods[skill.ability])skill.total+=half

@@ -1,3 +1,4 @@
+import {share} from "./origins/rounding.mjs"
 import {tamedBy,endTaming} from "./origins/animals.mjs"
 import {deceivedBy,falseWeakness} from "./origins/persuasion.mjs"
 import {attackConstruction} from "./origins/construction.mjs"
@@ -3214,7 +3215,7 @@ class EncounterSimulator {
             if (target.srdEffects?.length) interruptMemory({sim:this,state,action},target)
             if (!canRegainHP(target)) continue
             const healing = roller.roll(action.healingFormula || "1d6")
-            const applied = Math.max(0, Math.min(target.fadedLife?Math.floor(healing/2):healing, healableHP(target)))
+            const applied = Math.max(0, Math.min(target.fadedLife?share(target,healing):healing, healableHP(target)))
             if(target.awakeAtZero && redirectHealing({sim:this,state,actor},target,applied))continue
             target.currentHP += applied
             if(applied>0 && target.tendonWound)detach({sim:this,state,actor},target.tendonWound)
@@ -3866,7 +3867,7 @@ class EncounterSimulator {
         const frost=!ranged && frostArmor(target)
         const ward=target.srdEffects?.length && isWeaponAttackAction(action,attackPart) && (effect(target,"blade-ward") ||
             effect(target,"stone-ward") && !magicalAttack(action) && !hitDetails.magical)
-        const result = this.finalizeRolledTypedDamage(state, target, rolledParts,ward || target.srd?.origins?.rules.absorb || target.activeGem?{...mitigation,ward,action}:mitigation)
+        const result = this.finalizeRolledTypedDamage(state, target, rolledParts,ward || target.srd?.origins?.rules.absorb || target.activeGem || action.srd?.trap?{...mitigation,ward,action}:mitigation)
         if (result.immune && state.turn?.actor===actor && action.tags.includes("weaponAttack") && !action.tags.includes("spell") &&
             actor.srd?.poolKeys?.["action-surge"] && visible(state,actor,target)) {
             state.turn.blockedStrike={action,target}
@@ -4120,7 +4121,7 @@ class EncounterSimulator {
         const multiplier = evasion ? (failed ? .5 : 0) : failed ? 1 : .5
         const damageResult = failed || action.tags.includes("saveHalf")
             ? this.finalizeRolledTypedDamage(state, target,
-                spellParts(actor,target,action,rolledParts ?? this.rollDamageParts(roller,action,action,{actor}),roller),{multiplier,action})
+                spellParts(actor,target,action,rolledParts ?? this.rollDamageParts(roller,action,action,{actor}),roller),{multiplier,action,actor})
             : { total: 0, adjustedParts: [] }
         const riderResult = damageResult.total > 0
             ? this.rollOnHitRiderDamage(state, actor, target, action, roller)
@@ -4175,17 +4176,18 @@ class EncounterSimulator {
         return actor?.srd?.origins?damageRules(actor,rolled,spell):rolled
     }
 
-    finalizeRolledTypedDamage(state, target, rolledParts, { multiplier = 1, reduction = 0,ward=false,action } = {}) {
+    finalizeRolledTypedDamage(state, target, rolledParts, { multiplier = 1, reduction = 0,ward=false,action,actor } = {}) {
+        const round=multiplier!==1 && actor?.srd?.origins?.rules["round-up"] && actor.team!==target.team?Math.ceil:Math.floor
         const fractions=multiplier!==1 && rolledParts?.length>1 ? new Map() : null
         const scaledParts = (rolledParts ?? []).map(part => {
             const rolled=toNumber(part.amount,0)
             const absorbed=Math.min(reduction,rolled)
             reduction-=absorbed
             const raw=(rolled-absorbed)*multiplier
-            if (!fractions) return {...part,amount:Math.floor(raw)}
+            if (!fractions) return {...part,amount:round(raw)}
             const type=part.type?.toLowerCase()
             const combined=raw+(fractions.get(type) || 0)
-            const amount=Math.floor(combined)
+            const amount=round(combined)
             fractions.set(type,combined-amount)
             return {...part,amount}
         })

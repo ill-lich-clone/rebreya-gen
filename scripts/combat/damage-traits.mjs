@@ -49,11 +49,12 @@ export function immuneToDamage(target,type,magical=false,material) {
     return !!(defenses(target,type,magical,material) & IMMUNE)
 }
 
-const amethyst=(target,action)=>target.activeGem?.gem==="amethyst" &&
+const wardedSource=(target,action)=>action?.srd?.trap==="constructed" && target.srd?.origins?.rules.dungeon ||
+    target.activeGem?.gem==="amethyst" &&
     (action?.tags?.includes("spell") || action?.tags?.includes("spellAttack") || action?.srd?.spellEffect)
 
 export function adjustDamageForTraits(amount,type,target,magical=false,material,ignoreResistance=false,action) {
-    const flags=defenses(target,type?.toLowerCase(),magical,material) | (amethyst(target,action)?RESISTANT:0)
+    const flags=defenses(target,type?.toLowerCase(),magical,material) | (wardedSource(target,action)?RESISTANT:0)
     return adjusted(amount,ignoreResistance ? flags & ~RESISTANT : flags)
 }
 
@@ -127,7 +128,7 @@ function absorbParts(parts,target,enabled,ward,action){
 }
 
 export function applyDamageTraits(parts,target,enabled,weaponWard=false,action) {
-    if(amethyst(target,action))weaponWard="spell"
+    if(wardedSource(target,action))weaponWard="spell"
     const reductions=(target.speechWards || target.srd?.origins?.rules?.absorb) && absorbParts(parts,target,enabled,weaponWard,action)
     // Keep the original parts in the log, but round together dice of
     // the same type from this hit that were subject to identical defences.
