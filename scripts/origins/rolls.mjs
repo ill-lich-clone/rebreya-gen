@@ -124,6 +124,8 @@ export function beforeRoll(state,actor,mode,target,action,part){
     if(target && (r?.grudge || r?.renounce || part?.opportunity))foeMode(state,actor,target,part,mode)
     if(action?.srd?.originKey==="natural-attack" && r?.["natural-attack"]?.[action.srd.originIndex]?.vampire &&
         actor.currentHP<=actor.maxHP/2)mode.advantage=true
+    if(action && target && r?.["strong-frame"] && !mode.advantage && !mode.disadvantage &&
+        expend(actor,r["strong-frame"][0]))mode.advantage=true
     if(r && !mode.advantage && (r["human-determination"] || r["luck-points"]) &&
         (expend(actor,r["human-determination"]?.[0]) || expend(actor,r["luck-points"]?.[0])))mode.advantage=true
     if(!target)return mode

@@ -20,6 +20,16 @@ export function originReduction(ctx,details,value){
     const tough=stone && originRule(target,"goliath-endurance")
     if(tough)value=Math.max(0,value-(target.pools[stone.resource]||0))
     if(value<=0 || !canReact(target) || !active(ctx,target))return value
+    const machines=originRule(target,"nanomachines")
+    if(ctx.state.options.useResistances!==false && charged(target,machines)){
+        let amount=0
+        if(parts?.length){
+            for(const p of parts)if(!p.ignoreResistance && p.type && resistsDamage(target,p.type))
+                amount+=p.adjusted??p.amount
+        }else if(action?.damageType && resistsDamage(target,action.damageType))amount=value
+        amount=Math.min(value,amount)
+        if(amount>1 && takeReaction(target) && expend(target,machines))return value-amount+1
+    }
     if(origins.rules["giant-legacy"]?.[0]?.tribe==="cloud" && action?.type==="attack")return cloudEscape(ctx,details,value)
     if(ctx.state.options.useResistances!==false && originRule(target,"chromatic-reaction")){
         let best=0,chosen,element

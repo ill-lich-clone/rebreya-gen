@@ -145,6 +145,13 @@ export function projectOrigins(doc,hero,race,items,Action){
         if(!a.tags.includes("spell") || a.isAoE || a.range<=5 || a.srd?.selfOnly || a.tags.includes("self"))return a
         return new Action({...a,range:a.range*2,attacks:a.attacks.map(p=>({...p,range:p.range*2}))})
     })
+    if(originRule(hero,"embedded-arm")){
+        const selected=doc.flags?.["rebreya-gen"]?.hero?.choices?.embeddedArm
+        if(selected)hero.actions=hero.actions.map(a=>{
+            if(a.type!=="attack" || !a.attacks?.length || a.sourceId!==selected || a.tags.includes("twoHanded"))return a
+            return makeAction(Action,a,a.attacks.map(p=>changePart(p,[],1,0)),{srd:{...a.srd,embedded:true}})
+        })
+    }
     if(originRule(hero,"crossbow-expert")){
         hero.srd.closeRanged=true
         const hand=new Set(items.filter(i=>i.type==="weapon" && i.system?.equipped &&

@@ -118,6 +118,7 @@ export function lostAlterWeapon(actor,action) {
 export function srdAllowed(actor, action, withinSequence=false) {
     if (actor?.originShell && !actor.originShell.trait.cover &&
         !(action?.srd?.originKey==="shell" && action.srd.originVariant==="leave")) return false
+    if (action?.srd?.embedded && !actor?.originDrawn)return false
     if (lostAlterWeapon(actor,action)) return false
     if (action?.srd?.powerStaff && actor.srdDrainedStaves?.has(action.sourceId)) return false
     // A previously queued action from the hidden sheet must not borrow the

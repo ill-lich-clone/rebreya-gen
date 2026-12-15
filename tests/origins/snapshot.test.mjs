@@ -606,3 +606,30 @@ run("Ловец всегда использует Мудрость, Мастер
     assert.equal(a.spellSlots[1].value,1)
     assert.equal(a.bonusSpent,false)
 })
+
+run("Улучшенное тело даёт ровно одну из пяти аугментаций. Замена не переносит дар с предыдущей сборки",async()=>{
+    const id=rebreyaRaces.find(r=>r.mainId==="железорождённые").id
+    const feat=featByHeading.get(2523),slot="improvement-8"
+    const ways=["universal-shield","nanomachines","scanner","strong-frame","embedded-arm"]
+    for(const mode of ways){
+        const doc=await raw(id,{[slot]:feat.id,[slot+"-"+feat.id+"-augmentation"]:mode},"fighter",8)
+        const a=importHero(doc)
+        assert.deepEqual(ways.filter(k=>originRule(a,k)),[mode])
+        assert.equal(a.srd.shieldBonus,mode==="universal-shield"?1:2)
+        if(mode==="scanner")assert.ok(a.senses.darkvision>=60)
+        if(mode==="strong-frame")assert.ok(doc.flags.dnd5e.ignoreArmorSpeedReduction)
+        if(mode==="embedded-arm"){
+            const weapon=a.actions.find(w=>w.srd?.embedded && w.type==="attack")
+            const draw=a.actions.find(w=>w.srd?.originKey==="embedded-arm")
+            assert.ok(weapon && draw)
+            const d=duel(a),actor=d.actor
+            const sim=d.sim,state=d.state
+            actor.actionSlotsRemaining=1
+            assert.equal(sim.isActionAvailable(weapon,state.options,actor),false)
+            sim.resolveTurnAction(state,actor,actor.actions.find(w=>w.id===draw.id),d.roller,d.roundStats)
+            assert.ok(actor.bonusSpent)
+            assert.ok(sim.isActionAvailable(weapon,state.options,actor))
+        }
+        assert.ok(readPreset(JSON.stringify({combatants:[a]}),true))
+    }
+})

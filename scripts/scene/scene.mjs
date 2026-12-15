@@ -740,7 +740,7 @@ export function createSceneRuntime(snapshot) {
         const radius = (actor.senses ?? original(actor)?.senses)?.tremorsense
         if (a.levelId!==b.levelId || sheltered(target)) return false
         if (ethereal(actor)!==ethereal(target)) return canSee(actor,target)
-        if (target.sneaking && target.srdLocatedBy) {
+        if (target.srdLocatedBy && (target.sneaking || invisible(target))) {
             const p=target.srdLocatedBy.get(actor.id), q=target.position
             if (p && q && p.x===q.x && p.y===q.y && p.elevation===q.elevation && p.levelId===q.levelId) return true
         }

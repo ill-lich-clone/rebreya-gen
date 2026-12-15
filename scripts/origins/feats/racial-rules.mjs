@@ -66,8 +66,14 @@ export const racialRules={
     2459:{spells:[spell("sacred-flame","choose")],choices:[gods]},
     2485:{removeEffects:["revelation"],...e("renounce",{range:30,save:"wis",ability:"class",...pb})},
     2493:{tools:["disg"]},2501:e("improvise"),2508:e("goliath-hit"),2517:e("goliath-endurance"),
-    2523:e("augmentation"),2534:{tools:["painter","calligrapher"],toolChoice:{count:1,group:"music"}},
-    2540:elemental(element=>e("element-burst",{element,...pb,...element==="fire"&&{uses:2}})),2551:elemental(heritage),2570:e("adventurous"),2577:e("dive",{altitude:20}),
+    2523:{choices:[choice("augmentation","Аугментация",[
+        feature("nanomachines","Наномашины",e("nanomachines",pb)),
+        feature("scanner","Улучшенное зрение",{senses:{darkvision:60},...e("scanner",{range:60,...pb})}),
+        feature("strong-frame","Сильное тело",{effects:[{key:"armor-speed"},{key:"strong-frame",...pb}]}),
+        feature("universal-shield","Универсальный щит",e("universal-shield")),
+        feature("embedded-arm","Встроенное оружие",e("embedded-arm"))
+    ])]},2534:{tools:["painter","calligrapher"],toolChoice:{count:1,group:"music"}},
+    2540:elemental(element=>e("element-burst",{element,...pb,...element==="fire"&&{uses:2}})),2551:elemental(heritage),2570:{tools:["cartographer"],...e("adventurous")},2577:e("dive",{altitude:20}),
     2582:e("reptile-regeneration",{formula:"1d4",bonus:"pb",...one}),
     2587:elementChoices("ancestor","Предок кобольда",ancestors,id=>{
         const damage=ancestors.find(row=>row[0]===id)[2]

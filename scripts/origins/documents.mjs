@@ -196,6 +196,18 @@ function prepareBody(ctx) {
     for(const e of origin.effects){
         if(origin.removed.has(e.key))continue
         if(e.key==="armor-speed")actor.flags.dnd5e.ignoreArmorSpeedReduction=true
+        if(e.key==="universal-shield"){
+            const shield=actor.items.find(i=>i.type==="equipment" && i.system.equipped && i.system.type?.value==="shield")
+            if(shield?.system.armor?.value===2)shield.system.armor.value=1
+            else if(!shield)origin.notes.add("Универсальный щит · нужен надетый щит")
+        }
+        if(e.key==="embedded-arm"){
+            const pool=actor.items.filter(i=>i.type==="weapon" && i.system.equipped && !i.system.properties?.includes("two") &&
+                (["simpleM","martialM"].includes(i.system.type?.value) || i.system.type?.baseItem==="handcrossbow" ||
+                i.system.properties?.includes("fir")))
+            if(pool.length)ctx.pick("embeddedArm","Встроенное оружие",pool.map(i=>({id:i._id,label:i.name})))
+            else origin.notes.add("Встроенное оружие · нет подходящего предмета")
+        }
         if(e.key==="flight" && !e.except?.includes(armor))speeds.fly=e.speed
         if(!fixedBonuses.has(e.key))continue
         const value=e.bonus==="pb"?proficiency(level):Number(e.bonus)||0
