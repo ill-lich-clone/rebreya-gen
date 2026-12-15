@@ -1,3 +1,4 @@
+import {balance} from "../origins/moons.mjs"
 import {dimPenalty} from "../origins/shade.mjs"
 import {fearPenalty} from "../origins/lineage.mjs"
 import {luckOnOne} from "../origins/heritage.mjs"
@@ -115,6 +116,11 @@ function rollCheck(ctx,actor,ability,opts) {
 function improve(ctx,result,dc) {
     const {actor}=result
     if (!(result.total<dc)) return
+    if(actor.srd?.origins?.rules["red-moon"] && balance(actor,result.die,dc-result.bonus)){
+        result.die=10
+        result.total=10+result.bonus
+        return
+    }
     const guide=effect(actor,"guidance")
     const inspiration=effect(actor,"bardic-inspiration")
     const bard=actor.srd?.poolKeys?.["bardic-inspiration"]

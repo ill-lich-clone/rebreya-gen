@@ -11,6 +11,7 @@ export function rememberDefenders(state,a,distance){
         state.shieldDistance??=distance
     }
     if(r?.sentinel)(state.sentries??=new Set()).add(a)
+    if(r?.["white-moon"])(state.whiteMages??=new Set()).add(a)
     if(r?.["mage-slayer"])state.mageSlayers=true
     if(r?.solidarity)(state.originDefenders??=new Set()).add(a)
     if(r?.interception)(state.originInterceptors??=new Set()).add(a)

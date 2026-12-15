@@ -1,6 +1,7 @@
 import {feature as f,choice,spell} from "../fields.mjs"
 import {effect as e,one,pb,alternatives,elementChoices,elements} from "./helpers.mjs"
 
+const initiation=(id,title,ids)=>[id,title,{spellChoices:[{level:0,classes:["wizard"]},{level:1,ids},{level:1,ids}]}]
 const gift=(id,at=1)=>spell(id,"choose",at,1,{slots:true})
 const spellsFor=(id,name,grants,schools=[],classes=[])=>{
     const option=key=>spell(key,"choose",1,1,{slots:true,boost:[11,17]})
@@ -50,7 +51,10 @@ export const generalRules={
     993:{choices:[choice("entity","Сущность",weaveSources)]},
     1043:{tools:["pois"],...e("poisoner",{convertAt:10})},1049:e("push-voice"),
     1057:e("mobile",{bonus:10,allAttacks:true}),1063:e("weak-spot",{range:60}),1069:e("commander"),
-    1078:alternatives("faction","Луна",[["white","Белая луна",{}],["red","Красная луна",{}],["black","Чёрная луна",{}]]),
+    1078:alternatives("faction","Луна",[
+        initiation("white","Белая луна",["comprehend-languages","detect-evil-and-good","protection-from-evil-and-good","shield"]),
+        initiation("red","Красная луна",["color-spray","disguise-self","feather-fall","longstrider"]),
+        initiation("black","Чёрная луна",["dissonant-whispers","false-life","hex","ray-of-sickness"])]),
     1095:e("skulker"),1103:e("aim",{criticalRange:2}),1110:e("gem-eyes"),1137:e("special-ammo"),
     1221:elementChoices("element","Стихийный адепт",elements,damage=>e("elemental-adept",{damage,min:3})),
     1228:e("swift-action",{cost:10}),1234:{spells:[spell("mage-hand","choose")],...e("telekinetic-push")},

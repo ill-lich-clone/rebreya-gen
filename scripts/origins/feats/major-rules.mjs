@@ -3,7 +3,7 @@ import {effect as e,one,pb,alternatives} from "./helpers.mjs"
 const schools={abj:"Ограждение",con:"Вызов",div:"Прорицание",enc:"Очарование",evo:"Воплощение",ill:"Иллюзия",nec:"Некромантия",trs:"Преобразование"}
 const power=(mode)=>({key:"power-attack",mode,penalty:"pb",damage:"2pb"})
 const master=(name,key,labels)=>alternatives("technique",name,labels.map(([mode,label])=>[mode,label,e(key,{mode})]))
-const moon=(schools,bonus)=>({spellChoice:{schools,level:2},...e(bonus,pb)})
+const moon=(schools,bonus)=>({spellChoice:{schools,level:2},...e(bonus,bonus==="red-moon"?pb:{})})
 export const majorRules={
     1316:alternatives("school","Школа магии",Object.entries(schools).map(([id,label])=>[id,label,e("school-dc",{school:id,bonus:1})])),
     1322:moon(["abj","div"],"white-moon"),1328:moon(["ill","trs"],"red-moon"),1334:moon(["enc","nec"],"black-moon"),

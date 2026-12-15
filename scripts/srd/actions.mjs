@@ -1,3 +1,4 @@
+import {whisperSave,fleeWhispers,lifeChannel} from "../origins/moons.mjs"
 import {beforeCast} from "../origins/casters.mjs"
 import {raiseWaterWall} from "../origins/water-wall.mjs"
 import {clearWind} from "./weather.mjs"
@@ -178,13 +179,16 @@ function resolveSave(ctx, targets) {
         if(hand?.held && !squeeze)detach(ctx,hand.held)
         const disadvantage=spellSaveDisadvantage(key,target)
         const half = Boolean(action.spellLevel) && key !== "disintegrate" && (!hand || squeeze) || !action.spellLevel && knows(actor, "potent-cantrip")
-        const success = save(ctx, target, rule.ability, action.saveDC, { disadvantage,half:!!action.spellLevel && half })
+        const success = key==="dissonant-whispers" && whisperSave(ctx,target) ||
+            save(ctx, target, rule.ability, action.saveDC, { disadvantage,half:!!action.spellLevel && half })
         const multiplier=key==="befuddlement" ? 1 : !action.spellLevel && half ?
             success ? .5 : 1 : half ? saveMultiplier(ctx,target,success,rule.ability) : success ? 0 : 1
         if (!multiplier && target.srdFeyCharm) feyHarm(ctx,target)
         if (multiplier) {
             const payload = key === "blight" && disadvantage ? [{ ...parts[0], amount: roller.roll(maxed(parts[0].formula)) }] : rolled
-            const result = sim.finalizeRolledTypedDamage(state, target, spellParts(actor,target,action,payload,roller), { multiplier })
+            const life=!success && actor.srd?.origins?.rules["black-moon"] && lifeChannel(ctx,target)
+            const hit=life?payload.map((p,i)=>i?p:{...p,amount:p.amount+life}):payload
+            const result = sim.finalizeRolledTypedDamage(state, target, spellParts(actor,target,action,hit,roller), { multiplier })
             let amount=result.total
             if (key === "harm") amount = Math.min(amount, target.tempHP + Math.max(0, target.currentHP - 1))
             const before=target.currentHP+target.tempHP
@@ -202,6 +206,7 @@ function resolveSave(ctx, targets) {
             }
         }
         if (success) continue
+        if(key==="dissonant-whispers")fleeWhispers(ctx,target)
         if (key === "disintegrate" && !target.currentHP) {
             target.dead = true
             target.lifeState = "dead"
@@ -409,7 +414,8 @@ export function zoneTrigger(ctx, entry, target, phase) {
     const multiplier=noSave ? 1 : saveMultiplier(ctx,target,saved,rule.ability)
     const amount=ctx.initialZoneRoll ?? (multiplier ? spellAmount(ctx,dice(ctx),rule.damage,target) : 0)
     const type=key==="wall-of-thorns" && phase==="cast" ? "piercing" : rule.damage
-    const dealt=multiplier ? damage(ctx,target,amount,type,multiplier) : 0
+    const life=multiplier && !noSave && !saved && ctx.actor.srd?.origins?.rules["black-moon"]?lifeChannel(ctx,target):0
+    const dealt=multiplier ? damage(ctx,target,amount+life,type,multiplier) : 0
     if (key==="dust-devil" && !saved && !target.dead){
         const p=entry.zone.position,t=target.position
         push(ctx,target,10,{vector:{x:t.x-p.x,y:t.y-p.y}})

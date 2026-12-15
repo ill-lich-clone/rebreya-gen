@@ -1,6 +1,7 @@
 // Additional 2014 grants are built locally. The document source is a rules page,
 // never a fabricated compendium UUID. Ranges and templates are in feet.
 const definitions={
+    "dissonant-whispers":[56,"Диссонирующий шёпот",1,"enc",60,"v",{save:"wis",damage:[3,6,"psychic"],scale:1}],
     "word-of-radiance":[455,"Слово сияния",0,"evo",5,"vm",{save:"con",damage:[1,6,"radiant"],scale:1,onSave:"none"}],
     "dust-devil":[406,"Пылевой вихрь",2,"con",60,"vsm",{focus:1,save:"str"}],
     "shape-water":[414,"Формование воды",0,"trs",30,"vs",{manual:true}],
@@ -82,7 +83,7 @@ function combat(id,extra={}){
         score:n?n*(die+1)/2:8,concentration:!!r.focus,rounds:r.hour?600:r.focus?r.focus*10:1,
         status:"active",reason:"Заклинание происхождения",...extra}))
 }
-for(const id of ["ray-of-sickness","aganazzars-scorcher","tidal-wave","mind-spike","tashas-mind-whip",
+for(const id of ["dissonant-whispers","ray-of-sickness","aganazzars-scorcher","tidal-wave","mind-spike","tashas-mind-whip",
     "conjure-barrage","wither-and-bloom","gust"])combat(id)
 combat("maximilians-earthen-grasp",{repeat:true})
 combat("earthbind",{score:14})

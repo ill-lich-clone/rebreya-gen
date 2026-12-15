@@ -667,3 +667,23 @@ run("Ломающий ограничения получает альтернат
     assert.deepEqual(normal.actions.filter(a=>a.srd?.key==="misty-step").map(a=>a.actionSlot),["bonus"])
     assert.ok(readPreset(JSON.stringify({combatants:[hero]}),true))
 })
+
+run("Высшее Чародейство даёт заговор и два различных заклинания, мантия добавляет вторую ступень с той же характеристикой",async()=>{
+    const start=featByHeading.get(1078).id
+    const prefix="background-feat-"+start
+    for(const [color,ix,ids] of [["white",1322,["shield","detect-evil-and-good"]],["red",1328,["color-spray","longstrider"]],["black",1334,["dissonant-whispers","hex"]]]){
+        const rawDoc=await raw(race.id,{"background-feat":start,[prefix+"-faction"]:color,[prefix+"-casting"]:"cha",
+            [prefix+"-spell-1"]:ids[0],[prefix+"-spell-2"]:ids[1],"improvement-4":featByHeading.get(ix).id},"wizard",4)
+        const grant=x=>x.flags?.["rebreya-gen"]?.origin
+        const items=rawDoc.items.filter(i=>grant(i)?.role==="spell")
+        assert.deepEqual(items.map(i=>i.system.level).sort(),[0,1,1,2])
+        assert.deepEqual(items.filter(i=>i.system.level===1).map(i=>grant(i).grant),ids)
+        assert.ok(items.every(i=>i.system.ability==="cha"))
+        assert.ok(items.filter(i=>i.system.level>0).every(i=>i.system.uses.max===1 && i.system.uses.value===1 && grant(i).slots))
+        const f=importHero(rawDoc),power=f.srd.origins.rules[color+"-moon"][0]
+        assert.equal(power.attribute,"cha")
+        assert.equal(!!power.resource,color==="red")
+        assert.ok(readPreset(JSON.stringify({combatants:[f]}),true))
+        if(color==="black")assert.equal(f.actions.filter(a=>a.srd?.key==="dissonant-whispers").length,2)
+    }
+})

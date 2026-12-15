@@ -68,6 +68,9 @@ function applyFeat(ctx,f,key,cost,level){
         f.nextArmor?!id.endsWith("-"+nextArmor(s.armor)):!!f.limit && used(s,f,k,id)})
     const entry={ix:f.ix,id:f.id,cost,level,decisions,parts,key:prefix}
     if(decisions.faction)s.faction=decisions.faction
+    if(f.ix===1078)entry.ability=pick(prefix+"-casting","Базовая характеристика Высшего Чародейства",
+        abilityOptions(["int","wis","cha"],s.abilities))
+    if(f.requires?.faction)entry.ability=s.feats.find(t=>t.ix===1078)?.ability
     if(f.abilityChoice){
         const a=entry.ability=pick(prefix+"-ability",f.name+" · характеристика",abilityOptions(f.abilityChoice,s.abilities))
         const noIncrease=cost==="minor" && f.section==="racial" && !f.keepRacialAbility ||

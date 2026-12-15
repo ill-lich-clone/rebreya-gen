@@ -1,3 +1,4 @@
+import {balance} from "./origins/moons.mjs"
 import {returnSummon} from "./origins/summoner.mjs"
 import {extendMagic,strongSlot} from "./origins/spellcraft.mjs"
 import {attemptedGrip} from "./origins/grip.mjs"
@@ -2153,6 +2154,22 @@ class EncounterSimulator {
         }
     }
 
+    reactionRetreat({state,actor:source,roller,roundStats},actor) {
+        const feet=this.fullMovement(actor)
+        if(!feet)return
+        const spent=actor.movementSpent,bonus=actor.movementBonusFeet
+        actor.movementSpent=actor.movementBonusFeet=0
+        try {
+            if(state.world){
+                const path=state.world.path(actor,source,0,state.combatants,feet,null,dangerousPath(state,actor))
+                if(path?.length)this.followRetreat(state,actor,roller,roundStats,path,{})
+            }else this.retreatOnOpenGround(state,actor,roller,roundStats,source,feet/5,feet)
+        }finally{
+            actor.movementSpent=spent
+            actor.movementBonusFeet=bonus
+        }
+    }
+
     followRetreat(state,actor,roller,stats,path,entry) {
         const left=()=>getMovementCells(actor)*5
         for (const step of path) {
@@ -3499,6 +3516,10 @@ class EncounterSimulator {
         const activeAttackBonus = noRoll ? {total:0,label:""} : this.rollActiveAttackBonus(state, actor, roller)
         const baseBonus = attackBonus + activeAttackBonus.total + (!noRoll && actor.biteBonus ? takeBiteBonus(actor) : 0)
         const armor = getArmorClass(target,cover)
+        if(!noRoll && actor.srd?.origins?.rules["red-moon"] && balance(actor,d20,armor-baseBonus)){
+            d20=10
+            d20Label+=" · Магический баланс 10"
+        }
         const threshold=state.options.useCriticalHits ? Math.max(2,
             (actor.srd?.criticalThreshold<20 && isWeaponAttackAction(action,attackPart)?actor.srd.criticalThreshold:20)-expansion):20
         // Armor may downgrade a critical hit, but cannot turn it into a miss.
@@ -4511,6 +4532,17 @@ class EncounterSimulator {
             else spendTurnAction(actor)
         }
         return this.payActionResources(actor,action)
+    }
+
+    defenseSlot(actor,damage,modifier) {
+        let level=0
+        for(let n=1;n<=9;n++)if(actor.spellSlots?.[n]?.value>0){
+            level=n
+            if(n*3.5+modifier>=Math.min(damage,actor.currentHP) || n>=3)break
+        }
+        if(!level || !takeReaction(actor))return 0
+        recordResourceUse(actor,`Ячейка ${level} ур.`)
+        return spendSlotAt(actor,level)
     }
 
     payActionResources(actor,action) {

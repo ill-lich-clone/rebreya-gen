@@ -6,6 +6,7 @@ const aliases={"tensers-floating-disk":"floating-disk","bigbys-hand":"arcane-han
 const magicStats=["int","wis","cha"]
 const ids=items=>items.map(i=>({id:i.system.identifier,label:i.name}))
 const selectedSpells=(catalog,s)=>{
+    if(s.ids)return s.ids.map(id=>catalog.spells.get(id)??additionalSpell(id)).filter(Boolean)
     const lists=s.classes?.length?s.classes.flatMap(key=>catalog.lists.get(key)??[]):catalog.spells.values()
     return [...new Set(lists)].filter(i=>i.system.level===s.level && (!s.schools?.length || s.schools.includes(i.system.school)))
 }

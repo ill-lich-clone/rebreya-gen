@@ -1,3 +1,4 @@
+import {whiteWard} from "../origins/moons.mjs"
 import {commandLive} from "../origins/summoner.mjs"
 import {gripTurn} from "../origins/grip.mjs"
 import {gruumshBoundary,gruumshMiss} from "../origins/gruumsh.mjs"
@@ -355,6 +356,7 @@ function beforeDamage(ctx, details) {
     }
     if(target.srd?.origins)value=originReduction(ctx,details,value)
     if(value>0 && action?.type==="attack" && ctx.state.originInterceptors?.size)value=intercept(ctx,target,value)
+    if(value>0 && ctx.state.whiteMages?.size)value=whiteWard(ctx,target,value)
     if (target.srdHold?.smother) {
         const grip=target.srdHold
         value=transferHalf(ctx,details,value,grip.target,grip.action.srd.transfer)
