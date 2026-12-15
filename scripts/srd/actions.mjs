@@ -1,3 +1,4 @@
+import {isJoint} from "../origins/cooperation.mjs"
 import {readGem} from "./checks.mjs"
 import {share} from "../origins/rounding.mjs"
 import {cureBurn} from "../origins/burn.mjs"
@@ -92,7 +93,8 @@ function healTargets(ctx, targets) {
     if (key==="eat-berry") takeBerry(ctx)
     if (key === "lay-on-hands") return ctx.lay.cures ? treat(ctx,targets[0],ctx.lay.cures) : heal(ctx,targets[0],ctx.lay.cost)
     const {expression,spellHeal,bonus,preserve,pool:budget}=healingPlan(ctx)
-    let pool=budget
+    const factor=isJoint(action)?2:1
+    let pool=budget*factor
     if (key === "false-life") {
         const amount=roller.roll(expression)
         if (amount>actor.tempHP) offerTemporaryHP(actor,amount,attach(ctx,actor,{remaining:600}))
@@ -120,7 +122,7 @@ function healTargets(ctx, targets) {
         const maximize = effect(target, "beacon-of-hope") || (spellHeal && knows(actor, "supreme-healing"))
         const amount = Math.min(healableHP(target), max - target.currentHP, pool, pool === Infinity ? (maximize ? roller.roll(maxed(expression)) : value) : Infinity)
         if (amount > 0) {
-            heal(ctx, target, amount + bonus)
+            heal(ctx, target, (pool===Infinity?amount*factor:amount)+bonus*factor)
             if (key==="revivify" && target.currentHP>0) ctx.sim.returnToScene(ctx.state,target)
             other ||= target !== actor
             pool -= amount

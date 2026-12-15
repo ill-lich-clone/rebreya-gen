@@ -1,3 +1,4 @@
+import {jointDice} from "../origins/cooperation.mjs"
 import {empowerPool} from "../origins/sorcery.mjs"
 import {elementFloor,damageRules} from "../origins/damage.mjs"
 import { reduceSpellRoll } from "./checks.mjs"
@@ -126,8 +127,9 @@ export function dice(ctx, expression = ctx.rule.dice) {
         "black-tentacles","spike-growth","incendiary-cloud"]
     const extra=key==="call-lightning" && ctx.storm ? 1 : 0
     const n = fixed.includes(key) ? 0 : (halve ? Math.floor(increase / 2) : increase) * step + extra
-    return expression.replace("MOD", String(action.srd?.castMod ?? actor.srd.mod)).replace("LEVEL", String(actor.level || 1))
+    const formula=expression.replace("MOD", String(action.srd?.castMod ?? actor.srd.mod)).replace("LEVEL", String(actor.level || 1))
         .replace(/^(\d+)d/, (_, count) => (Number(count) + n) + "d")
+    return ctx.rule?.damage?jointDice(action,formula):formula
 }
 
 export function hitCount({key,actor,up=0}) {
@@ -146,8 +148,8 @@ export function strikeFormula(ctx) {
 
 export function saveParts(ctx) {
     const parts=[{type:ctx.rule.damage,formula:dice(ctx),magical:ctx.action.tags.includes("spell") || !!ctx.action.srd?.spellEffect}]
-    if (ctx.key==="ice-storm") parts.push({type:"cold",formula:"4d6"})
-    if (ctx.key==="flame-strike") parts.push({type:"radiant",formula:"4d6"})
-    if (ctx.key==="meteor-swarm") parts.push({type:"fire",formula:"20d6"})
+    if (ctx.key==="ice-storm") parts.push({type:"cold",formula:jointDice(ctx.action,"4d6")})
+    if (ctx.key==="flame-strike") parts.push({type:"radiant",formula:jointDice(ctx.action,"4d6")})
+    if (ctx.key==="meteor-swarm") parts.push({type:"fire",formula:jointDice(ctx.action,"20d6")})
     return parts
 }

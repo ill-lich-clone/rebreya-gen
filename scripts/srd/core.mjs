@@ -1,3 +1,4 @@
+import {isJoint,endJoint} from "../origins/cooperation.mjs"
 import {share} from "../origins/rounding.mjs"
 import {giftSave} from "../origins/talents.mjs"
 import {settleFocus,hideOneComponent} from "../origins/casters.mjs"
@@ -277,7 +278,7 @@ export function counter(ctx, action, level = action.spellLevel) {
     if (!action.tags?.includes("spell")) return false
     // Test a reaction against the moment of casting. Invisibility wears
     // off even when that spell is successfully interrupted.
-    const interrupted=interruptCast(ctx,action,level)
+    const interrupted=interruptCast(ctx,action,isJoint(action)?Math.min(9,level+2):level)
     endConcealment(ctx)
     return interrupted
 }
@@ -581,7 +582,7 @@ export function detach(ctx, entry) {
         target.temporaryHPSource=null
     }
     if (entry.concentrationId && actor.concentration?.id === entry.concentrationId &&
-        ![...state.srdEffects].some(e => e.concentrationId === entry.concentrationId)) actor.concentration = null
+        ![...state.srdEffects].some(e => e.concentrationId === entry.concentrationId)) endJoint(state,actor)
     entry.onDetach?.(ctx, entry)
     if (entry.summon) ctx.sim.emit?.(state,"dismiss",actor,{targetId:target.id})
 }

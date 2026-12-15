@@ -1,3 +1,4 @@
+import {jointPlan,cooperate,supportSpell,endJoint} from "./origins/cooperation.mjs"
 import {placeServant} from "./origins/servant.mjs"
 import {deviceReaction,deviceHit} from "./origins/infusion-powers.mjs"
 import {readGem} from "./srd/checks.mjs"
@@ -1314,6 +1315,10 @@ class EncounterSimulator {
 
         if (!this.canAct(combatant) || this.getWinner(state)) return true
         combatant.bonusSpent=bonusActionUsed
+        if(combatant.srd?.origins?.rules["joint-spells"] && !state.turn?.direction){
+            const joint=jointPlan({sim:this,state,actor:combatant,action})
+            if(joint)declared={joint}
+        }
         // A declined Dash ends travel at this exact position. Keep the decision
         // so the same choice never consumes two rolls of tactical variance.
         let alternative
@@ -1851,6 +1856,7 @@ class EncounterSimulator {
     }
 
     canActionAffectAnyTarget(state, actor, action) {
+        if(actor?.srd?.origins?.rules["joint-spells"] && jointPlan({sim:this,state,actor,action}))return true
         if (action?.components?.length) return action.components.some(component=>{
             const part=liveComponent(actor,component)
             return part && this.isActionAvailable(part,state.options,actor) &&
@@ -2752,6 +2758,10 @@ class EncounterSimulator {
             const transfer=moveMarkChoice(this,state,combatant)
             if (transfer) return transfer
         }
+        if(!immediate && slot==="action" && combatant.srd?.origins?.rules["joint-spells"]){
+            const combined=supportSpell(this,state,combatant,actions)
+            if(combined)return combined
+        }
         if (slot==="action" && combatant.currentHP>0 && combatant.currentHP<=combatant.maxHP/4) {
             const potion = actions.filter(a=>canRegainHP(combatant) && a.tags.includes("potion") && a.type==="heal" &&
                 isActionForSlot(a,slot) && this.isActionAvailable(a,state.options,combatant) &&
@@ -3101,6 +3111,10 @@ class EncounterSimulator {
         if (action.transferMark) return moveMark(this,state,actor,action)
         let recipients
         const ctx = {sim:this,state,actor,action,roller,roundStats}
+        if(actor.srd?.origins?.rules["joint-spells"]){
+            const joint=declared?.joint??jointPlan(ctx)
+            if(joint)return cooperate(ctx,joint,resolveSrdAction)
+        }
         if (action.srd?.stride) return stride(ctx,declared?.stride ?? this.legendaryStride(ctx))
         if (action.srd?.legendSpell) {
             const plan=declared?.spellPlan ?? this.legendarySpell(ctx)
@@ -4793,7 +4807,7 @@ class EncounterSimulator {
         }
 
         if (removed) this.log(state, `[concentration] ${caster.name} loses ${concentration.actionName || concentration.label || "concentration"}${reason ? ` (${reason})` : ""}`)
-        caster.concentration = null
+        endJoint(state,caster)
         return removed
     }
 
