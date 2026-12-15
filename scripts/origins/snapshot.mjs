@@ -181,6 +181,10 @@ export function prepareOrigins(doc,fighter,items=imported(doc.items),Action,scan
                     fighter.pools[key]=Math.min(fighter.pools[key]??rest,rest)
                 }
                 ;(rules[e.key]??=[]).push(rule)
+                if(e.key==="scout-drone" && item.uuid){
+                    srd.scoutOrigin=item.uuid
+                    ;(srd.familiarOrigins??=[]).push(item.uuid)
+                }
                 install(fighter,rule)
             }
         }

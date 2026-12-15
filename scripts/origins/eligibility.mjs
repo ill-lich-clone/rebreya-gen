@@ -73,7 +73,7 @@ function applyFeat(ctx,f,key,cost,level){
     if(f.ix===1078)entry.ability=pick(prefix+"-casting","Базовая характеристика Высшего Чародейства",
         abilityOptions(["int","wis","cha"],s.abilities))
     if(f.requires?.faction)entry.ability=s.feats.find(t=>t.ix===1078)?.ability
-    if(f.abilityChoice){
+    if(f.abilityChoice && !parts.some(p=>p.replaceAbility)){
         const a=entry.ability=pick(prefix+"-ability",f.name+" · характеристика",abilityOptions(f.abilityChoice,s.abilities))
         const noIncrease=f.capIncrease || cost==="minor" && f.section==="racial" && !f.keepRacialAbility ||
             cost==="background" && backgroundNoIncrease.has(f.ix) || f.ix===1802 && has(s,f.ix)

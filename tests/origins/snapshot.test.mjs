@@ -1045,3 +1045,46 @@ run("Телепат получает Обнаружение мыслей без 
     assert.deepEqual([...spell.system.properties].filter(k=>["vocal","somatic","material"].includes(k)),[])
     assert.ok([...spell.system.properties].includes("concentration"))
 })
+
+run("Конструктор учитывает только оплаченные детали, БМ и уже развёрнутый запас, без списаний с исходного героя",async()=>{
+    const f=i=>featByHeading.get(i).id
+    const choices={"background-feat":f(163),"minor-3":f(371),["minor-3-"+f(371)+"-materials"]:"available",
+        "improvement-4":f(802)}
+    for(const [n,extra,expected] of [[0,{},0],[1,{},1],[6,{},3],[0,{"improvement-8":f(1953)},3],[0,{"improvement-8":f(1389)},3]]){
+        const d=await raw(race.id,{...choices,...extra,["improvement-4-"+f(802)+"-stock"]:"count-"+n},"wizard",8)
+        const t=d.items.find(x=>x.flags?.["rebreya-gen"]?.origin?.featId===f(802))
+        assert.ok(t)
+        assert.equal(Number(t.system.uses.max),expected)
+        if(expected){
+            t.system.uses.spent=1
+            if(n===1)delete t.system.uses.value
+            else t.system.uses.value=expected-1
+        }
+        const actor=importHero(d)
+        const power=actor.srd.origins.rules.turrets[0]
+        assert.ok(actor.srd.origins.rules.barricade)
+        assert.equal(actor.pools[power.resource],Math.max(0,expected-1))
+        assert.ok(actor.actions.some(x=>x.srd?.originVariant==="order"))
+        assert.doesNotThrow(()=>readPreset(JSON.stringify({combatants:[actor]}),true))
+    }
+})
+
+run("Разведчик вместо повышения характеристики занимает одно место дрона только после подготовки. Привязанный конструкт не атакует",async()=>{
+    const f=i=>featByHeading.get(i).id
+    for(const [mode,capacity] of [["ability",3],["learned",3],["scout",2]]){
+        const d=await raw(race.id,{"background-feat":f(163),"minor-3":f(371),"improvement-4":f(802),
+            "improvement-8":f(1389),["improvement-8-"+f(1389)+"-upgrade"]:mode},"wizard",8)
+        const t=d.items.find(x=>x.flags?.["rebreya-gen"]?.origin?.featId===f(1389))
+        assert.equal(Boolean(t.flags["rebreya-gen"].origin.ability),mode==="ability")
+        t.uuid="Actor.engineer.Item.scout"
+        const a=importHero(d)
+        assert.equal(a.pools[originRule(a,"turrets").resource],capacity)
+        assert.equal(a.srd.familiarOrigins.includes(t.uuid),mode==="scout")
+        const construct=new CombatantModel({id:"scout",team:"party",srd:{kind:"construct",summonOrigin:t.uuid},
+            actions:[{type:"attack",name:"Недоступная атака",damageFormula:"1d8",attackBonus:9,tags:["weaponAttack"]}]})
+        const sim=new EncounterSimulator({combatants:[a,construct]})
+        const state=new SimulationState({combatants:[a,construct],options:sim.options,rng:()=>.5})
+        assert.equal(state.familiarCount,mode==="scout"?1:0)
+        assert.equal(sim.isActionAvailable(construct.actions[0],sim.options,construct),mode!=="scout")
+    }
+})

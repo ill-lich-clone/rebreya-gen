@@ -9,12 +9,16 @@ export function countGrants(effects){
         if(e.key==="blood-limit" && e.max===8)counts.set("demonFrenzy",2)
         if(e.key==="hunter-mark-plus")counts.set("hunterMax",Math.max(counts.get("hunterMax")??0,e.max))
         if(e.key==="metamagic")counts.set("metaMax",Math.max(counts.get("metaMax")??0,e.points))
+        if(e.key==="paid-turrets")counts.set("paidStock",e.count)
         if(e.key==="ki")counts.set("kiMax",Math.max(counts.get("kiMax")??0,e.points))
     }
     return counts
 }
 export function trainedCapacity(rule,level,counts){
     switch(rule.key){
+        case "turrets": return counts?.has("scout-drone") ? 1+Math.floor((level-1)/4) :
+            counts?.has("turret-master") || counts?.has("drone") ? undefined :
+            Math.min(2+Math.floor((level-1)/4),counts?.get("paidStock")??0)
         case "demon-form": return counts?.get("demonFrenzy")??1
         case "oath-channel":return counts?.has("law")?1:undefined
         case "lay-on-hands": return counts?.has("oathbreaker") && counts.has("oath-feature")?12:undefined

@@ -6650,7 +6650,7 @@ function actionAvailable(action, options, actor = null, familiarOrder = false, c
         const part=liveComponent(actor,c)
         return part && actionAvailable(part,options,actor,familiarOrder,component)
     })) return false
-    if (actor?.srdFamiliarOf && !familiarOrder && action.type==="attack") return false
+    if (actor?.srdFamiliarOf && (!familiarOrder || actor.droneScout) && action.type==="attack") return false
     if(action?.srd?.emptyFallback && actor?.srd?.magazines?.some(g=>!actor.srdDropped?.has(g.id) &&
         !g.spent && !g.jammed && actor.pools[g.key]>=g.cost && (!g.payload || g.payload[0])))return false
     if(actor && action?.srd?.magazine!=null && !gunReady(actor,action))return false

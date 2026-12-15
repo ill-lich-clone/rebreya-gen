@@ -102,3 +102,106 @@ test("Противник, не способный достать бойца в �
     assert.equal(c.props()[0].hp,10)
     assert.equal(target.actionSlotsRemaining,0)
 })
+
+const turret=(extra=[])=>[rule("turrets",{uses:"pb"}),...extra]
+test("Турель ждёт приказа, атакует из своей клетки при входе и лишь один раз в раунд",()=>{
+    const c=construction(turret(),{x:8}),{actor,state,target}=c
+    assert.ok(c.get("deploy"))
+    assert.ok(!c.get("batch"))
+    assert.ok(c.use("deploy"))
+    const [obj]=c.props()
+    assert.equal(obj.AC,20)
+    assert.equal(obj.hp,15)
+    assert.equal(actor.pools["origin:turrets"],2)
+    assert.equal(actor.actionSlotsRemaining,0)
+    c.move(4)
+    assert.equal(target.currentHP,120)
+    c.move(8)
+    assert.ok(c.use("order"))
+    assert.ok(actor.bonusSpent)
+    assert.equal(actor.pools["origin:turrets"],2)
+    c.start(target)
+    assert.equal(target.currentHP,120)
+    c.move(5)
+    assert.equal(target.currentHP,109)
+    assert.equal(actor.damageDealt,11)
+    c.move(7)
+    c.move(5)
+    assert.equal(target.currentHP,109)
+    state.round++
+    c.start(actor)
+    c.start(target)
+    assert.equal(target.currentHP,109)
+    c.start(actor)
+    assert.ok(c.use("order"))
+    c.start(target)
+    assert.equal(target.currentHP,98)
+    damageProp({...c,actor:target},obj,[{type:"force",amount:99}])
+    assert.equal(c.props().length,0)
+})
+test("Приказ турели не раскрывает скрытых, не стреляет через стены, союзников и мирных жителей",()=>{
+    const c=construction(turret(),{x:4,walls:[{id:"wall",c:[300,0,300,1500],move:1,sight:1,sound:1}]}),{target,actor}=c
+    // Sight of an enemy on our own side is needed to decide where to place it.
+    target.position={...target.position,x:2,y:4}
+    assert.ok(c.use("deploy"))
+    assert.ok(c.use("order"))
+    target.position={...target.position,x:4,y:2}
+    c.start(target)
+    assert.equal(target.currentHP,120)
+    target.position={...target.position,x:2,y:4}
+    target.hidden=true
+    c.start(target)
+    assert.equal(target.currentHP,120)
+    target.hidden=false
+    for(const allegiance of ["neutral",actor.team]){
+        target.team=allegiance
+        c.start(target)
+        assert.equal(target.currentHP,120)
+    }
+})
+test("Элитный конструктор разворачивает весь запас действием до 30 футов. Каждая турель стреляет отдельно до 60",()=>{
+    const c=construction(turret([rule("turret-master")]),{x:16}),{target,actor,state,sim}=c
+    assert.ok(c.use("batch"))
+    assert.equal(c.props().length,3)
+    assert.equal(new Set(c.props().map(t=>JSON.stringify(t.position))).size,3)
+    assert.ok(c.props().every(t=>sim.distance(state,actor,t)<=30 && sim.distance(state,target,t)<=60))
+    assert.equal(actor.pools["origin:turrets"],0)
+    assert.ok(c.use("order"))
+    c.start(target)
+    assert.equal(target.currentHP,87)
+    assert.equal(actor.damageDealt,33)
+    c.start()
+    assert.ok(!c.use("deploy"))
+    assert.ok(!c.use("quick"))
+})
+test("Дрон сменяет турель, ставится бонусом или вместо атаки, парит и перемещается по приказу до 30 футов",()=>{
+    for(const mode of ["quick","replace"]){
+        const c=construction(turret([rule("drone")]),{x:10}),{actor,target,state,sim}=c
+        assert.equal(c.get("batch").range,5)
+        assert.ok(c.use(mode))
+        const [d]=c.props()
+        assert.equal(c.props().length,1)
+        assert.ok(d.flying)
+        assert.equal(d.position.elevation,10)
+        assert.equal(actor.bonusSpent,mode==="quick")
+        assert.equal(actor.actionSlotsRemaining,mode==="quick"?1:0)
+        const at={position:{...d.position},size:d.size}
+        if(mode==="quick")c.start()
+        assert.ok(c.use("order"))
+        assert.ok(sim.distance(state,d,at)>0 && sim.distance(state,d,at)<=30)
+        assert.ok(sim.distance(state,d,target)<=10)
+        c.start(target)
+        assert.equal(target.currentHP,109)
+    }
+})
+
+test("Одновременная расстановка не накладывает пятифутовые турели друг на друга на сетке по 2,5 фута",()=>{
+    const c=construction(turret([rule("turret-master")]),{x:17})
+    c.state.world.grid.feet=2.5
+    assert.ok(c.use("batch"))
+    const props=c.props()
+    assert.equal(props.length,3)
+    for(const [i,a] of props.entries())for(const b of props.slice(i+1)){
+        assert.ok(Math.abs(a.position.x-b.position.x)>=2 || Math.abs(a.position.y-b.position.y)>=2)
+    }
+})

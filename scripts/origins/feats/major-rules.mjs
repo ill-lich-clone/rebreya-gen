@@ -18,7 +18,12 @@ export const majorRules={
         ["tactics","Тактические преимущества",{effects:[
             ["word","Вдохновляющее слово","action"],["cry","Сплочающий клич","reaction"],["initiative","Внезапная атака","special"]
         ].map(([mode,title,slot],i)=>({key:"field-command",mode,title,slot,activity:"genFieldCommand"+i,
-            pool:"field-command-"+mode,uses:1,recovery:"10m"}))}],["strategy","Стратегические преимущества",{}]]),1389:e("drone"),1401:e("life-offering"),1408:e("faith-defense",one),1416:e("joint-spells"),
+            pool:"field-command-"+mode,uses:1,recovery:"10m"}))}],["strategy","Стратегические преимущества",{}]]),1389:{...e("drone"),
+        ...alternatives("upgrade","Дроновод · усовершенствование",[
+            ["ability","Повышение характеристики",{}],
+            ["learned","Освоить сборку разведчика",{replaceAbility:true}],
+            ["scout","Подготовлен разведчик за 250 зм",{replaceAbility:true,...e("scout-drone")}]
+        ])},1401:e("life-offering"),1408:e("faith-defense",one),1416:e("joint-spells"),
     1430:alternatives("tough","Крепкий",[
         ["fixed","Два хита за уровень",{hpPerLevel:2}],
         ["twice","Один хит и лучшая из двух костей",{hpPerLevel:1,hitDieRolls:2}],

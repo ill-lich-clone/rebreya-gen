@@ -4,6 +4,7 @@ export function linkFamiliars(combatants) {
     const owners=new Map(), assigned=new Set()
     for (const actor of combatants) {
         if (actor.srdFamiliarOf) delete actor.srdFamiliarOf
+        if (actor.droneScout)delete actor.droneScout
         for (const uuid of actor.srd?.familiarOrigins ?? []) {
             if (!uuid) continue
             if (!owners.has(uuid)) owners.set(uuid,[])
@@ -11,9 +12,11 @@ export function linkFamiliars(combatants) {
         }
     }
     if (owners.size) for (const actor of combatants) {
-        const owner=owners.get(actor.srd?.summonOrigin)?.find(o=>o!==actor && actor.team===o.team && !assigned.has(o))
+        const owner=owners.get(actor.srd?.summonOrigin)?.find(o=>o!==actor && actor.team===o.team && !assigned.has(o) &&
+            (actor.srd.summonOrigin!==o.srd.scoutOrigin || actor.srd.kind==="construct"))
         if (!owner) continue
         actor.srdFamiliarOf=owner.id
+        if(owner.srd.scoutOrigin===actor.srd.summonOrigin)actor.droneScout=true
         assigned.add(owner)
     }
     return assigned.size
