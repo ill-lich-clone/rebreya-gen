@@ -981,6 +981,7 @@ export function createSceneRuntime(snapshot) {
         const jump=sphere ? {long:10+grid.feet,standing:10+grid.feet,runUp:0,high:0,vertical:0,key:"sphere"} :
             (regions.jump || terrainZones.length || plants.active.length) && !actor.srdClimbing && !air && !gas && !ether && !actor.srdHold && !has(actor,"prone") &&
             jumpProfile(actor,enchanted(actor,"jump"))
+        if(jump?.wall)jump.contact=(p,opened)=>handholdAt(p,opened,true,true)
         const swim=regions.hasWater && (actor.movement?.swim>0 || !!actor.srd?.wards?.climbingGloves ||
             ignored.has("all") && (!actor.srd?.wards?.freeAction || !!enchanted(actor,"freedom-of-movement")))
         const aquaticOnly=swim && actor.movement?.swim>0 && actor.speed===0

@@ -21,7 +21,9 @@ export function jumpProfile(actor,enchanted) {
         limits.vertical=limits.high
     }
     if(actor.leapBonus)for(const k of ["long","standing","high","vertical"])limits[k]=Math.min(max,limits[k]+actor.leapBonus)
-    limits.key=[runUp,limits.long,limits.standing,limits.high,limits.vertical].join("/")
+    if(grants?.["air-jump"])limits.air=true
+    if(grants?.["wall-jump"] && (!actor.usedWallJump || limits.air))limits.wall=true
+    limits.key=[runUp,limits.long,limits.standing,limits.high,limits.vertical,!!limits.wall,!!limits.air].join("/")
     return limits
 }
 
@@ -40,14 +42,24 @@ export function running(node,profile) {
 // A jump is a single edge. The route must contain a landing and the swept
 // footprint must fit without opening doors or intersecting another token.
 export function leap(grid,node,dx,dy,base,profile,terrain,travel,offer) {
-    const max=running(node,profile) ? profile.jump.long : profile.jump.standing
+    const {jump}=profile
+    const baseMax=running(node,profile) ? jump.long : jump.standing
+    let max=baseMax
+    const kick=jump.wall && (jump.air || !node.wallUsed)
+    const air=jump.air?jump.standing:0
     const diagonal=grid.type===1 && dx && dy
     const alternating=diagonal && (grid.diagonals===4 || grid.diagonals===5)
     const {p,d,opened}=node
     let prev={...p,x:p.x+dx,y:p.y+dy}
-    for (let i=2;i*grid.feet<=max+EPS;i++) {
+    // A wall can only extend the grounded portion of the route. Air is
+    // always the final jump, even when several real handholds are available.
+    for (let i=2;i*grid.feet<=max+air+(kick?jump.standing:0)+EPS;i++) {
+        if(kick && (jump.air || max===baseMax)){
+            const at=diagonal ? grid.feet*diagonalCost(0,i-1,grid.diagonals,d) : (i-1)*base
+            if(at<=max+EPS && at+jump.standing>max && jump.contact(prev,opened))max=at+jump.standing
+        }
         const cost=diagonal ? grid.feet*diagonalCost(0,i,grid.diagonals,d) : i*base
-        if (cost>max+EPS) break
+        if (cost>max+air+EPS) break
         const dest={...p,x:p.x+dx*i,y:p.y+dy*i}
         const surface=terrain(dest,prev,opened)
         if (surface.kind==="pit") {prev=dest;continue}
@@ -55,7 +67,7 @@ export function leap(grid,node,dx,dy,base,profile,terrain,travel,offer) {
         if (surface.kind) { prev=dest; continue }
         if (surface===1 && travel(p,dest,opened,false)) {
             const nextD=alternating ? (d+i)%2 : d
-            offer(dest,node,cost,nextD,null,false,{jump:true,diagonals:diagonal?i:0},opened)
+            offer(dest,node,cost,nextD,null,false,{jump:true,wallJump:cost>baseMax+air+EPS,diagonals:diagonal?i:0},opened)
         }
         break
     }

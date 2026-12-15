@@ -109,6 +109,7 @@ export function clearPosture(actor,phase){
     if(actor.originStep)delete actor.originStep
     if(actor.originLunge)delete actor.originLunge
     if(phase==="start"){
+        if(actor.usedWallJump)delete actor.usedWallJump
         if(actor.originGuard)delete actor.originGuard
         if(actor.originOpen)delete actor.originOpen
     }

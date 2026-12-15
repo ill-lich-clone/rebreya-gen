@@ -65,6 +65,7 @@ function steps(node, interactions) {
         if (n.terrain?.ladder) step.ladder=true
         if (n.terrain?.jump) {
             step.jump=true
+            if(n.terrain.wallJump)step.wallJump=true
             if (n.terrain.diagonals) step.diagonals=n.terrain.diagonals
         }
         if (n.teleport) step.teleport = true
@@ -132,6 +133,8 @@ export function findPath({ grid, start, target, range, regions, action, travel, 
     const label = (p, d) => [Math.round(p.x * 1e6), Math.round(p.y * 1e6), p.levelId, p.elevation, d].join("/")
     function offer(p, parent, cost, d, doors, teleport = false, surface, opened = parent?.opened, key = label(p, d)) {
         let runUp=0
+        const wallUsed=parent?.wallUsed || surface?.wallJump
+        if(wallUsed && !profile.jump.air)key+="/wall"
         if (track) {
             if (!parent) runUp=profile.jump.runUp
             else if (!teleport && !surface?.jump && !surface?.swim && parent.p.levelId===p.levelId && parent.p.elevation===p.elevation)
@@ -147,7 +150,7 @@ export function findPath({ grid, start, target, range, regions, action, travel, 
         const h = regions.portals ? 0 : retreat ? -remaining * regions.minCost :
             Math.max(0, remaining - range - (alternating ? grid.feet : 0)) * regions.minCost
         best.set(key, g)
-        push(open, { p, key, g, runUp, f: g + h, d, remaining, tie: squared(p, target), serial: serial++,
+        push(open, { p, key, g, runUp, wallUsed, f: g + h, d, remaining, tie: squared(p, target), serial: serial++,
             parent, cost, opened, doors, teleport, terrain: surface })
     }
     offer(start, null, 0, parity)
@@ -163,9 +166,13 @@ export function findPath({ grid, start, target, range, regions, action, travel, 
                 if (transition.blocked || transition.ramp && !travel(p,dest,opened,false) ||
                     !travel(dest,dest,opened,false)) continue
                 const rise=dest.elevation-p.elevation
-                const jump=transition.climbing && rise>0 && profile.jump &&
-                    rise<=(running(node,profile) ? profile.jump.high : profile.jump.vertical)+EPS
-                if (jump) offer(dest,node,rise,d,null,false,{jump:true})
+                const jump=transition.climbing && rise>0 && profile.jump
+                const limit=jump && (running(node,profile) ? jump.high : jump.vertical)
+                const second=jump && rise>limit+EPS && rise<=limit+jump.vertical+EPS
+                const wallJump=second && !jump.air && jump.wall && !node.wallUsed &&
+                    jump.contact({...p,elevation:p.elevation+limit},opened)
+                if (jump && (rise<=limit+EPS || second && jump.air || wallJump))
+                    offer(dest,node,rise,d,null,false,{jump:true,wallJump})
                 else if (!transition.jumpOnly) offer(dest,node,transition.cost,d,null,transition.teleport,
                     transition.climbing ? {ladder:true} : undefined)
             }

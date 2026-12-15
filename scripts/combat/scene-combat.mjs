@@ -339,7 +339,7 @@ export function travelStep(sim,state,actor,step,roller,stats,left,destination,vo
     if (!validate(actor,next,state.combatants,!!step.passageCost)) return false
     if (actor.originDuel && !step.teleport && !duelMove({sim,state,actor,roller,roundStats:stats,event:srdEvent},next))return false
     const origin=actor.position
-    if (step.cost>left(step)+EPS) return false
+    if (step.cost>left(step)+EPS || step.wallJump && actor.usedWallJump && !actor.srd?.origins?.rules["air-jump"]) return false
     if (step.teleport && state.srdZones?.length && !srdEvent({sim,state,actor,roller,roundStats:stats},"teleport",{position:next})) {
         actor.movementSpent=(actor.movementSpent ?? 0)+step.cost
         return false
@@ -378,6 +378,7 @@ export function travelStep(sim,state,actor,step,roller,stats,left,destination,vo
     }
     if (charge) chargeStep(state,actor,origin,next,movedFeet,destination)
     actor.position = next
+    if(step.wallJump)actor.usedWallJump=true
     const dragged=carried && actor.srdHold?.target===carried && carried.position===previous && point!==previous
     if (dragged) carried.position=point
     const draggedSecond=second && actor.srdSecondHold?.target===second && second.position===previousSecond && secondPoint!==previousSecond
