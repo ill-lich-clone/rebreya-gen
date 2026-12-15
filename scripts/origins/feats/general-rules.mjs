@@ -39,7 +39,7 @@ export const generalRules={
         ...e("chromatic-reaction",{types:colors.map(([key])=>key),...pb})},
     784:e("savage-attacker"),787:e("wild-brawler"),795:e("gladiator"),802:e("turrets"),
     810:e("crime-leader"),819:{effects:[{key:"stabilize-heal",amount:1},{key:"battle-medicine"}]},
-    825:{spells:[gift("hunters-mark")]},832:e("fast-reload"),
+    825:{spells:[spell("hunters-mark","wis",1,1,{slots:true})],effects:[{key:"tracker"}]},832:e("fast-reload"),
     839:elementChoices("element","Избранный урон",[...elements,["radiant","Излучение"],["necrotic","Некротическая энергия"],
         ["psychic","Психическая энергия"],["force","Чистая сила"]],damage=>e("element-master",{damage})),
     879:e("firearm-master"),886:e("roll-away",{uses:"dex",recovery:"lr"}),891:e("hex-master"),

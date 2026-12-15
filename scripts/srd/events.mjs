@@ -1,4 +1,4 @@
-import {hunterHit,hunterTurn} from "../origins/hunt.mjs"
+import {hunterHit,hunterTurn,expertHit} from "../origins/hunt.mjs"
 import {rally} from "../origins/aid.mjs"
 import {guardWings,intercept} from "../origins/intervention.mjs"
 import {vortexTurn,retaliate} from "../origins/giants.mjs"
@@ -276,6 +276,7 @@ function hitParts(ctx, details) {
         surpriseDamage(ctx,target,add)
         hitTraits(ctx,details,tags,add)
         if(actor.srd.origins.rules["hunter-mark"])hunterHit(ctx,details,add)
+        if(actor.srd.origins.rules["hunter-master"])expertHit(ctx,details,add)
         if(isWeapon(action))weaponGifts(ctx,details,tags,add)
     }
     if (curseDamage(actor,target)) add("1d8","necrotic")

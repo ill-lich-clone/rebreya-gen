@@ -58,6 +58,13 @@ function spellModes(actor,item,action,Action){
         ...g.target&&{originTarget:g.target},...g.mode&&{originMode:g.mode},
         ...g.noConcentration && g.grant==="magic-weapon" && {noConcentration:true},
         ...g.mode==="enlarge" && {sizeMode:g.self?"self-enlarge":"enlarge"}}
+    if(g.grant==="hunters-mark" && action.effect?.kind==="hunters-mark" &&
+        originRule(actor,"tracker") && originRule(actor,"hunter-master")){
+        const strip=tags=>tags.filter(t=>t!=="concentration")
+        info.expertMark=true
+        action={...action,tags:strip(action.tags),effect:{...action.effect,concentration:false,
+            tags:[...strip(action.effect.tags),"expertMark"],weaponDamageParts:[{formula:"1d8",type:""}]}}
+    }
     const price="uses:"+itemId(item)
     const other=action.costs.filter(c=>c.key!==price)
     const paid=level>0 && g.slots

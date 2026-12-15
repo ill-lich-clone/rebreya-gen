@@ -1,3 +1,6 @@
+import {expertTarget} from "../combat/hunters-mark.mjs"
+import {canSee} from "../srd/core.mjs"
+import {antimagicAt} from "../scene/space-guards.mjs"
 import {attach,canRegainHP,detach,healableHP,isWeapon,mod} from "../srd/core.mjs"
 import {watchMark,forgetMark} from "../combat/hunters-mark.mjs"
 import {offerTemporaryHP} from "../combat/temporary-hp.mjs"
@@ -64,3 +67,33 @@ const respite={
     run(ctx){spendHitDice(ctx,ctx.actor)}
 }
 export const huntPowers={tireless,respite}
+
+// The feat modifies only the version granted by Ловец. A class spell with
+// the very same identifier retains its own concentration and cost.
+export function expertHit(ctx,{target,action,attackPart,critical},add){
+    const {actor:a,sim,state,roller}=ctx
+    if(target.team===a.team || target.currentHP<=0 || antimagicAt(state,target))return
+    const weapon=isWeapon(action)||isWeapon(attackPart)
+    if(!expertTarget(a,target)){
+        if(a.activeEffects?.some(e=>e.kind==="hunters-mark" && e.remainingRounds>0) || a.srdSlowed ||
+            antimagicAt(state,a) || !canSee(ctx,a,target))return
+        let cast
+        for(const mode of a.actions){
+            if(!mode.srd?.expertMark || mode.srd.metamagic)continue
+            const free={...mode,actionSlot:"free"}
+            if(!sim.isActionAvailable(free,state.options,a) || !sim.canTarget(state,a,target,free))continue
+            cast=free
+            if(!cast.consumesSpellSlot)break
+        }
+        if(!cast)return
+        const slot=sim.consumeAction(a,cast)
+        sim.observeSpell(state,a,cast)
+        sim.emit(state,"action",a,{actionId:cast.id,name:cast.name,targetId:target.id})
+        if(ctx.event({...ctx,action:cast},"counter",{action:cast,slot:slot || cast.spellLevel}))return
+        sim.resolveEffectAction(state,a,cast,roller,slot,[target])
+        if(!expertTarget(a,target))return
+        add("1d8")
+    }else if(!weapon)return
+    // Two regular critical dice are already handled by the base damage roll.
+    if(critical)add(String(roller.die(8)))
+}

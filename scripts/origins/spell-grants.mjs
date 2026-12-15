@@ -97,7 +97,9 @@ export function originSpells(ctx,sources,makeId){
             delete item.folder
             delete item.ownership
             item._id=makeId(path+"-"+i+"-"+g.id)
-            tune(item,g,level)
+            if(entry?.ix===825 && g.id==="hunters-mark" && origin.effects.some(e=>e.key==="hunter-master")){
+                tune(item,{...g,concentration:false},level)
+            }else tune(item,g,level)
             ;(item.flags??={})["rebreya-gen"]={...item.flags["rebreya-gen"],origin:{source:origin.source,id:origin.id,role:"spell",parent:parent._id,
                 grant:g.id,slots:!!g.slots,self:!!g.self,mode:g.mode,target:g.target,noSun:g.noSun,...g.concentration===false&&{noConcentration:true}}}
             actor.items.push(item)

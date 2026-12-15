@@ -69,7 +69,7 @@ import {controlsFire,doorChoice,fireChoice} from "./combat/scene-interactions.mj
 import {swimForAction} from "./srd/underwater.mjs"
 import {drowning,waterAttack,waterSpeed} from "./scene/water.mjs"
 import { distinctParticipants, copyCount, copyId } from "./combat/identity.mjs"
-import {markTarget,clearMark,moveMark,moveMarkChoice} from "./combat/hunters-mark.mjs"
+import {markTarget,clearMark,clearExpert,moveMark,moveMarkChoice} from "./combat/hunters-mark.mjs"
 import { sceneFrame } from "./combat/replay-snapshot.mjs"
 import { getArmorClass } from "./srd/armor.mjs"
 import { offerTemporaryHP } from "./combat/temporary-hp.mjs"
@@ -2469,6 +2469,8 @@ class EncounterSimulator {
         for (const action of actions) {
             if (action.type!=="effect" || !isActionForSlot(action,slot) || !canUseActionInTurnSlot(action,slot,{phase}) ||
                 !this.isActionAvailable(action,state.options,actor) || !shouldUseEffectAction(actor,action,enemies,allies)) continue
+            if(action.srd?.expertMark && !actor.srdSlowed && actor.actions.some(a=>a.type==="attack" &&
+                a.actionSlot==="action" && this.isActionAvailable(a,state.options,actor)))continue
             const targets=this.effectRecipients(state,actor,action,allies,enemies)
             if (!targets.length) continue
             const forecast=tacticalBless(action,actor,state.options) ? {sim:this,state} : null
@@ -2579,7 +2581,7 @@ class EncounterSimulator {
             else if (rescue) return rescue
         }
 
-        if (slot==="bonus" && combatant.concentration?.mark) {
+        if (slot==="bonus" && (combatant.concentration?.mark || combatant.expertMark)) {
             const transfer=moveMarkChoice(this,state,combatant)
             if (transfer) return transfer
         }
@@ -3112,6 +3114,14 @@ class EncounterSimulator {
             refreshAbilityGroups(effectHost)
         }
 
+        if(baseEffect.kind==="hunters-mark" && targets[0]){
+            clearExpert(state,actor)
+            if(action.srd?.expertMark){
+                const id="mark-"+actor.id+"-"+(state.srdSerial=(state.srdSerial??0)+1)
+                actor.expertMark={id}
+                markTarget(state,actor,targets[0],action.range,actor.expertMark)
+            }
+        }
         if (concentrationId) {
             actor.concentration = {
                 id: concentrationId,
@@ -4183,7 +4193,8 @@ class EncounterSimulator {
             let exposed
             decision.sunlight=()=>exposed ??= !!state.world?.sunlight?.(actor)
         }
-        if (actor.concentration?.mark) decision.mark=actor.activeEffects.find(e=>e.kind==="hunters-mark" &&
+        if(actor.expertMark)decision.mark=actor.activeEffects.find(e=>e.kind==="hunters-mark" && e.tags.includes("expertMark"))
+        else if (actor.concentration?.mark) decision.mark=actor.activeEffects.find(e=>e.kind==="hunters-mark" &&
             e.concentrationId===actor.concentration.id)
         if (actor.srd?.monster?.packTactics && state.options.useAdvantage!==false) {
             const results=new Map()
@@ -4489,6 +4500,7 @@ class EncounterSimulator {
 
         combatant.activeEffects = normalizeActiveEffects(combatant.activeEffects)
             .filter(effect => !effect.durationRounds || effect.remainingRounds > 0)
+        if(state && combatant.expertMark && !hasActiveEffect(combatant,"hunters-mark"))clearExpert(state,combatant)
         if ((combatant.srdRaging || combatant.srdFrenzy || combatant.srdRageControl) && !hasActiveEffect(combatant,"rage")) this.leaveRage(state,combatant)
         refreshAbilityGroups(combatant)
     }
