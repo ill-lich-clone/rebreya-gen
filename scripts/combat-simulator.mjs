@@ -1,3 +1,4 @@
+import {beginRoll,finishRoll,poisedReach,prepareReach,attackPosture} from "./origins/stride.mjs"
 import {recoverBalance} from "./origins/acrobatics.mjs"
 import {markFear,resistsCondition,numericFear,facesFear} from "./origins/fear.mjs"
 import {tauntBonus} from "./origins/rally.mjs"
@@ -36,7 +37,7 @@ import {frostArmor,frostReturn} from "./origins/enchant.mjs"
 import {spendHitDice} from "./origins/hit-dice.mjs"
 import {demonicDamage,demonDrop} from "./origins/growth.mjs"
 import {emerge,openShell} from "./origins/shell.mjs"
-import {rememberDefenders,takeHit,solidarity} from "./origins/intervention.mjs"
+import {rememberDefenders,takeHit,solidarity,flankBoundary} from "./origins/intervention.mjs"
 import {revealAtInitiative,revealedDamage,wildHunt} from "./origins/forms.mjs"
 import {normalDistance,effectiveCover,closeDefense,powerAttack as originPowerAttack,fixedSpellRoll,coatStrike,contactStrike} from "./origins/strikes.mjs"
 import {elementFloor,damageRules} from "./origins/damage.mjs"
@@ -796,7 +797,7 @@ class EncounterSimulator {
     canTarget(state,actor,target,action) {
         if (actor===target) return srdCanTarget(actor,target,action)
         return target.engaged !== false && (action?.srd?.bloodiedDice ? overlaps(state,actor,target) :
-            this.distance(state,actor,target) <= getActionRangeFeet(action) + .001)
+            this.distance(state,actor,target) <= getActionRangeFeet(action,actor) + .001)
             && (target.team === actor.team || canTargetUnderConditions(actor,target))
             && srdCanTarget(actor,target,action) && legal(state,actor,target,action)
     }
@@ -854,7 +855,7 @@ class EncounterSimulator {
         const sunlight=listener.srd?.monster?.sunlight && world?.sunlight?.(listener)
         const visible=(keenSight || camouflage || sunlight) && canSee({sim:this,state:{world}},listener,source,true)
         const seen=keenSight && visible
-        const penalty=distracted || (!heard && !smell && ((camouflage || sunlight) && visible || world?.lightlyObscured?.(listener,source) || dimPenalty(world,listener,source)))
+        const penalty=distracted || (!heard && !smell && ((camouflage || sunlight) && visible || dimPenalty(world,listener,source)))
         return base+(seen||heard||smell||enhanced ? 5 : 0)-(penalty?5:0)
     }
 
@@ -1639,6 +1640,9 @@ class EncounterSimulator {
 
     prepareMovementForAction(state, actor, action, roller, roundStats, reconsider, betweenTarget=null, forced=false) {
         if (!actor?.position || (!action && !state.world) || state.turn?.direction && !state.turn.direction.entry.removed) return false
+        if(!betweenTarget && !forced && actor.srd?.origins && action?.type==="attack" &&
+            (actor.srd.origins.rules["border-step"] || actor.srd.origins.rules.lunge) && isMeleeAction(action) &&
+            prepareReach({sim:this,state,actor,action,roller,roundStats},getActionRangeFeet(action)))return true
         if (state.world) {
             let rushTarget
             const initialBonus=actor.movementBonusFeet || 0
@@ -1786,7 +1790,7 @@ class EncounterSimulator {
         if (!action || action.type === "heal" || action.type === "effect") return true
         const enemies = this.offensiveTargets(state,actor,action)
         return enemies.some(enemy => action.srd?.bloodiedDice ? overlaps(state,actor,enemy) :
-            isWithinFeet(actor, enemy, getActionRangeFeet(action)))
+            isWithinFeet(actor, enemy, getActionRangeFeet(action,actor)))
     }
 
     chooseMovementTarget(state, actor, action) {
@@ -2437,6 +2441,10 @@ class EncounterSimulator {
         return helpAvailable(ctx,target,isTemporaryHpAction,getMovementCells,allowedFearStep)
     }
 
+    allowedStep(state,actor,position) {
+        return allowedFearStep(state,actor,position,actor.position)
+    }
+
     canTravel(state,actor) {
         const lure=state.turn?.lure
         return lure && state.turn.actor===actor ? canFollowSong(actor,lure) : this.canAct(actor)
@@ -2447,6 +2455,7 @@ class EncounterSimulator {
     }
 
     availableMovement(actor) {
+        if(actor.originStepped)return 0
         const feet=getMovementCells(actor,true)*5
         return feet ? Math.max(0,feet+(actor.movementBonusFeet??0)-(actor.movementSpent??0)) : 0
     }
@@ -3349,7 +3358,8 @@ class EncounterSimulator {
                 }
                 const attack = attacks[index]
                 let target = targets[index % Math.max(1, targets.length)]
-                if (!target || target.dead || !fighting(target) && !canStopRegeneration(target,action.damageType,state.options)) {
+                if (!target || target.dead || !fighting(target) && !canStopRegeneration(target,action.damageType,state.options) ||
+                    index>0 && isMeleeAction(action) && !this.canTarget(state,actor,target,action)) {
                     targets = this.chooseTargets(state, actor, action)
                     if (!targets.length && index>0 && this.closeBetweenAttacks(state,actor,action,roller,roundStats,true))
                         targets=this.chooseTargets(state,actor,action)
@@ -3507,6 +3517,7 @@ class EncounterSimulator {
             rollMode.disadvantage=true
             rollMode.reasons.push("Под водой")
         }
+        if(actor.originStep || actor.srd?.origins?.rules["defensive-stance"])attackPosture(ctx,rollMode,attackPart,ranged)
         if(actor.srd?.origins && state.turn?.actor===actor && isWeaponAttackAction(action,attackPart)){
             actor.originWeaponTurn=state.srdTurn??0
             if(actor.srd.origins.rules["grapple-bonus"])attemptedGrip(actor,target,action,attackPart,false)
@@ -3525,6 +3536,7 @@ class EncounterSimulator {
             action.tags.includes("rwak") && originRule(actor,"skulker")
         if ((actor.hidden || actor.sneaking) && !quietMiss && !quietHit) this.reveal(state,actor)
         const effectParts = this.collectActiveDamageParts(actor, action, attackPart, target)
+        if(!ranged && !noRoll && target.srd?.origins?.rules["roll-away"])beginRoll(ctx,target)
         const powerAttack = chooseGreatWeaponMaster(actor, target, action, attackPart, {
             ...rollMode,
             options: state.options,
@@ -3532,7 +3544,7 @@ class EncounterSimulator {
         })
         const baseAttackBonus = toNumber(attackPart.attackBonus, action.attackBonus) + (wand?.bonus ?? 0)
         const powerAttackPenalty = toNumber(powerAttack?.attackPenalty, 0)
-        const attackBonus = baseAttackBonus + powerAttackPenalty - penalty - fearPenalty(actor) -
+        const attackBonus = baseAttackBonus + powerAttackPenalty - penalty - (actor.originGuard||0) - fearPenalty(actor) -
             (actor.conditions?.length?numericFear(ctx,actor):0) +
             (action.srd?.mastery?masteryBonus(ctx,target):0) +
             (!noRoll && actor.srd?.origins?.rules["quick-thrust"]?startThrust(ctx,target,attackPart):0) +
@@ -3625,6 +3637,7 @@ class EncounterSimulator {
                 attackTotal<getArmorClass(target,cover))riposte(ctx,target)
             if(actor.originCharger)spendCharge(state,actor,target,action,attackPart)
             if(target.srd?.origins)contactStrike(ctx,target,attackPart,ranged,false)
+            if(ctx.rollAway)finishRoll(ctx,target)
             this.log(state, `${actor.name} промахивается по ${target.name} (${attackPart.name ?? action.name})`)
             return false
         }
@@ -3686,6 +3699,7 @@ class EncounterSimulator {
             damageType: damageSource.damageType ?? attackPart.damageType ?? action.damageType }
         if (weapon?.key==="wounding") woundHit(ctx,target,hitAction)
         const mitigation=srdEvent(ctx,"attackMitigation",{target,action:hitAction,attackPart,parts:rolledParts})
+        if(ctx.rollAway)mitigation.multiplier*=.5
         const frost=!ranged && frostArmor(target)
         const ward=target.srdEffects?.length && isWeaponAttackAction(action,attackPart) && (effect(target,"blade-ward") ||
             effect(target,"stone-ward") && !magicalAttack(action) && !hitDetails.magical)
@@ -3726,6 +3740,7 @@ class EncounterSimulator {
         if(actor.srd?.origins?.rules.brawler && state.turn?.actor===actor)attemptedGrip(actor,target,action,attackPart,true)
         if(action.srd?.mastery)masteryHit(ctx,target,attackPart,critical,result.total,lastInAction,attackTotal)
         if (!ranged && actor.srd?.origins) rushOnHit(ctx,target,attackPart,lastInAction)
+        if(ctx.rollAway)finishRoll(ctx,target)
         return true
     }
 
@@ -4223,6 +4238,7 @@ class EncounterSimulator {
         }
 
         if (target.currentHP <= 0 && !wasAtZero && !target.dead) {
+            if(state.flanks && !awake)flankBoundary({...ctx,actor:target},"inactive")
             if(actor.srd?.origins && !ctx.environmental)earnedStrike({...ctx,action:action??ctx.action})
             if (!target.fellToZero) target.firstDropRound = state.round
             target.fellToZero = true
@@ -4806,7 +4822,7 @@ class EncounterSimulator {
 
         const legalEnemies = enemies.filter(enemy => canTargetUnderConditions(actor, enemy))
         const inReach = ignoreRange ? legalEnemies : legalEnemies.filter(enemy => action.srd?.bloodiedDice ?
-            overlaps(state,actor,enemy) : isWithinFeet(actor, enemy, getActionRangeFeet(action)))
+            overlaps(state,actor,enemy) : isWithinFeet(actor, enemy, getActionRangeFeet(action,actor)))
         if (actor.srdNemesis && inReach.includes(actor.srdNemesis)) return [actor.srdNemesis]
         const candidates=action.isAoE ? inReach : preferThreats(state,inReach)
         if (!candidates.length) return []
@@ -7572,7 +7588,7 @@ function spendMovement(actor, start) {
 }
 
 function getMovementCells(actor, full = false, position, standing=false,approachBonus=0) {
-    if (actor.originPin || actor.originGrounded || actor.originWhip && !actor.originWhip.moving && (actor.turnActionSpent || actor.bonusSpent) || actor.originShell && !standing || actor.srdGlobe || actor.srdSwallowed && !actor.srdSwallowed.actor.dead) return 0
+    if (!full && actor.originStepped || actor.originPin || actor.originGrounded || actor.originWhip && !actor.originWhip.moving && (actor.turnActionSpent || actor.bonusSpent) || actor.originShell && !standing || actor.srdGlobe || actor.srdSwallowed && !actor.srdSwallowed.actor.dead) return 0
     const exhaustion = getExhaustionLevel(actor)
     if (exhaustion >= 5 || hasCondition(actor, "grappled") || hasCondition(actor, "restrained") || hasCondition(actor, "stunned") || hasCondition(actor, "paralyzed") || hasCondition(actor, "petrified") || hasCondition(actor, "unconscious")) return 0
     let base = Math.max(0, toNumber(waterSpeed(actor,position), 0) / 5)
@@ -8167,11 +8183,11 @@ function primitiveTankScore(target) {
         + (getArmorClass(target) * 5)
 }
 
-function getActionRangeFeet(action) {
+function getActionRangeFeet(action,actor) {
     if (!action) return 5
     const attack = action.attacks?.[0] ?? action
     const tags = getActionTagSet(action, attack)
-    if (tags.has("melee") || tags.has("mwak") || tags.has("msak")) return getAttackReachFeet(action, attack)
+    if (tags.has("melee") || tags.has("mwak") || tags.has("msak")) return getAttackReachFeet(action, attack)+poisedReach(actor)
     return Math.max(0, toNumber(action.range, 5))
 }
 

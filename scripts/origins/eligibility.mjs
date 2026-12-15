@@ -58,7 +58,9 @@ export function eligibleFeat(f,s){
 }
 
 function used(s,f,key,id){
-    return s.feats?.some(x=>x.ix===f.ix && x.decisions?.[key]===id)
+    const group=f.choices?.find(c=>c.id===key)?.shared
+    return s.feats?.some(x=>x.ix===f.ix && (x.decisions?.[key]===id || group &&
+        f.choices.some(c=>c.shared===group && x.decisions?.[c.id]===id)))
 }
 
 function applyFeat(ctx,f,key,cost,level){

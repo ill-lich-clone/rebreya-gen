@@ -27,7 +27,7 @@ export const general=[
     {ix:819,id:"lekar",packId:"nBybWwwHVYtUP52B",name:"Лекарь",section:"general",status:"active",starter:true,requires:{anyOf:[{feats:[337]},{abilities:{int:15}}]}},
     {ix:825,id:"lovets",packId:"5ZAfRALoE2bxhUbH",name:"Ловец",section:"general",status:"active",abilityChoice:["dex","wis"]},
     {ix:832,id:"lovkie-palchiki",packId:"yqf0GVZGDfjDja4m",name:"Ловкие пальчики",section:"general",status:"active",starter:true,requires:{firearm:true}},
-    {ix:839,id:"master-stihii",packId:"zNuF9f14JyN3lihi",name:"Мастер стихии",section:"general",status:"active",starter:true,limit:5,abilityChoice:["int","wis","cha"]},
+    {ix:839,id:"master-stihii",packId:"zNuF9f14JyN3lihi",name:"Мастер стихии",section:"general",status:"active",starter:true,limit:9,abilityChoice:["int","wis","cha"]},
     {ix:879,id:"master-ognestrelnogo-oruzhiya",packId:"Ez6cQ6Vdnlc46GXB",name:"Мастер огнестрельного оружия",section:"general",status:"active",starter:true,abilityChoice:["str","dex","int"],requires:{firearm:true}},
     {ix:886,id:"master-perekatov",packId:"fi0vH38f00SGlMYc",name:"Мастер перекатов",section:"general",status:"active",starter:true},
     {ix:891,id:"master-proklyatiy",packId:"NfZUFGzypHM5Op4K",name:"Мастер проклятий",section:"general",status:"active",requires:{level:4,spell:"hex"}},
@@ -61,7 +61,7 @@ export const general=[
     {ix:1268,id:"ustoychivyy",packId:"asXz4xzxBbFDG9PM",name:"Устойчивый",section:"general",status:"active",abilityChoice:["str","dex","con","int","wis","cha"]},
     {ix:1273,id:"ustrashayuschiy-ryk",packId:"E26SQ47Xa4TqPYMA",name:"Устрашающий рык",section:"general",status:"active",requires:{feats:[586]}},
     {ix:1279,id:"shef-povar",packId:"dL4fmt6it3xZ6H7h",name:"Шеф-повар",section:"general",status:"active",starter:true,abilityChoice:["con","wis"]},
-    {ix:1286,id:"ekspert-v-anatomii",packId:"xTVKasmxlgrLgOpz",name:"Эксперт в анатомии",section:"general",status:"active",limit:20,requires:{feats:[337],anyAbility:{int:13,wis:13}}},
+    {ix:1286,id:"ekspert-v-anatomii",packId:"xTVKasmxlgrLgOpz",name:"Эксперт в анатомии",section:"general",status:"active",limit:5,requires:{feats:[337],anyAbility:{int:13,wis:13}}},
     {ix:1294,id:"ekspert-okruzheniya",packId:"VDJOAoihFEtPVxCu",name:"Эксперт окружения",section:"general",status:"active",abilityChoice:["str","dex","con"]},
     {ix:1300,id:"effektnyy-komandir",packId:"pbgOosjlmFVLHTKv",name:"Эффектный командир",section:"general",status:"active",starter:true,abilityChoice:["cha"],requires:{abilities:{cha:13}}},
     {ix:1308,id:"bonded-monster",packId:null,name:"Сроднившийся с чудовищем",section:"general",status:"active",starter:true,abilityChoice:["str","dex","con"],requires:{feats:[212],anyAbility:{int:13,wis:13,cha:13}}}

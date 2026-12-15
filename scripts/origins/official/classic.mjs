@@ -1,5 +1,5 @@
 import {feature as f, rule as r, choice, variant, flexible, sizeChoice, spell, natural, skillChoice} from "../fields.mjs"
-import {sight,dark,langs,fly,poison,sunlight,fey,brute,perception,deft,claws,shift,spellChoice,
+import {respiration,amphibious,sight,dark,langs,fly,poison,sunlight,fey,brute,perception,deft,claws,shift,spellChoice,
     dragonmark,gith,goblin,bugbear,goliath,aasimar} from "./shared.mjs"
 
 const small={size:"sm",speed:{walk:25}}
@@ -9,7 +9,7 @@ const animals=f("small-animals","Общение с маленькими звер
 const enhancements=[
     f("glide","Мантия ската",{effects:[{key:"glide"}]}),
     f("climb","Проворный скалолаз",{speed:{climb:30}}),
-    f("swim","Подводная адаптация",{speed:{swim:30}})]
+    f("swim","Подводная адаптация",{speed:{swim:30},...respiration("amphibious")})]
 const gnome={...small,...langs("gnomish"),...sight,asi:{int:2},
     features:[r("gnome-cunning","Гномья хитрость")],choices:[variant([
         f("forest","Лесной гном",{asi:{dex:1},spells:[spell("minor-illusion","int")],features:[animals]}),
@@ -43,7 +43,7 @@ export const classic={
     55:{asi:{int:2,wis:1},...langs("vedalken"),languageChoice:1,toolChoice:1,
         skillChoice:skillChoice(1,["arc","his","inv","med","prf","slt"]),
         features:[r("save-advantage","Бесстрастие ведалкенов",{abilities:["int","wis","cha"]}),
-            r("expertise-die","Неустанная скрупулёзность",{die:4,selected:true}),f("breathing","Частично амфибия")]},
+            r("expertise-die","Неустанная скрупулёзность",{die:4,selected:true}),f("breathing","Частично амфибия",respiration("skin",600))]},
     56:{size:"sm",asi:{cha:2,con:1},...langs("goblin"),languageChoice:1,skills:["per"],
         features:[f("growth","Рост",{size:"med",at:5}),f("blood","Чёрная исцеляющая кровь"),f("mind","Ограниченная телепатия"),
             r("save-advantage","Телепатическая проницательность",{abilities:["wis","cha"]})]},
@@ -66,13 +66,13 @@ export const classic={
     ])]},
     62:{...langs("giant"),asi:{str:2,con:1},...goliath()},
     63:{size:"sm",speed:{walk:25,climb:25},languages:["grung"],asi:{dex:2,con:1},skills:["prc"],
-        immune:["poison"],conditions:["poisoned"],features:[f("amphibious","Амфибия"),
+        immune:["poison"],conditions:["poisoned"],features:[amphibious,
             r("poison-skin","Ядовитая кожа",{dc:12,damage:"2d4"}),r("jump","Прыжок с места",{distance:25}),f("water","Зависимость от воды")]},
     64:dwarf,
     65:{...langs("primordial"),asi:{con:2},choices:[variant([
-        f("air","Дженази воздуха",{asi:{dex:1},spells:[spell("levitate","con",1,1)],features:[f("breath","Бесконечное дыхание")]}),
+        f("air","Дженази воздуха",{asi:{dex:1},spells:[spell("levitate","con",1,1)],features:[f("breath","Бесконечное дыхание",respiration("endless"))]}),
         f("earth","Дженази земли",{asi:{str:1},spells:[spell("pass-without-trace","con",1,1)],features:[r("earth-walk","Хождение по земле",{ground:["earth","stone"]})]}),
         f("fire","Дженази огня",{asi:{int:1},...sight,resist:["fire"],spells:[spell("produce-flame","con"),spell("burning-hands","con",3,1,{level:1})]}),
-        f("water","Дженази воды",{asi:{wis:1},speed:{swim:30},resist:["acid"],spells:[spell("shape-water","con"),spell("create-or-destroy-water","con",3,1)]})
+        f("water","Дженази воды",{asi:{wis:1},speed:{swim:30},...respiration("amphibious"),resist:["acid"],spells:[spell("shape-water","con"),spell("create-or-destroy-water","con",3,1)]})
     ])]}
 }

@@ -61,6 +61,8 @@ export function refreshMovement(actor) {
     actor.flying=gas || base.flying
 }
 
+export const spiderGrip=actor=>!!actor.srd?.origins?.rules?.["spider-grip"] &&
+    !actor.srdEffects?.some(e=>e.form && !e.removed)
 export const spiderShoes=actor=>!!actor.srd?.wards?.spiderShoes && !actor.srdMobilityBlocked
 
 export function suspendMovement(target,entry,enable) {

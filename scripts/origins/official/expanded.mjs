@@ -1,5 +1,5 @@
 import {feature as f,rule as r,variant,flexible,sizeChoice,skillChoice} from "../fields.mjs"
-import {sight,dark,langs,poison,sunlight,brute,fly,dash,claws,hare} from "./shared.mjs"
+import {respiration,sight,dark,langs,poison,sunlight,brute,fly,dash,claws,hare} from "./shared.mjs"
 import {swim,naturalAC,resilience,markFinding,centaur,minotaur,lizard,tortle,triton,firbolg,fairy,tabaxi,satyr,changeling} from "./peoples.mjs"
 import {dragonborn} from "./dragonborn.mjs"
 
@@ -24,12 +24,12 @@ export const expanded={
     72:{size:"sm",asi:{dex:2},...sight,...langs("draconic"),features:[sunlight,r("pack-tactics","Тактика стаи"),
         r("grovel","Склонись, съёжься и умоляй",{uses:1,recovery:"sr",range:10})]},
     73:{asi:{con:2},flex:[1],acBonus:1,languageChoice:1,toolChoice:1,skillChoice:skillChoice(),
-        features:[poison,r("no-sleep","Отдых стража"),f("integrated","Встроенная защита")]},
+        features:[{...poison,effects:[...poison.effects,...respiration("none").effects]},r("no-sleep","Отдых стража"),f("integrated","Встроенная защита")]},
     74:{asi:{con:2,str:1},speed:{walk:35},...sight,...langs("leonin"),skillChoice:skillChoice(1,["ath","prc","sur","itm"]),
         features:[claws(4),r("daunting-roar","Устрашающий рёв",{range:10,ability:"con",uses:1,recovery:"sr"})]},
     75:{asi:{str:2,dex:1},...swim,...naturalAC,...langs("aquan"),skills:["ath","prc"],
         features:[r("mental-discipline","Воля Левиафана",{conditions:["frightened","poisoned","charmed","stunned","paralyzed","sleep"]}),
-            f("limited","Частичная земноводность")]},
+            f("limited","Частичная земноводность",respiration("amphibious"))]},
     76:{asi:{con:2,wis:1},...langs("loxodon"),naturalAC:{base:12,ability:"con"},
         features:[brute,mind,r("trunk","Хобот"),r("keen-smell","Обострённый нюх")]},
     77:{asi:{con:2,wis:1},...langs("draconic"),...lizard()},
@@ -37,7 +37,7 @@ export const expanded={
     79:{...strong,...langs("orc"),...sight,skillChoice:skillChoice(2,["prc","sur","itm","med","nat","ins","ani"]),
         features:[brute,dash],choices:[book("Орк","VGM","RLW","EGW")]},
     80:{...sight,type:"ooze",choices:multi,resist:["acid"],features:[poison,r("amorphous","Аморфный"),
-        f("breathing","Задержка дыхания"),f("shape","Изменение формы")]},
+        f("breathing","Задержка дыхания",respiration("hold",600)),f("shape","Изменение формы")]},
     81:{...sight,choices:[variant([f("ordinary","Полуорк · PH14",{...strong,...langs("orc"),skills:["itm"],
         features:[resilience,r("savage-attacks","Свирепые атаки")]}),markFinding])]},
     84:{asi:{cha:2,dex:1},...langs("sylvan"),...satyr()},

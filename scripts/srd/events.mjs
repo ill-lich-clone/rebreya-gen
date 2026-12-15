@@ -1,3 +1,5 @@
+import {flankBoundary} from "../origins/flanking.mjs"
+import {clearPosture} from "../origins/stride.mjs"
 import {testAdjustment} from "../origins/acrobatics.mjs"
 import {demoralize,facesFear,encourage} from "../origins/fear.mjs"
 import {checkTaunt,tauntBonus} from "../origins/rally.mjs"
@@ -19,7 +21,7 @@ import {rally} from "../origins/aid.mjs"
 import {flash,guardWings,intercept} from "../origins/intervention.mjs"
 import {vortexTurn,retaliate} from "../origins/giants.mjs"
 import {firePassage} from "../origins/genasi.mjs"
-import {expirePrecision} from "../origins/precision.mjs"
+import {anatomicalDamage,expirePrecision} from "../origins/precision.mjs"
 import {weaponGifts} from "../origins/weapon-gifts.mjs"
 import {fade,heritageTurn,luckOnOne} from "../origins/heritage.mjs"
 import {ironWill} from "../origins/resolve.mjs"
@@ -300,6 +302,7 @@ function hitParts(ctx, details) {
     const turn = state.srdTurn ?? 0
     if(actor.srd?.origins){
         if(actor.srd.origins.rules.demoralize)demoralize(ctx,target)
+        if(actor.srd.origins.rules.anatomy)anatomicalDamage(ctx,target,add)
         surpriseDamage(ctx,target,add)
         hitTraits(ctx,details,tags,add)
         if(actor.srd.origins.rules["hunter-mark"])hunterHit(ctx,details,add)
@@ -473,6 +476,7 @@ function savingThrow(ctx, phase, details) {
     if (phase === "save") {
         let value = ctx.state.originSongs?.size ? -deathSong(ctx) : 0
         if(actor.originSwipe)value+=testAdjustment(ctx,actor)
+        if((actor.originOpen || actor.flankPenalty) && ability==="dex")value-=2
         if(actor.cornered)value+=actor.cornered.bonus
         if(ability==="dex" && actor.srd?.origins)value+=shieldBonus(ctx,actor)
         if (effect(actor, "bane")) value -= roller.die(4)
@@ -884,6 +888,7 @@ export function srdEvent(ctx, phase, details = {}) {
         if(phase!=="move" && strideTurn(actor,phase))checkFlight({...ctx,event:srdEvent},actor)
         if(actor.srd?.origins){
             if(phase==="start" && actor.srd.origins.rules["brute-weapon"])bruteTurn(actor)
+            clearPosture(actor,phase)
             movementBoundary(ctx,phase)
             if(phase==="move" && actor.disengaged)firePassage({...ctx,event:srdEvent})
             senseBoundary(ctx,phase)
@@ -901,6 +906,7 @@ export function srdEvent(ctx, phase, details = {}) {
         equipmentEvent(ctx, phase, details)
         if (phase === "move" && effect(actor, "one-with-shadows")) detach(ctx, effect(actor, "one-with-shadows"))
         boundary({ ...ctx, event: srdEvent }, phase)
+        if(state.flanks && phase!=="end")flankBoundary(ctx,phase)
         if(phase==="start" && state.polearms)poleEntry({...ctx,event:srdEvent})
         if(phase!=="move" && (state.originSongs?.size || actor.originBeat))songTurn(ctx,phase)
         return

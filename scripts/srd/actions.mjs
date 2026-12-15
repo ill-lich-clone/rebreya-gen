@@ -1,3 +1,4 @@
+import {doesNotBreathe} from "../scene/water.mjs"
 import {whisperSave,fleeWhispers,lifeChannel} from "../origins/moons.mjs"
 import {beforeCast} from "../origins/casters.mjs"
 import {raiseWaterWall} from "../origins/water-wall.mjs"
@@ -402,7 +403,7 @@ export function zoneTrigger(ctx, entry, target, phase) {
         return
     }
     if (key === "stinking-cloud") {
-        if (!target.immunities.includes("poison") && !target.srd?.noBreath && !["undead","construct"].includes(kind(target))
+        if (!target.immunities.includes("poison") && !doesNotBreathe(target)
             && immersed(ctx.state,entry.zone,target) && !save(ctx, target, "con")) ctx.sim.spendTurnAction(target)
         return
     }

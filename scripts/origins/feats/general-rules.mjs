@@ -1,6 +1,12 @@
 import {feature as f,choice,spell} from "../fields.mjs"
 import {effect as e,one,pb,alternatives,elementChoices,elements} from "./helpers.mjs"
 
+const anatomyTypes={aberration:"Аберрации",beast:"Звери",dragon:"Драконы",elemental:"Элементали",fey:"Феи",
+    fiend:"Исчадия",giant:"Великаны",monstrosity:"Монстры",plant:"Растения",humanoid:"Гуманоиды"}
+const anatomy=["type1","type2"].map((id,i)=>({...choice(id,"Тип существ · "+(i+1),
+    Object.entries(anatomyTypes).map(([kind,name])=>f(kind,name,e("anatomy",{kind})))),
+    shared:"anatomy",...i && {distinctFrom:"type1"}}))
+
 const initiation=(id,title,ids)=>[id,title,{spellChoices:[{level:0,classes:["wizard"]},{level:1,ids},{level:1,ids}]}]
 const gift=(id,at=1)=>spell(id,"choose",at,1,{slots:true})
 const spellsFor=(id,name,grants,schools=[],classes=[])=>{
@@ -42,7 +48,7 @@ export const generalRules={
     810:e("crime-leader"),819:{effects:[{key:"stabilize-heal",amount:1},{key:"battle-medicine"}]},
     825:{spells:[spell("hunters-mark","wis",1,1,{slots:true})],effects:[{key:"tracker"}]},832:e("fast-reload"),
     839:elementChoices("element","Избранный урон",[...elements,["radiant","Излучение"],["necrotic","Некротическая энергия"],
-        ["psychic","Психическая энергия"],["force","Чистая сила"]],damage=>e("element-master",{damage})),
+        ["psychic","Психическая энергия"],["force","Чистая сила"]],damage=>e("element-master",{damage,...pb,pool:"element-master"})),
     879:e("firearm-master"),886:e("roll-away",{uses:"dex",recovery:"lr"}),891:e("hex-master"),
     920:e("medium-armor",{maxDex:3}),927:e("absorb",{armor:"heavy",damage:physical,amount:"pb"}),
     933:{effects:[{key:"spell-sniper",...pb},{key:"reduce-cover",steps:1,spells:true}]},
@@ -60,6 +66,6 @@ export const generalRules={
     1228:e("swift-action",{cost:10}),1234:{spells:[spell("mage-hand","choose")],...e("telekinetic-push")},
     1242:e("dark-alchemy"),1251:e("hamstring"),1257:e("mage-slayer",one),1263:e("close-defense",{range:10,bonus:1}),
     1268:{saveChosenAbility:true},1273:e("mass-threat",{uses:"pb",ability:"class"}),1279:{tools:["cook"],...e("chef")},
-    1286:e("anatomy"),1294:e("flank-expert"),1300:e("living-command",{distance:10,ability:"cha",cooldown:10}),
+    1286:{choices:anatomy},1294:e("flank-expert",{uses:"dex",recovery:"lr"}),1300:e("living-command",{distance:10,ability:"cha",cooldown:10}),
     1308:{implantBonus:1}
 }

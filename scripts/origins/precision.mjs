@@ -1,6 +1,6 @@
 import {expertTarget} from "../combat/hunters-mark.mjs"
 import {formulaValue} from "../combat/formula.mjs"
-import {effect,isWeapon} from "../srd/core.mjs"
+import {effect,isWeapon,kind,mod} from "../srd/core.mjs"
 import {originRule,originAmount} from "./rules.mjs"
 import {self,enemies} from "./active-common.mjs"
 
@@ -24,10 +24,21 @@ export function expirePrecision({actor,state}){
     if(actor.originAim)delete actor.originAim
     if(actor.originWeak && (state.srdTurn??0)!==actor.originWeak.turn)delete actor.originWeak
 }
+const studied=(a,t)=>a.srd?.origins?.rules.anatomy?.some(e=>e.kind===kind(t))
+export function anatomicalDamage({actor,state},t,add){
+    const turn=state.srdTurn??0
+    if(actor.anatomyTurn===turn || !studied(actor,t))return
+    const n=Math.max(mod(actor,"int"),mod(actor,"wis"))
+    if(n>0){
+        actor.anatomyTurn=turn
+        add(n)
+    }
+}
 export function criticalRange({actor,action,state},t,mode){
     let amount=actor.gruumsh?.blessing===5?1:0
     if(action.tags?.includes("firearm") && isWeapon(action) && originRule(actor,"critical-shot"))
         amount+=Math.max(0,Math.min(20,actor.srd.criticalThreshold??20)-(actor.level>=17?18:19))
+    if(studied(actor,t) && !(isWeapon(action) && actor.srd.criticalThreshold<20))amount=Math.max(amount,1)
     if(actor.expertMark && expertTarget(actor,t))amount++
     if(actor.originHunt?.foe===t && actor.level>=6 && isWeapon(action))amount++
     if(actor.originAim && ranged(action)){

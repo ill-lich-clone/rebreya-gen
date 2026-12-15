@@ -28,12 +28,11 @@ export function searchLead(state,actor) {
 }
 
 function obscured(world,actor,t) {
-    if (world.lightlyObscured(actor,t)) return true
     const light=world.illumination(t.position)
     if (light==="bright") return false
     const d=world.distance(actor,t)
     if (actor.senses?.truesight>=d || actor.srd?.features?.["devils-sight"] && d<=120) return false
-    // Perception handles dim light for every visual check.
+    // The common Perception check handles dim light and partial concealment.
     return light==="dark" && !(actor.senses?.darkvision>=d)
 }
 

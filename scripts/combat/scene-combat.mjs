@@ -14,7 +14,7 @@ import {imageSound} from "../srd/illusions.mjs"
 import {refreshSenses} from "../srd/detection.mjs"
 import { diagonalCost, EPS } from "../scene/geometry.mjs"
 import { canSpeakCommand, dispelOverlappingLights, effect, nearby, refreshSilence } from "../srd/core.mjs"
-import {spiderShoes} from "../srd/movement-effects.mjs"
+import {spiderGrip,spiderShoes} from "../srd/movement-effects.mjs"
 import { createSceneRuntime } from "../scene/scene.mjs"
 
 import {followCarrier} from "../srd/resilient-globe.mjs"
@@ -355,7 +355,7 @@ export function travelStep(sim,state,actor,step,roller,stats,left,destination,vo
     if (!step.teleport && (!actor.disengaged || state.sentries) && sim.resolveOpportunityAttacks(state,actor,origin,next,roller,stats,voluntary)===false) return false
     if (!sim.canTravel(state,actor) || sim.getWinner(state) || actor.position!==origin || step.cost>left(step)+EPS) return false
     if (step.climb) {
-        if (!actor.monkStride && !spiderShoes(actor) && !effect(actor,"spider-climb")) return false
+        if (!actor.monkStride && !spiderGrip(actor) && !spiderShoes(actor) && !effect(actor,"spider-climb")) return false
         const floor=actor.srdFlightFloor ?? origin.elevation ?? 0
         if (elevation>floor) {
             actor.srdFlightFloor=floor

@@ -52,7 +52,7 @@ const races={
     "драконорождённые":g=>({features:[g(1,{choices:[dragonColors()]}),g(2),g(3,use("rank-checks",{skills:["itm","per"]}))]}),
     "дроу":g=>({features:[g(1,use("quick-poison")),g(2,{senses:{darkvision:120}}),g(3,{spells:[spell("faerie-fire","cha",1,1)]})]}),
     "железорождённые":g=>({asi:{con:2},flex:[1],choices:[sizeChoice()],features:[
-        g(1,{modificationPoints:"2pb",compatibility:2}),g(2),g(3,use("immutable")),g(4,{resist:["poison"],effects:[skin,controls("nauseated")]})]}),
+        g(1,{modificationPoints:"2pb",compatibility:2}),g(2),g(3,{effects:[{key:"immutable"},{key:"respiration",mode:"none"}]}),g(4,{resist:["poison"],effects:[skin,controls("nauseated")]})]}),
     "кирисан":g=>({features:[g(1,{at:3,choices:[choice("path","Небесное откровение",["shroud","radiance","wings"].map((mode,i)=>
         g(i+2,use("revelation",{mode,amount:"level",slot:"bonus",initiative:true,flight:10,reb:true,...pb}))),3)]}),
         g(5,{resist:["radiant","necrotic"]}),g(6,use("healing-hands",{amount:"pbd4",slot:"bonus",...once}))]}),

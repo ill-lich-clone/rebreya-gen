@@ -46,3 +46,20 @@ test("монах с 9 уровня и мастер ци пробегают по 
     region.flags={"rebreya-gen":{water:{depth:100,surface:20}}}
     assert.ok(start(route([],{x:7,regions:[region]})).cost()>25)
 })
+
+test("Паучье лазание дампира удерживает его на стене и потолке, обычная скорость лазания не удерживает",()=>{
+    for(const [x,walls,z,ceiling] of [[2,[wall],20,60],[4,[wall],15,20]]){
+        const c=route([],{walls,z,x,ceiling})
+        c.actor.movement.climb=c.actor.movement.walk
+        assert.ok(c.path().every(p=>!p.climb))
+        add(c.actor,rule("spider-grip"))
+        c.state.turn={actor:c.actor}
+        srdEvent(c,"start")
+        assert.ok(c.path().some(p=>p.climb))
+        c.move()
+        const before=c.actor.position.elevation
+        assert.ok(before>0 && c.actor.srdClimbing,JSON.stringify({x,position:c.actor.position,steps:c.path().length}))
+        srdEvent(c,"end")
+        assert.equal(c.actor.position.elevation,before)
+    }
+})

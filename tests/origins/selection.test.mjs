@@ -175,3 +175,25 @@ test("two races with the same name keep source-local stats and decisions in ever
         visit(input)
     }
 })
+
+test("Анатомия выбирает два разных типа, новое взятие исключает оба предыдущих",()=>{
+    const input={"improvement-4":id(1286),"improvement-8":id(1286)}
+    const ctx=make("гоблины",input)
+    ctx.state.abilities.int=16
+    ctx.state.feats.push({ix:337})
+    chooseFeats(ctx,4,"asi")
+    chooseFeats(ctx,8,"asi")
+    const studied=ctx.state.feats.filter(t=>t.ix===1286).map(t=>t.parts.flatMap(p=>p.effects??[])
+        .filter(e=>e.key==="anatomy").map(e=>e.kind))
+    assert.deepEqual(studied.map(x=>x.length),[2,2])
+    assert.equal(new Set(studied.flat()).size,4)
+    assert.equal(feats.get(1286).limit,5)
+})
+test("Девять разных стихий используют один запас критической специализации",()=>{
+    const f=feats.get(839),options=f.choices[0].options
+    assert.equal(options.length,9)
+    assert.equal(f.limit,9)
+    const selected=options.map(p=>p.effects[0])
+    assert.equal(new Set(selected.map(e=>e.damage)).size,9)
+    assert.ok(selected.every(e=>e.pool==="element-master" && e.uses==="pb" && e.recovery==="lr"))
+})

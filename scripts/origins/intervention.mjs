@@ -1,3 +1,4 @@
+export {flankBoundary} from "./flanking.mjs"
 import {getArmorClass} from "../srd/armor.mjs"
 import {active,canReact,canSee,nearby,srdCanTarget,takeReaction} from "../srd/core.mjs"
 import {charged,expend,originRule} from "./rules.mjs"
@@ -11,6 +12,10 @@ export function rememberDefenders(state,a,distance){
         state.shieldDistance??=distance
     }
     if(r?.sentinel)(state.sentries??=new Set()).add(a)
+    if(r?.["flank-expert"]){
+        state.flanks??=new Map()
+        ;(state.flankTeams??=new Set()).add(a.team)
+    }
     if(r?.["polearm-master"])(state.polearms??=new Set()).add(a)
     if(r?.["oath-channel"]){
         const name=r.oath?.[0]?.name

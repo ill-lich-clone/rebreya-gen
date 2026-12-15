@@ -1,5 +1,5 @@
 import {feature as f,rule as r,choice,variant,spell,natural,skillChoice} from "../fields.mjs"
-import {sight,claws,brute,fly,amphibious,fey,trance,perception,dragonmark} from "./shared.mjs"
+import {respiration,sight,claws,brute,fly,amphibious,fey,trance,perception,dragonmark} from "./shared.mjs"
 
 export const swim={speed:{walk:30,swim:30}}
 export const naturalAC={naturalAC:{base:13,ability:"dex"}}
@@ -15,12 +15,12 @@ export const minotaur=(modern=false)=>({features:[natural("horns","Рога",6,"
     r("goring-rush","Пронзающий натиск"),r("hammering-horns","Сокрушительные рога",{distance:10}),
     modern?f("maze","Зов лабиринта"):f("presence","Впечатляющий вид",{skillChoice:skillChoice(1,["itm","per"])})]})
 export const lizard=(modern=false)=>({...swim,...naturalAC,skillChoice:skillChoice(2,["ani","nat","prc","ste","sur"]),
-    features:[natural("bite","Укус",6,"piercing"),f("breath","Задерживание дыхания"),
+    features:[natural("bite","Укус",6,"piercing"),f("breath","Задерживание дыхания",respiration("hold",150)),
         r("hungry-jaws","Голодная пасть",{amount:modern?"pb":"con",uses:modern?"pb":1,recovery:modern?"lr":"sr"}),
         ...(modern?[]:[f("artisan","Умелый ремесленник")])]})
 export const tortle=(modern=false)=>({naturalAC:{base:17,fixed:true},noArmor:true,
     ...(modern?{skillChoice:skillChoice(1,["ani","med","nat","prc","ste","sur"])}:{skills:["sur"]}),
-    features:[claws(modern?6:4),f("breath","Задерживание дыхания"),r("shell","Панцирная защита",{ac:4,saveAdvantage:["str","con"]})]})
+    features:[claws(modern?6:4),f("breath","Задерживание дыхания",respiration("hold",600)),r("shell","Панцирная защита",{ac:4,saveAdvantage:["str","con"]})]})
 export const triton=(modern=false)=>{
     const ability=modern?"choose":"cha"
     return {...sight,...swim,resist:["cold"],features:[amphibious,f("sea","Посланник моря")],

@@ -29,11 +29,19 @@ export function waterAttack(actor,action,part) {
     if (!(actor.movement?.swim>0) && !has("aquaticMelee")) return {disadvantage:true}
 }
 
+export const racialBreath=t=>t.srd?.origins?.rules?.respiration &&
+    !t.srdEffects?.some(e=>e.form && !e.removed) ? t.srd.origins.rules.respiration[0]:undefined
+
+export function skinBreathing(t){
+    const r=racialBreath(t)
+    return r?.mode==="skin" && (t.skinBreathSpent||0)<r.rounds
+}
 export function aquaticRespiration(t) {
     return !!(doesNotBreathe(t) || t.srd?.aquatic || t.srd?.wards?.mantaUp ||
+        racialBreath(t)?.mode==="amphibious" || skinBreathing(t) ||
         t.srdEffects?.some(e=>!e.removed && (e.key==="water-breathing" || e.aquatic)))
 }
 
-export const doesNotBreathe=t=>!!(t.srd?.noBreath || t.srd?.wards?.air || ["undead","construct"].includes(t.srd?.kind))
+export const doesNotBreathe=t=>!!(t.srd?.noBreath || t.srd?.wards?.air || racialBreath(t)?.mode==="none" || ["undead","construct"].includes(t.srd?.kind))
 export const needsAir=t=>t.srdSmother ? !doesNotBreathe(t) : underwater(t) && !aquaticRespiration(t)
 export const drowning=t=>!!t.srdBreath?.out && needsAir(t)

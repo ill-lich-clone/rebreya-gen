@@ -9,7 +9,12 @@ export function dimSight(light,observer,d){
     return light==="dim"?!dark:dark
 }
 export function dimPenalty(world,a,t){
-    if(!world?.illumination || !t?.position || a.srd?.origins?.rules.skulker)return false
+    if(!world || !t?.position)return false
+    const rules=a.srd?.origins?.rules
+    if(rules?.perceptive && !a.srdSilenced && a.sight?.visionMode!=="blindness" &&
+        !a.conditions?.some(c=>c.id==="blinded" || c.id==="deafened"))return false
+    if(world.lightlyObscured?.(a,t))return true
+    if(!world.illumination || rules?.skulker)return false
     const light=world.illumination(t.position)
     if(light==="bright")return false
     const d=world.distance(a,t)

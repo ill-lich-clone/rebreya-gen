@@ -1,5 +1,5 @@
 import {feature as f,rule as r,choice,variant,flexible,sizeChoice,spell,skillChoice,freeFeat,natural} from "../fields.mjs"
-import {sight,dark,langs,fly,poison,sunlight,fey,amphibious,wizardCantrip,dragonmark} from "./shared.mjs"
+import {respiration,sight,dark,langs,fly,poison,sunlight,fey,amphibious,wizardCantrip,dragonmark} from "./shared.mjs"
 import {markFinding,elfBase,raven,eladrin,shifter,yuan,originSpell} from "./peoples.mjs"
 
 const legacy=(cantrip,third,fifth,ability="cha",level=1)=>[
@@ -93,9 +93,9 @@ export const lineages={
     99:{asi:{cha:2,int:1},...langs("abyssal","draconic"),...yuan()},
     100:{...ancestral,...sight,type:"fey",features:[f("token","Жуткий сувенир")],
         spells:[originSpell("disguise-self","choose"),originSpell("hex","choose")]},
-    101:{...ancestral,features:[poison,r("no-sleep","Бессмертная природа"),r("death-advantage","Стойкость к смерти"),
+    101:{...ancestral,features:[poison,f("no-sleep","Бессмертная природа",{effects:[{key:"no-sleep"},{key:"respiration",mode:"none"}]}),r("death-advantage","Стойкость к смерти"),
         r("past-life","Знания из прошлой жизни",{uses:"pb",die:6,recovery:"lr"})]},
-    102:{...ancestral,...sight,speed:{walk:35,climb:35},features:[f("nature","Природа нежити"),f("spider","Паучье лазание",{at:3}),
+    102:{...ancestral,...sight,speed:{walk:35,climb:35},features:[f("nature","Природа нежити",respiration("none")),f("spider","Паучье лазание",{at:3,effects:[{key:"spider-grip"}]}),
         natural("vampire-bite","Укус вампира",4,"piercing",{ability:"con",vampire:true,uses:"pb",recovery:"lr"})]},
     103:{languageChoice:1,flex:[2],choices:[sizeChoice(),freeFeat(),choice("trait","Выборочная особенность",[
         f("darkvision","Тёмное зрение",sight),f("skill","Навык",{skillChoice:skillChoice()})])]}

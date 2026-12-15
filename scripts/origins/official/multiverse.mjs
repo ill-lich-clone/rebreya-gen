@@ -1,5 +1,5 @@
 import {feature as f,rule as r,choice,variant,flexible,sizeChoice,spell,skillChoice} from "../fields.mjs"
-import {sight,dark,fly,poison,brute,amphibious,claws,aasimar,gith,bugbear,goblin,goliath,hare,wizardCantrip} from "./shared.mjs"
+import {respiration,sight,dark,fly,poison,brute,amphibious,claws,aasimar,gith,bugbear,goblin,goliath,hare,wizardCantrip} from "./shared.mjs"
 import {originSpell,swim,resilience,centaur,minotaur,lizard,tortle,triton,firbolg,fairy,tabaxi,satyr,
     yuan,changeling,elfBase,raven,eladrin,shifter} from "./peoples.mjs"
 
@@ -7,7 +7,7 @@ const m=(fields,selectSize=false)=>({languageChoice:1,...fields,
     choices:[flexible(),...(selectSize?[sizeChoice()]:[]),...(fields.choices??[])]})
 const elf=extra=>({...elfBase,...extra,features:[...elfBase.features,...(extra.features??[])]})
 const innate=(id,at,opts)=>originSpell(id,"choose",at,opts)
-const air=f("air","Дженази воздуха",{speed:{walk:35},resist:["lightning"],features:[f("breath","Бесконечное дыхание")],
+const air=f("air","Дженази воздуха",{speed:{walk:35},resist:["lightning"],features:[f("breath","Бесконечное дыхание",respiration("endless"))],
     spells:[spell("shocking-grasp","choose"),innate("feather-fall",3),innate("levitate",5)]})
 const koboldSpells=wizardCantrip()
 koboldSpells.name="Заговор чародея"

@@ -1,7 +1,7 @@
 import {dimSight} from "../origins/shade.mjs"
 import {windDeaf} from "../origins/auras.mjs"
 import {handCover,blocked,interpositions} from "./interposition.mjs"
-import {freeMovement,spiderShoes} from "../srd/movement-effects.mjs"
+import {freeMovement,spiderGrip,spiderShoes} from "../srd/movement-effects.mjs"
 import {vegetation} from "./vegetation.mjs"
 import {throughImage} from "./image.mjs"
 import {detectInScene,divineSense,detectionSpell,penetrates,sacredPlaces,trueFormOf} from "./detection.mjs"
@@ -800,9 +800,9 @@ export function createSceneRuntime(snapshot) {
         return false
     }
     function clinging(t) {
-        const p=footprint(t)
-        return handholdAt(p,null,true,t.monkStride && !spiderShoes(t) && !enchanted(t,"spider-climb")) &&
-            (!spiderShoes(t) || enchanted(t,"spider-climb") || !slippery(p,null))
+        const p=footprint(t),grip=spiderGrip(t) || enchanted(t,"spider-climb"),shoes=spiderShoes(t)
+        return handholdAt(p,null,true,t.monkStride && !shoes && !grip) &&
+            (!shoes || grip || !slippery(p,null))
     }
 
     function handholdAt(p,proposed,contact=false,wallOnly=false) {
@@ -972,7 +972,7 @@ export function createSceneRuntime(snapshot) {
         const gas = !!enchanted(actor, "gaseous-form"), ether = ethereal(actor)
         const alive = living(actor)
         const waterRing=!!actor.monkStride || !!actor.srd?.wards?.waterRing && !actor.srdMobilityBlocked
-        const spellGrip=enchanted(actor,"spider-climb")
+        const spellGrip=spiderGrip(actor) || enchanted(actor,"spider-climb")
         const slippers=!spellGrip && spiderShoes(actor)
         const wallOnly=!!actor.monkStride && !spellGrip && !slippers
         const spider=!air && !gas && !ether && (spellGrip || slippers || wallOnly)
