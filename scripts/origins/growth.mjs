@@ -1,3 +1,4 @@
+import {pureDamage} from "./aid.mjs"
 import {originRule} from "./rules.mjs"
 import {moveLinkedZones} from "../srd/enchantments.mjs"
 import {active,attach,damage,detach,heal,kind,mod,nearby,save,sizeRank} from "../srd/core.mjs"
@@ -116,7 +117,7 @@ export function demonDrop(ctx,t){
     const action={id:"origin-blood",name:"Демоническое наследие",type:"srd",tags:[],srd:{key:"origin-blood"}}
     const next={...ctx,action}
     if(!save(next,actor,"con",18-mod(actor,"wis")))actor.lostHitDice=(actor.lostHitDice||0)+1
-    damage(next,actor,ctx.roller.roll("2d8"),"necrotic")
+    pureDamage(next,actor,ctx.roller.roll("2d8"),"necrotic")
 }
 
 const commands={forest:["roots"],mountain:["shield","shield-attack"],swamp:["bite","acid","bite-attack","acid-attack"]}

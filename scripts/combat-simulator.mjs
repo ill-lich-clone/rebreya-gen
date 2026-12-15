@@ -3889,7 +3889,7 @@ class EncounterSimulator {
     }
 
     applyDamage(state, actor, target, action, damage, roundStats,
-        {adjusted=false,roller=null,critical=false,parts=null,mitigated=false,aim=null,physicalHit=false,immune=false}={}) {
+        {adjusted=false,pure=false,roller=null,critical=false,parts=null,mitigated=false,aim=null,physicalHit=false,immune=false}={}) {
         let adjustedDamage = !adjusted && state.options.useResistances
             ? adjustDamageForTraits(damage, action.damageType, target, magicalAttack(action), attackMaterial(action))
             : damage
@@ -3902,16 +3902,16 @@ class EncounterSimulator {
         if (!environmental && actor.srdTimeStop && target!==actor) releaseTime(state)
         if (!environmental && !target.engaged) this.involveTarget(state,actor,target,"попадание")
         const ctx = {sim:this,state,actor,roller,roundStats,environmental}
-        if(state.waterWalls?.size && !environmental)adjustedDamage=waterDamage(ctx,target,action,adjustedDamage,parts)
-        if (target.srd?.monster?.absorb) absorbHit(ctx,target,action,adjusted?0:damage,parts)
-        const fury=adjustedDamage>0 && actor.srd?.origins?.rules["fury-small"] ?
+        if(!pure && state.waterWalls?.size && !environmental)adjustedDamage=waterDamage(ctx,target,action,adjustedDamage,parts)
+        if (!pure && target.srd?.monster?.absorb) absorbHit(ctx,target,action,adjusted?0:damage,parts)
+        const fury=!pure && adjustedDamage>0 && actor.srd?.origins?.rules["fury-small"] ?
             furyBonus(state,actor,target,action,parts?.find(p=>p.amount>0),true):0
         if(fury)this.log(state,actor.name+" — Ярость мелкого +"+fury)
-        const reveal=adjustedDamage>0 && actor.srdEffects?.length && actor.srd?.origins?.rules.revelation ?
+        const reveal=!pure && adjustedDamage>0 && actor.srdEffects?.length && actor.srd?.origins?.rules.revelation ?
             revealedDamage(ctx,target,action):0
-        const demon=adjustedDamage>0 && actor.originGrowth?demonicDamage(ctx,target):0
+        const demon=!pure && adjustedDamage>0 && actor.originGrowth?demonicDamage(ctx,target):0
         const hit = { target, action, damage: adjustedDamage+fury+reveal+demon, critical, formDamage: 0, mitigated, parts }
-        const remainder = Math.max(0, srdEvent(ctx, "beforeDamage", hit) ?? adjustedDamage)
+        const remainder = pure?adjustedDamage:Math.max(0, srdEvent(ctx, "beforeDamage", hit) ?? adjustedDamage)
         parts=hit.parts
         // Only overflow hits the restored body. The concentration check uses the whole hit.
         const applied = remainder + hit.formDamage

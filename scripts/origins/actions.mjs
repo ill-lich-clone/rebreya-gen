@@ -1,3 +1,4 @@
+import {aidPowers} from "./aid.mjs"
 import {giantPowers} from "./giants.mjs"
 import {infusionPowers} from "./elements.mjs"
 import {genasiPowers} from "./genasi.mjs"
@@ -21,9 +22,9 @@ import {physical} from "./physical.mjs"
 import {emitUse} from "./active-common.mjs"
 
 let handlers
-const powers=()=>handlers??={...physical,...giantPowers,...infusionPowers,...genasiPowers,...lineagePowers,...precisionPowers,...weaponPowers,...heritagePowers,...resolvePowers,...learnedPowers,...dosePowers,...growth,...senses,...shellActions,...songs,...forms,...influence,...movementPowers}
+const powers=()=>handlers??={...physical,...aidPowers,...giantPowers,...infusionPowers,...genasiPowers,...lineagePowers,...precisionPowers,...weaponPowers,...heritagePowers,...resolvePowers,...learnedPowers,...dosePowers,...growth,...senses,...shellActions,...songs,...forms,...influence,...movementPowers}
 export const originPowerKeys=()=>Object.keys(powers())
-const variants=(p,r)=>p.variants?.(r)??[""]
+const variants=(p,r,actor)=>p.variants?.(r,actor)??[""]
 function entry(actor,key,index){
     return originRules(actor,key)[index]
 }
@@ -33,7 +34,7 @@ function dataFor(actor,power,r,index,variant){
     const {key}=r
     const bonus=r.slot==="bonus"
     const resource=power.unlimited?undefined:power.resource?power.resource(actor,r,variant):r.resource
-    const costs=resource?[{key:resource,cost:power.cost?.(actor,r,variant)??1,remaining:actor.pools[resource]??0,label:payload.name}]:[]
+    const costs=resource?[{key:resource,cost:power.cost?.(actor,r,variant)??1,remaining:actor.pools[resource]??power.remaining?.(actor,resource)??0,label:payload.name}]:[]
     return {id:"origin-"+key+"-"+index+(variant?"-"+variant:""),type:"srd",
         sourceId:r.owner,actionSlot:bonus?"bonus":"action",costs,...payload,
         srd:{...payload.srd,...(!payload.type && {key:"origin"}),originKey:key,originIndex:index,originVariant:variant}}
@@ -44,7 +45,7 @@ export function originActions(actor,Action){
     for(const [key,entries] of Object.entries(actor.srd.origins.rules)){
         if(!Object.hasOwn(powers(),key))continue
         const power=powers()[key]
-        for(const [index,r] of entries.entries())for(const mode of variants(power,r)){
+        for(const [index,r] of entries.entries())for(const mode of variants(power,r,actor)){
             const data=dataFor(actor,power,r,index,mode)
             if(data && !ids.has(data.id)){
                 actor.actions.push(new Action(data))
@@ -59,7 +60,7 @@ export function validOriginAction(actor,a){
     if(!s || s.originKey===undefined)return s?.key!=="origin"
     if(!Object.hasOwn(powers(),s.originKey) || !Number.isInteger(s.originIndex))return false
     const p=powers()[s.originKey],r=entry(actor,s.originKey,s.originIndex)
-    if(!r || !variants(p,r).includes(s.originVariant))return false
+    if(!r || !variants(p,r,actor).includes(s.originVariant))return false
     const expected=dataFor(actor,p,r,s.originIndex,s.originVariant)
     if(!expected || a.type!==expected.type || a.actionSlot!==expected.actionSlot || s.key!==expected.srd.key ||
         a.sourceId!==r.owner || !Array.isArray(a.costs) || a.costs.length!==expected.costs.length)return false

@@ -1,3 +1,4 @@
+import {rally} from "../origins/aid.mjs"
 import {guardWings,intercept} from "../origins/intervention.mjs"
 import {vortexTurn,retaliate} from "../origins/giants.mjs"
 import {firePassage} from "../origins/genasi.mjs"
@@ -369,6 +370,7 @@ function beforeDamage(ctx, details) {
 
 function afterDamage(ctx, { target, damage: value, action, parts }) {
     if (ctx.actor?.srdSwallowed && !action?.environmental) insideDamage(ctx,target,value)
+    if(ctx.state.turn?.actor===target && target.srd?.origins?.rules["combat-hardening"])rally({...ctx,actor:target})
     const { actor, state, roller } = ctx
     const environmental=action?.environmental
     if (!environmental && actor!==target && value>0 && actor.srdEffects?.length) {
@@ -624,6 +626,7 @@ function boundary(ctx, phase) {
             if(caster)heal({...ctx,actor:caster},actor,1)
         }
         if(actor.srd?.origins?.rules["iron-will"])ironWill(ctx)
+        if(actor.srd?.origins?.rules["combat-hardening"])rally(ctx)
         if(actor.originBarbs || actor.srd?.origins?.rules["reptile-regeneration"])heritageTurn(ctx)
         if (actor.srdStomach || actor.srdSwallowed) stomachStart(ctx)
         if (actor.srd?.monster?.tactic) actor.pools[actor.srd.monster.tactic.pool]=1

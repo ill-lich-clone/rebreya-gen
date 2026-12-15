@@ -1,3 +1,4 @@
+import {stabilizeWithKit} from "../origins/aid.mjs"
 import {guardTarget} from "./guards.mjs"
 import {activateItem,importActiveItem} from "./active-items.mjs"
 import {equipEdge} from "./cursed-weapons.mjs"
@@ -902,6 +903,7 @@ export function castEquipment(ctx, targets, candidates=targets) {
         const [ally]=targets
         ally.lifeState="stable"
         ally.deathFailures=ally.deathSuccesses=0
+        if(ctx.actor.srd?.origins)stabilizeWithKit(ctx,ally)
     }
     if (key==="antitoxin") attach(ctx,ctx.actor)
     if (key==="coat-venom") coatVenom(ctx)
