@@ -1,3 +1,4 @@
+import {dimSight} from "../origins/shade.mjs"
 import {windDeaf} from "../origins/auras.mjs"
 import {handCover,blocked,interpositions} from "./interposition.mjs"
 import {freeMovement,spiderShoes} from "../srd/movement-effects.mjs"
@@ -654,7 +655,7 @@ export function createSceneRuntime(snapshot) {
         if(actor.srd?.origins?.rules["blind-beyond"])return false
         const marked=target.spikeBy && target.spikeBy===actor.id && here===there
         if(!marked && (hiding || target.sneaking && (!target.sneakingFrom || target.sneakingFrom.has(actor.id))) && actor!==target &&
-            target.srd?.origins?.rules["mask-of-wild"] && lightlyObscured(actor,target))return false
+            (target.srd?.origins?.rules["mask-of-wild"] || target.srd?.origins?.rules.skulker) && lightlyObscured(actor,target))return false
         if (!marked && (hiding || target.sneaking && (!target.sneakingFrom || target.sneakingFrom.has(actor.id))) &&
             actor!==target && target.srd?.features?.["naturally-stealthy"] &&
             screened(actor,target,a,b,target.srd.sizeRank ?? 1)) return false
@@ -681,6 +682,9 @@ export function createSceneRuntime(snapshot) {
         if (shadowBetween(a, b)) return false
         const light = lampLight ?? lightAt(b,flame)
         if (light === "magicalDarkness") return false
+        if (!marked && actor!==target && target.srd?.origins?.rules.skulker &&
+            (hiding || target.sneaking && (!target.sneakingFrom || target.sneakingFrom.has(actor.id))) &&
+            dimSight(light,actor,d))return false
         if (senses.darkvision > 0 && senses.darkvision >= d) return true
         if (sight?.enabled && sight.range > 0 && sight.range >= d) return true
         return (illuminated || light !== "dark") && (sight?.lightRange == null || sight.lightRange >= d)

@@ -33,7 +33,8 @@ function obscured(world,actor,t) {
     if (light==="bright") return false
     const d=world.distance(actor,t)
     if (actor.senses?.truesight>=d || actor.srd?.features?.["devils-sight"] && d<=120) return false
-    return light==="dim" ? !(actor.senses?.darkvision>=d) : light==="dark"
+    // Perception handles dim light for every visual check.
+    return light==="dark" && !(actor.senses?.darkvision>=d)
 }
 
 export function resolveDetect(ctx,lead) {

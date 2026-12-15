@@ -1,3 +1,4 @@
+import {dimPenalty} from "./origins/shade.mjs"
 import {guardOthers,halt} from "./origins/sentinel.mjs"
 import {raiseShield} from "./origins/shields.mjs"
 import {beforeCast,concentrationMode,battleSpell} from "./origins/casters.mjs"
@@ -829,7 +830,7 @@ class EncounterSimulator {
         const sunlight=listener.srd?.monster?.sunlight && world?.sunlight?.(listener)
         const visible=(keenSight || camouflage || sunlight) && canSee({sim:this,state:{world}},listener,source,true)
         const seen=keenSight && visible
-        const penalty=distracted || (!heard && !smell && ((camouflage || sunlight) && visible || world?.lightlyObscured?.(listener,source)))
+        const penalty=distracted || (!heard && !smell && ((camouflage || sunlight) && visible || world?.lightlyObscured?.(listener,source) || dimPenalty(world,listener,source)))
         return base+(seen||heard||smell||enhanced ? 5 : 0)-(penalty?5:0)
     }
 
@@ -839,7 +840,7 @@ class EncounterSimulator {
         const bonus=!quick && !actor.bonusSpent && (knows(actor,"cunning-action") || actor.srd?.monster?.nimbleEscape ||
             knows(actor,"natures-veil") || originRule(actor,"respite") || actor.srd?.monster?.shadowStealth &&
                 ["dim","dark","magicalDarkness"].includes(state.world?.illumination(actor)))
-        const natural=(knows(actor,"naturally-stealthy") || originRule(actor,"mask-of-wild") || actor.originCamouflage) && state.world?.canHideFrom
+        const natural=(knows(actor,"naturally-stealthy") || originRule(actor,"mask-of-wild") || originRule(actor,"skulker") || actor.originCamouflage) && state.world?.canHideFrom
         if (!quick && !bonus && !(allowAction && natural && hasActionAvailable(actor))) return false
         const opponents=this.aliveTeam(state,opposingTeam(actor.team))
         const canHide=()=>opponents.every(t=>natural ? state.world.canHideFrom(t,actor) : !visible(state,t,actor))
@@ -2224,7 +2225,7 @@ class EncounterSimulator {
             srdEvent({sim:this,state,actor,roller,roundStats},"breach")) return true
         if (actor.srd?.archerShield && !state.turn?.direction && hasActionAvailable(actor) &&
             this.archerShield(state,actor,true)) return true
-        if (state.world && (knows(actor,"naturally-stealthy") || originRule(actor,"mask-of-wild")) && !actor.sneaking) {
+        if (state.world && (knows(actor,"naturally-stealthy") || originRule(actor,"mask-of-wild") || originRule(actor,"skulker")) && !actor.sneaking) {
             this.tryHide(state,actor,roller,true)
             if (!hasActionAvailable(actor)) return true
         }
@@ -3446,7 +3447,9 @@ class EncounterSimulator {
         const expansion=!noRoll && (actor.srd?.origins || actor.srdEffects?.length)?criticalRange(ctx,target,rollMode):0
         if(actor.srdEffects?.length)useControlAttack(ctx,target)
         // Keep the benefit on the first roll, including misses and reactions.
-        if (actor.hidden || actor.sneaking) this.reveal(state,actor)
+        const quietMiss=actor.sneaking && ranged && isWeaponAttackAction(action,attackPart) &&
+            action.tags.includes("rwak") && originRule(actor,"skulker")
+        if ((actor.hidden || actor.sneaking) && !quietMiss) this.reveal(state,actor)
         const effectParts = this.collectActiveDamageParts(actor, action, attackPart, target)
         const powerAttack = chooseGreatWeaponMaster(actor, target, action, attackPart, {
             ...rollMode,
@@ -3520,6 +3523,7 @@ class EncounterSimulator {
             return false
         }
 
+        if(quietMiss)this.reveal(state,actor)
         if (action.srd?.key==="monster-web" || action.srd?.key==="contagion") {
             if (target.srdFeyCharm) srdEvent(ctx,"hostile",{target,action})
             return true
