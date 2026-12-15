@@ -938,3 +938,26 @@ run("Самоцветные глаза. Все разновидности про
         assert.ok(readPreset(JSON.stringify({combatants:[f]}),true))
     }
 })
+
+run("Заточка идёт сверх штатного +1 оружия прегена только на выбранном клинке. Меняется исходный Item черновика",async()=>{
+    const selection={"improvement-4":featByHeading.get(2501).id}
+    const original=await raw(race.id,selection)
+    const blade=a=>a.items.find(i=>i.system.type?.baseItem==="longsword")
+    const id=blade(original)._id
+    const prepared=await raw(race.id,{...selection,sharpened:id})
+    const a=importHero(original),b=importHero(prepared)
+    const w=f=>f.actions.find(i=>i.sourceId===id && i.actionSlot==="action")
+    assert.equal(blade(original).system.magicalBonus,1)
+    assert.equal(blade(prepared).system.magicalBonus,1)
+    assert.equal(blade(original).system.damage.base.bonus,"")
+    assert.equal(blade(prepared).system.damage.base.bonus,"1")
+    assert.equal(w(b).attackBonus,w(a).attackBonus+1)
+    const value=f=>new DiceRoller(()=>.5).roll(w(f).damageParts[0].formula)
+    assert.equal(value(b),value(a)+1)
+    const arrow=original.items.find(i=>i.system.type?.subtype==="arrow")
+    const quiver=await raw(race.id,{...selection,sharpened:arrow._id})
+    const q=importHero(quiver)
+    assert.equal(w(q).attackBonus,w(a).attackBonus)
+    const shot=q.actions.find(i=>i.srd?.ammunition?.some(r=>r.key==="quantity:"+arrow._id))
+    assert.equal(shot.srd.ammunition[0].sharpened,20)
+})

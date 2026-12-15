@@ -1509,7 +1509,8 @@ function mapActivityAction(activity, item, actor, context) {
     if (!duergarDie && item?.type==="weapon" && (attackTags.includes("str") || attackTags.includes("finesse"))) {
         const source=getDamagePartFormula(item.system.damage?.base)
         if (activity.damage?.includeBase===false || !/@mod\b|@abilities\.str\.mod\b/.test(source) &&
-            (item.system.damage?.base?.custom?.enabled || hasExplicitDamageBonus(source))) attackTags.push("fixedDamage")
+            (item.system.damage?.base?.custom?.enabled || hasExplicitDamageBonus(source) &&
+                !numericBaseBonus(item.system.damage?.base,actor))) attackTags.push("fixedDamage")
     }
     const reactionAction = mapReactionSpellAction(activity, item)
     if (reactionAction && !damageFormula && !healingFormula) return reactionAction
@@ -2039,8 +2040,7 @@ function appendWeaponDamageBonuses(formula, activity, item, actor, context) {
     const flatBase=deterministic && item?.system?.type?.baseItem==="blowgun" && String(formula).trim()==="1" &&
         item._stats?.compendiumSource?.startsWith("Compendium.dnd5e.items.Item.") && item.system.source?.rules!=="2024"
     const base=item?.system?.damage?.base
-    const numericBonus=actor?.type==="npc" && !base?.custom?.enabled && !base?.formula &&
-        base?.number && base?.denomination && /^[-+]?\d+$/.test(base.bonus)
+    const numericBonus=numericBaseBonus(base,actor)
     if (isWeaponAttack && (!deterministic || flatBase) && !/@mod\b/.test(formula) &&
         !(actor?.type==="npc" && activity.attack?.ability==="none") && (numericBonus || !hasExplicitDamageBonus(formula))) {
         parts.push(String(getActivityAbilityModifier(activity, item, actor, rollContext)))
@@ -2053,6 +2053,15 @@ function appendWeaponDamageBonuses(formula, activity, item, actor, context) {
     if (actorDamageBonus) parts.push(String(actorDamageBonus))
 
     return joinFormulaParts(parts)
+}
+
+// A numeric bonus on a structured weapon die is added alongside the ability
+// modifier. Do not reinterpret a fixed/custom damage formula as a die bonus.
+function numericBaseBonus(base,actor){
+    if(!base?.number || !base.denomination || base.custom?.enabled || !/^[-+]?\d+$/.test(base.bonus))return false
+    if(!base.formula)return actor?.type==="character" || actor?.type==="npc"
+    return actor?.type==="character" && cleanFormula(base.formula).replace(/\s/g,"")===
+        base.number+"d"+base.denomination+(Number(base.bonus)<0?"":"+")+Number(base.bonus)
 }
 
 function hasExplicitDamageBonus(formula) {

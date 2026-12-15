@@ -6250,7 +6250,7 @@ function predictedAttackMode(actor,target,action,attack,options,decision) {
 }
 
 function scoreTargetChoice(action, round, target, options = {}, actor = null, state = null,decision,sim=decision?.sim,estimate) {
-    const shots=decision && action.srd?.magicAmmo && previewShots(decision,action)
+    const shots=decision && (action.srd?.magicAmmo || action.srd?.preparedAmmo) && previewShots(decision,action)
     const projected=shots || action.srd?.weaponEffect || actor?.srd?.berserkerAxe || decision?.aimState || decision?.sunlight || decision?.mark && isEffectTargetMatched(decision.mark,target) ? decision : undefined
     const base = scoreActionBase(actor ? monsterAttack(actor,action) : action, round, [target], options,projected)
     const maxHP = Math.max(1, toNumber(target?.maxHP, 1))
@@ -6500,7 +6500,7 @@ function averageDamageAgainstTargets(source, targets = [], options = {}, targetC
 function expectedDamageAgainstTargets(action, targets = [], options = {}, targetCount = 1,decision) {
     const targetList = Array.isArray(targets) ? targets.filter(Boolean) : []
     if (action?.type === "attack") {
-        const attacks = decision && action.srd?.magicAmmo ? previewShots(decision,action) :
+        const attacks = decision && (action.srd?.magicAmmo || action.srd?.preparedAmmo) ? previewShots(decision,action) :
             action.attacks?.length ? action.attacks : [action]
         const limit=decision ? Math.min(attacks.length,decision.actor.srdSlowed ? 1 : shotsLeft(decision.actor,action)) : attacks.length
         let value=0

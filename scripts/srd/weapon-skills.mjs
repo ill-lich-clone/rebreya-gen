@@ -38,6 +38,11 @@ export function shotsLeft(actor,action) {
     return shots
 }
 
+function roundFrom(row,remaining){
+    return row.sharpened && remaining>row.remaining-row.sharpened ?
+        {...row,bonus:(row.bonus??0)+1,sharp:true}:row
+}
+
 export function payShot(actor,action,record) {
     if (action.srd.projectileObject && actor.srdDropped?.has(action.sourceId)) return false
     for(const row of action.srd.ammunition) {
@@ -46,7 +51,7 @@ export function payShot(actor,action,record) {
         actor.pools[row.key]=remaining-row.cost
         if (row.counter) actor.pools[row.counter]=(actor.pools[row.counter] ?? 0)+row.cost
         record(actor,row.label,row.cost)
-        return row
+        return roundFrom(row,remaining)
     }
     return false
 }
@@ -54,15 +59,15 @@ export function payShot(actor,action,record) {
 // Only the shot that consumed this stack gets its bonus. Do not mutate
 // the attack model shared by extra attacks, reactions or future rounds.
 export function shotPart(part,shot) {
-    if (!shot?.magic) return part
+    if (!shot?.magic && !shot?.sharp) return part
     const parts=part.damageParts?.length ? part.damageParts : [{formula:part.damageFormula,type:part.damageType}]
     const index=Math.max(0,physicalIndex(parts))
     const base=parts[index]
     if (!base.formula) return part
     const formula=shot.bonus ? "("+base.formula+") + "+shot.bonus : base.formula
-    const tags=part.tags?.includes("magicWeapon") ? part.tags : [...(part.tags ?? []),"magicWeapon"]
+    const tags=!shot.magic || part.tags?.includes("magicWeapon") ? part.tags : [...(part.tags ?? []),"magicWeapon"]
     const damageParts=parts.slice()
-    damageParts[index]={...base,formula,magical:true}
+    damageParts[index]={...base,formula,...shot.magic && {magical:true}}
     return {...part,tags,ammoBonus:shot.bonus,attackBonus:(part.attackBonus || 0)+shot.bonus,damageParts,
         damageFormula:parts.length===1 ? formula : damageParts.map(p=>p.formula).join(" + ")}
 }
@@ -77,7 +82,7 @@ export function previewShots(decision,action) {
         if (source.error || !(source.cost>0)) continue
         let stock=decision.actor.pools[source.key] ?? source.remaining
         while (stock>=source.cost && result.length<parts.length) {
-            result.push(shotPart(parts[result.length],source))
+            result.push(shotPart(parts[result.length],roundFrom(source,stock)))
             stock-=source.cost
         }
         if (result.length===parts.length) break

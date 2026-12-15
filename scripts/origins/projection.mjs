@@ -1,3 +1,4 @@
+import {applySharpening} from "./sharpening.mjs"
 import {projectGems} from "./gem-eyes.mjs"
 import {reverseThrow} from "./momentum.mjs"
 import {armaments} from "./arms.mjs"
@@ -158,6 +159,7 @@ export function projectOrigins(doc,hero,race,items,Action){
         for(const a of hero.actions)if(bows.has(a.sourceId) && a.type==="attack" && a.tags.includes("rwak"))
             a.srd={...a.srd,arrows:true}
     }
+    if(originRule(hero,"improvise"))applySharpening(doc,hero,items,Action)
     armaments(hero,items,Action)
     if(originRule(hero,"backswing"))reverseThrow(hero,Action)
     if(originRule(hero,"spell-sniper"))hero.actions=hero.actions.map(a=>{
