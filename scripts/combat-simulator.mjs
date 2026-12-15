@@ -26,7 +26,7 @@ import {challenge,exposeCover,oath,sacredWeapon,weavePayment} from "./origins/oa
 import {balance} from "./origins/moons.mjs"
 import {returnSummon} from "./origins/summoner.mjs"
 import {extendMagic,strongSlot} from "./origins/spellcraft.mjs"
-import {attemptedGrip} from "./origins/grip.mjs"
+import {attemptedGrip,vineReach,vineStrike} from "./origins/grip.mjs"
 import {gruumshTurn} from "./origins/gruumsh.mjs"
 import {applyOrder,initialSwap,swiftBlow} from "./origins/order.mjs"
 import {dimPenalty} from "./origins/shade.mjs"
@@ -1093,7 +1093,7 @@ class EncounterSimulator {
         const directive=directiveFor(combatant)
         if(state.tendonWounds?.size && hasActionAvailable(combatant) && !directive &&
             treatWound({sim:this,state,actor:combatant,roller,roundStats}))spendTurnAction(combatant)
-        if (combatant.srdEffects?.length && hasActionAvailable(combatant) &&
+        if ((combatant.srdEffects?.length || state.originTethers?.size) && hasActionAvailable(combatant) &&
             (!directive || directive.directive==="retreat") && (!state.turn?.delayed || combatant.srdIsolated)) {
             const escaped=srdEvent({sim:this,state,actor:combatant,roller,roundStats},"escape")
             if (escaped) spendTurnAction(combatant)
@@ -3607,7 +3607,9 @@ class EncounterSimulator {
             ctx.cut=true
             ctx.tradeSneak=tradeSneak(ctx,target,attackPart,rollMode)
         }
-        const baseAttackBonus = toNumber(attackPart.attackBonus, action.attackBonus) + (wand?.bonus ?? 0)
+        if(!ranged && !noRoll && actor.srd?.origins?.rules["vine-precision"])
+            ctx.vineBonus=vineStrike(ctx,target,getAttackReachFeet(action,attackPart)+poisedReach(actor))
+        const baseAttackBonus = toNumber(attackPart.attackBonus, action.attackBonus) + (wand?.bonus ?? 0) + (ctx.vineBonus||0)
             - (quiet || ctx.cut && !ctx.tradeSneak?actor.proficiencyBonus:0)
         const powerAttackPenalty = toNumber(powerAttack?.attackPenalty, 0)
         const attackBonus = baseAttackBonus + powerAttackPenalty - penalty - (actor.originGuard||0) - fearPenalty(actor) -
@@ -8285,7 +8287,7 @@ function getActionRangeFeet(action,actor) {
     if (!action) return 5
     const attack = action.attacks?.[0] ?? action
     const tags = getActionTagSet(action, attack)
-    if (tags.has("melee") || tags.has("mwak") || tags.has("msak")) return getAttackReachFeet(action, attack)+poisedReach(actor)
+    if (tags.has("melee") || tags.has("mwak") || tags.has("msak")) return getAttackReachFeet(action, attack)+poisedReach(actor)+(actor?.srd?.origins?vineReach(actor):0)
     return Math.max(0, toNumber(action.range, 5))
 }
 

@@ -1,6 +1,8 @@
 import {active,attach,applyCondition,damage,has,mod,sizeRank} from "../srd/core.mjs"
 import {grapple} from "../srd/equipment.mjs"
-import {originRule} from "./rules.mjs"
+import {bindChain} from "./mastery.mjs"
+import {grappleContest} from "../srd/checks.mjs"
+import {originRule,charged,expend} from "./rules.mjs"
 import {enemies} from "./active-common.mjs"
 
 export function gripSize(a,t){
@@ -46,7 +48,35 @@ const regular={
         if(first)ctx.sim.finishAttackAction(ctx,t)
     }
 }
-export const gripPowers={"grapple-bonus":bonus,brawler:bonus,grappler:regular}
+const vines={
+    unlimited:true,
+    data:()=>({name:"Захват лозами",range:10,actionSlot:"action"}),
+    targets(ctx,ignore){
+        const a=ctx.actor
+        if(a.chainHold)return []
+        return enemies(ctx,ignore).filter(t=>!t.chainTether && gripSize(a,t))
+    },
+    score:({actor})=>Math.max(4,actor.level*.9),
+    run(ctx,[target]){
+        const {actor}=ctx
+        if(grappleContest(ctx,actor,target)){
+            bindChain(ctx,target,10,true)
+            actor.chainHold.vines=true
+        }
+        ctx.sim.finishAttackAction(ctx,target)
+    }
+}
+export function vineReach(a){
+    return charged(a,originRule(a,"vine-precision"))?5:0
+}
+export function vineStrike(ctx,t,reach){
+    const {actor,state,sim}=ctx
+    if(!expend(actor,originRule(actor,"vine-precision")))return 0
+    const distant=sim.distance(state,actor,t)>reach+.001
+    sim.emit(state,"origin",actor,{targetId:t.id,name:distant?"Лозы · досягаемость":"Лозы · точность"})
+    return distant?0:2
+}
+export const gripPowers={"infection-control":vines,"grapple-bonus":bonus,brawler:bonus,grappler:regular}
 
 export function rebreyaPin(ctx,target){
     const a=ctx.actor

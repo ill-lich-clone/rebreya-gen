@@ -105,18 +105,20 @@ function adjustWeapon(actor,action,Action){
         originRule(actor,"dueling") && !actor.srd.features.dueling)damage+=2
     if(tags.includes("offhand") && originRule(actor,"two-weapon-fighting") && !actor.srd.features["two-weapon-fighting"])
         damage+=Math.max(0,actor.abilityMods[tags.includes("dex")?"dex":"str"])
-    const reach=!ranged && originRule(actor,"long-limbed")?.reach
+    const turnReach=!ranged && originRule(actor,"long-limbed")?.reach
+    const reach=(turnReach||0)+(!ranged && originRule(actor,"infection-control")?5:0)
     if(!bonus && !damage && !reach)return action
     const parts=action.attacks.map(a=>{
         const adjusted=changePart(a,[],bonus,damage)
         if(reach)adjusted.reach=(a.reach||5)+reach
         return adjusted
     })
-    return makeAction(Action,action,parts,reach?{srd:{...action.srd,turnReach:reach},reach:parts[0].reach}:undefined)
+    return makeAction(Action,action,parts,reach?{srd:{...action.srd,...turnReach && {turnReach}},reach:parts[0].reach}:undefined)
 }
 
 export function projectOrigins(doc,hero,race,items,Action){
     applySheet(doc,hero,race,items)
+    if(originRule(hero,"infection-control"))hero.movement.climb=Math.max(hero.movement.climb||0,hero.movement.walk)
     readDoses(hero,items)
     training(hero)
     if(originRule(hero,"keen-smell")){

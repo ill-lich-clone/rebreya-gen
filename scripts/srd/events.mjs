@@ -99,7 +99,7 @@ import { zoneTrigger } from "./actions.mjs"
 import {duergarSave,poisonEffect} from "./save-traits.mjs"
 import { addsRadiance, drainsLife, equipmentEvent, ringDamage } from "./equipment.mjs"
 import { freeFromRestraints, magicalCondition, strideTurn } from "./movement-effects.mjs"
-import { blockReactions, confusionTurn, directiveFor, escapeHold, lockReactions } from "./compulsion.mjs"
+import { blockReactions, confusionTurn, directiveFor, escapeHold, freeAlly, lockReactions } from "./compulsion.mjs"
 import { raiseSlain } from "./animation.mjs"
 import { checkBonds, mitigate, shareDamage, transferHalf } from "./protection.mjs"
 import { openHand, recordAttack } from "./monk.mjs"
@@ -303,6 +303,7 @@ function hitParts(ctx, details) {
     const add = (formula, type = attackPart.damageType || action.damageType) => result.push({ formula: String(formula), type })
     const tags = [...(action.tags || []), ...(attackPart.tags || [])]
     const ranged = tags.some(tag => ["ranged", "rwak"].includes(tag))
+    if(ctx.vineBonus)add(ctx.vineBonus)
     if(actor.bloodGift && target.team!==actor.team){
         detach(ctx,actor.bloodGift)
         add(2*actor.level,"necrotic")
@@ -590,7 +591,8 @@ function escape(ctx) {
     const entry=effect(actor,"maze") ?? actor.srdEffects?.find(e=>e.escape && (!e.condition || has(actor,e.condition)))
     if (!entry) {
         const hold=effect(actor,"grapple") ?? actor.chainTether
-        if (!hold || directiveFor(actor)) return
+        if (directiveFor(actor)) return
+        if (!hold) return state.originTethers?.size ? freeAlly(ctx) : undefined
         const fight=actor.actions.some(a=>a.actionSlot==="action" && (a.type==="attack" || a.tags.includes("spell")) &&
             sim.isActionAvailable(a,state.options,actor) && sim.canTarget(state,actor,hold.actor,a))
         if (has(actor,"restrained") || actor.currentHP*4<=actor.maxHP || !fight) {
@@ -923,6 +925,10 @@ export function srdEvent(ctx, phase, details = {}) {
         if(phase==="start" && actor.brawling && actor.brawling.remaining>1)brawlBoundary(ctx,actor,true)
         if(actor.chainHold)releaseChain(ctx,actor.chainHold)
         if(actor.chainTether)releaseChain(ctx,actor.chainTether)
+        if(phase==="start" && actor.chainTether?.vines){
+            const hold=actor.chainTether
+            damage({...ctx,actor:hold.actor,action:hold.action,event:srdEvent},actor,hold.actor.level,"poison")
+        }
         if(phase!=="move" && strideTurn(actor,phase))checkFlight({...ctx,event:srdEvent},actor)
         if(actor.srd?.origins){
             if(phase==="start" && actor.srd.origins.rules["brute-weapon"])bruteTurn(actor)

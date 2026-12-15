@@ -83,10 +83,12 @@ export function riposte(ctx,t){
 export function bindChain(ctx,target,reach,onlySource=false){
     const {actor}=ctx
     const hold=attach(ctx,target,{key:"chain-tether",reach,onlySource,remaining:Infinity,onDetach(){
+        ctx.state.originTethers?.delete(hold)
         if(actor.chainHold===hold)delete actor.chainHold
         if(target.chainTether===hold)delete target.chainTether
     }})
     actor.chainHold=target.chainTether=hold
+    ;(ctx.state.originTethers??=new Set()).add(hold)
     ctx.sim.emit(ctx.state,"origin",actor,{targetId:target.id,name:"Скрученный"})
 }
 export function releaseChain(ctx,hold){
