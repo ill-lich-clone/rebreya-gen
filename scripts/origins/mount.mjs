@@ -6,6 +6,15 @@ export function validRide(r){
         (r.shareHP==null || typeof r.shareHP==="boolean")
 }
 
+export function tokenRide(doc,sceneId=doc?.parent?.id){
+    const configured=doc?.flags?.["rebreya-gen"]?.ride
+    const uuid=doc?.flags?.["rebreya-main"]?.mountedOn
+    if(!uuid)return configured
+    const match=typeof uuid==="string" && /^Scene\.([A-Za-z0-9_-]+)\.Token\.([A-Za-z0-9_-]+)$/.exec(uuid)
+    if(match && match[1]===sceneId && match[2]!==doc.id)
+        return {tokenId:match[2],shareHP:configured?.shareHP===true && configured?.tokenId===match[2]}
+}
+
 // Links exist only between clones in the same trial, never in a preset or Actor.
 function link(a,key,value){
     Object.defineProperty(a,key,{value,configurable:true})

@@ -143,3 +143,33 @@ test("Повтор одного и того же боя не связывает 
     assert.equal(JSON.stringify(input),before)
     assert.ok(!a.riding && !m.passenger)
 })
+
+import {sceneEncounter} from "../../scripts/combat/scene-import.mjs"
+import {FoundryActorAdapter} from "../../scripts/foundry-actor-adapter.mjs"
+import {equipped} from "./equipment.mjs"
+import {gear} from "./rebreya-gear.mjs"
+test("Main mountedOn разрешается по UUID токена только в своей сцене при обоих способах импорта",()=>{
+    for(const scene of ["test","copy"]){
+        const doc=equipped([gear(["lchMounted"])]).doc
+        const token={id:"rider",actor:doc,x:100,y:100,disposition:1,flags:{"rebreya-main":{mountedOn:"Scene."+scene+".Token.horse"}}}
+        const source={id:"test",width:1200,height:800,grid:{type:1,size:100,distance:5,units:"ft"},
+            tokens:[token,{id:"horse",actor:doc,x:200,y:100,disposition:1}]}
+        const before=structuredClone(source)
+        const {combatants:[a]}=sceneEncounter(source)
+        const b=FoundryActorAdapter.fromToken({...token,parent:source})
+        for(const f of [a,b]){
+            assert.equal(f.srd.ride?.tokenId,scene==="test"?"horse":undefined)
+            assert.ok(!f.srd.ride?.shareHP)
+        }
+        assert.deepEqual(source,before)
+    }
+})
+test("Свойство Main lchMounted даёт ровно +2 к урону против цели меньше скакуна",()=>{
+    for(const [mounted,rank,loss] of [[true,1,9],[true,3,7],[false,1,7]]){
+        const c=equipped([gear(["lchMounted"])])
+        if(mounted)c.actor.riding={srd:{sizeRank:3}}
+        c.target.srd.sizeRank=rank
+        assert.ok(c.attack(c.get("mtest")))
+        assert.equal(c.target.currentHP,120-loss)
+    }
+})

@@ -10,7 +10,7 @@ export const technique=(a,key,mode)=>originRules(a,key).some(r=>r.mode===mode)
 export function mainMelee(item,action){
     if(action.type!=="attack" || !action.tags.includes("mwak"))return
     const p=item.system.properties,has=k=>!!(p?.has?.(k)??p?.includes?.(k))
-    const style={power:has("lchPower"),swing:has("lchSwing"),back:has("lchBackswing"),
+    const style={mounted:has("lchMounted"),power:has("lchPower"),swing:has("lchSwing"),back:has("lchBackswing"),
         whirl:has("lchWhirl"),reach:has("lchReach"),chain:item.system.type?.baseItem==="tsep-chain"}
     if(Object.values(style).some(Boolean))action.srd={...action.srd,meleeStyle:style}
 }

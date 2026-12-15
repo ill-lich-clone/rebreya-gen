@@ -91,7 +91,7 @@ import {aidGlobe,carryGlobe,rollGlobe} from "./resilient-globe.mjs"
 import {canExitCage} from "./force-fields.mjs"
 import {fireHit} from "./fire.mjs"
 import { active, applyCondition, attach, bardDie, canHear, canSee, counter, curseDamage, damage, detach, durationOwner, effect, endConcealment, has, heal, inside, isWeapon,
-    breakSanctuary, interruptCountercharm, keyOf, kind, knows, level, mod, nearby, push, spendReaction, save, usePool, extraplanar, warded, takeReaction, canReact } from "./core.mjs"
+    breakSanctuary, interruptCountercharm, keyOf, kind, knows, level, mod, sizeRank, nearby, push, spendReaction, save, usePool, extraplanar, warded, takeReaction, canReact } from "./core.mjs"
 import { prepareSaves,saveMultiplier } from "./save-choice.mjs"
 import { prepareDamage,finishDamage,spellAmount } from "./spell-damage.mjs"
 import { checkTimeDistance } from "./time-stop.mjs"
@@ -314,6 +314,7 @@ function hitParts(ctx, details) {
     const add = (formula, type = attackPart.damageType || action.damageType) => result.push({ formula: String(formula), type })
     const tags = [...(action.tags || []), ...(attackPart.tags || [])]
     const ranged = tags.some(tag => ["ranged", "rwak"].includes(tag))
+    if(actor.riding && action.srd?.meleeStyle?.mounted && sizeRank(actor.riding)>sizeRank(target))add(2)
     if(ctx.wind || action.srd?.reverse)windDice(ctx,attackPart,add)
     if(ctx.scatter)add(ctx.scatter)
     if(attackPart.bulkyDice)add(attackPart.bulkyDice)

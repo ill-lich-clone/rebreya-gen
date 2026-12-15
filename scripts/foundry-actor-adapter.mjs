@@ -1,4 +1,4 @@
-import {validRide} from "./origins/mount.mjs"
+import {validRide,tokenRide} from "./origins/mount.mjs"
 import {classBook,setAside} from "./origins/memory.mjs"
 import {mainMelee} from "./origins/momentum.mjs"
 import {takesPayload,payloadFor,isVolley,bindMagazines} from "./origins/arsenal.mjs"
@@ -92,7 +92,7 @@ class FoundryActorAdapter {
             quantity: 1,
             source: {
                 img: getTokenImage(token, document),
-                ride: document?.flags?.["rebreya-gen"]?.ride,
+                ride: tokenRide(document),
                 position,
                 size,
                 warnings: grid.warning ? [grid.warning] : []
