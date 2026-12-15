@@ -434,3 +434,45 @@ run("Дар цветного дракона хранит независимо 1 
     assert.equal(f.pools[other],0)
     assert.ok(readPreset(JSON.stringify({combatants:[f]}),true))
 })
+
+run("Меньшее из зол заменяет аспекты с новым пределом и не суммирует нейтральные и усиленные варианты",async()=>{
+    const r=rebreyaRaces.find(r=>r.mainId==="нефилимы")
+    const key=r.id+"-"+r.features[0].id+"-"
+    const chosen={mythic:"yes",[key+"Крылья"]:"demon",[key+"Сопротивление"]:"fire",[key+"Глаза"]:"demon"}
+    const boost={"improvement-8":featByHeading.get(2702).id}
+    const make=async data=>importHero(await raw(r.id,data,"fighter",8))
+    const a=await make(chosen),b=await make({...chosen,...boost}),c=await make({mythic:"yes",...boost,[key+"Руки"]:"claws"})
+    assert.equal(a.movement.fly,25)
+    assert.equal(b.movement.fly,30)
+    assert.equal(a.senses.darkvision,30)
+    assert.equal(b.senses.darkvision,0)
+    assert.equal(b.senses.blindsight,10)
+    assert.ok(b.resistances.includes("fire") && b.resistances.includes("acid"))
+    assert.ok(!a.resistances.includes("acid"))
+    assert.equal(c.movement.climb,c.movement.walk)
+    assert.equal(c.movement.swim,c.movement.walk)
+    assert.match(c.actions.find(a=>a.srd?.originKey==="natural-attack").damageFormula,/^2d4/)
+    assert.equal(c.srd.origins.rules["flat-skill"].length,1)
+    assert.equal(originRule(c,"flat-skill").bonus,3)
+    assert.ok(readPreset(JSON.stringify({combatants:[c]}),true))
+})
+run("Святая святость даёт ровно одно из восьми благословений, сохраняет характеристику и дополнительные заклинания",async()=>{
+    const r=rebreyaRaces.find(r=>r.mainId==="кирисан")
+    const feat=featByHeading.get(2459),slot="improvement-8"
+    const gods=["storm","war","life","knowledge","nature","sun","death","trickery"]
+    assert.deepEqual(feat.choices?.[0].options.map(o=>o.id),gods)
+    for(const god of gods){
+        const doc=await raw(r.id,{[slot]:feat.id,[slot+"-"+feat.id+"-god"]:god},"fighter",8)
+        const f=importHero(doc)
+        assert.equal(originRule(f,"holy-path")?.god,god)
+        if(god==="storm")assert.ok(f.resistances.includes("lightning"))
+        const spells=doc.items.filter(i=>i.type==="spell")
+        const light=spells.find(i=>i.system.identifier==="sacred-flame")
+        assert.ok(light)
+        if(god==="sun")assert.equal(spells.find(i=>i.system.identifier==="word-of-radiance")?.system.ability,light.system.ability)
+        if(god==="knowledge")assert.ok(spells.some(i=>i!==light && !i.system.level && i.system.ability===light.system.ability))
+        if(god==="death")assert.ok(spells.some(i=>i.system.identifier==="gentle-repose" && i.system.uses.max))
+        if(god==="trickery")assert.ok(spells.some(i=>i.system.level===1 && i.system.school==="ill"))
+        assert.ok(readPreset(JSON.stringify({combatants:[f]}),true))
+    }
+})

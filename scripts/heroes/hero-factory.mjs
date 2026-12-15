@@ -79,7 +79,7 @@ export async function loadHeroCatalog() {
 
 // A preview is always rebuilt from the level-one template. Use the installed class's
 // current grants/scale definitions and the hero's original advancement answers.
-function assemble(catalog, options, describe) {
+function assemble(catalog, options, describe, enhanced=false) {
   const { classId, name, choices = {} } = options;
   const level = Number(options.level);
   if (!catalog.heroes.has(classId)) throw new Error("Неизвестный класс SRD 2014.");
@@ -157,7 +157,7 @@ function assemble(catalog, options, describe) {
     const uuid = pick(id, label, pool.map(i => ({ id: sourceId(i), label: i.name })), preferred);
     return context.origin.localSpells?.get(uuid) ?? catalog.get(uuid);
   }
-  const origin = chooseOrigin({ pick, level, classId, defaultRace: sourceId(race), races: catalog.races,
+  const origin = chooseOrigin({ pick, level, classId, defaultRace: sourceId(race), races: catalog.races, enhanced,
     scores: choices.originSource && choices.originSource !== "srd" ? originScores(actor, classId) : undefined });
   const chosen = origin.id;
   const changedRace = chosen !== sourceId(race);
@@ -209,6 +209,9 @@ function assemble(catalog, options, describe) {
   const context = { actor, catalog, classId, level, cls, race, changedRace, owners, initialSpells, selected, origin, ids,
     entries, add, pick, pickItem, sourceId };
   progressClass(context);
+  // Only an eligible, actually selected feat can rebuild the soul aspects.
+  if (!enhanced && origin.race?.mainId === "нефилимы" && context.state.feats.some(f=>f.ix===2702))
+    return assemble(catalog,options,describe,true);
   if (origin.extended?.size) includeExtended(context);
   prepareSpells(context);
   prepareFeatures(context);

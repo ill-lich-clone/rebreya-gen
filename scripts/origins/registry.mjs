@@ -48,7 +48,10 @@ function index(p,root,path){
         byNode.get(p).set(root,refs)
     }
     for(const child of p.features??[])index(child,root,path+"/"+child.id)
-    for(const c of p.choices??[])for(const o of c.options)index(o,root,path+"/"+c.id+"/"+o.id)
+    for(const c of p.choices??[]){
+        for(const o of c.options)index(o,root,path+"/"+c.id+"/"+o.id)
+        for(const o of c.enhanced??[])index(o,root,path+"/"+c.id+"/enhanced/"+o.id)
+    }
 }
 for(const p of originById.values())index(p,p,p.id)
 for(const p of featById.values())if(p.status==="active")index(p,p,"feat/"+p.id)

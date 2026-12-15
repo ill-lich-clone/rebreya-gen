@@ -16,6 +16,19 @@ const grudge=choice("foe","Заклятые враги",[
     feature("pair","Две расы гуманоидов",{choices:[choice("first","Первая раса",humanoids()),
         {...choice("second","Вторая раса",humanoids()),distinctFrom:"first"}]})
 ])
+const god=(id,name,extra)=>feature(id,name,{...extra,...e("holy-path",{god:id})})
+const gods=choice("god","Благословение бога",[
+    god("storm","Дрохуба",{tools:["smith"],resist:["lightning"]}),
+    god("war","Вита",{weaponChoice:1}),
+    god("life","Маиши",{skills:["med"]}),
+    god("knowledge","Маафира",{skills:["arc"],spellChoice:{level:0,classes:["wizard"],ability:"choose"}}),
+    god("nature","Асили",{skills:["nat"],spells:[spell("speak-with-animals","choose",1,0,{ritualOnly:true})]}),
+    god("sun","Унгадзе",{skills:["his"],spells:[spell("word-of-radiance","choose")]}),
+    god("death","Вуллон",{skills:["med"],spells:[spell("gentle-repose","choose",1,1)]}),
+    god("trickery","Масоли",{...elementChoices("skill","Владение",[["dec","Обман"],["game","Игровой набор"]],
+        k=>k==="dec"?skills(k):{toolChoice:{count:1,group:"game"}}),
+        spellChoice:{level:1,schools:["ill"],ability:"choose",slots:false}})
+])
 const inherited=(id,name,options)=>({choices:[{...choice(id,name,options),inherited:true}]})
 const elemental=grant=>inherited("element","Стихия",["water","fire","earth","air"].map((element,i)=>
     feature(element,["Вода","Огонь","Земля","Воздух"][i],grant(element))))
@@ -50,7 +63,7 @@ export const racialRules={
     2415:{...choose(),toolChoice:1,languageChoice:1,expertiseChoice:1},
     2420:{languages:["sylvan"],spells:[spell("misty-step","int",1,"pb")]},
     2426:{resist:["fire"],...e("gruumsh")},2453:e("orc-fury",{...pb,dice:2}),
-    2459:{spells:[spell("sacred-flame","choose")],...e("holy-path")},
+    2459:{spells:[spell("sacred-flame","choose")],choices:[gods]},
     2485:{removeEffects:["revelation"],...e("renounce",{range:30,save:"wis",ability:"class",...pb})},
     2493:{tools:["disg"]},2501:e("improvise"),2508:e("goliath-hit"),2517:e("goliath-endurance"),
     2523:e("augmentation"),2534:{tools:["painter","calligrapher"],toolChoice:{count:1,group:"music"}},

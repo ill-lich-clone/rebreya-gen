@@ -157,6 +157,7 @@ function legalTarget(ctx, rule, key, target) {
     if (rule.family==="dispel") return dispellable(ctx,target,key==="restoring-touch")
     if ((key==="crown-of-madness" || key==="compelled-duel") && !canSee(ctx,actor,target))return false
     if (key==="crown-of-madness" && kind(target)!=="humanoid")return false
+    if(key==="word-of-radiance" && (!canSee(ctx,actor,target) || actor.team===target.team))return false
     if (key==="earthbind" && (!(target.flying || target.movement?.fly) || !canSee(ctx,actor,target)))return false
     if (key==="maximilians-earthen-grasp" && (target.flying || !canSee(ctx,actor,target)))return false
     if (key==="gust" && sizeRank(target)>2 || key==="cause-fear" && ["construct","undead"].includes(kind(target)))return false

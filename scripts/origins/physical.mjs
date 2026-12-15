@@ -78,7 +78,7 @@ function natural(actor,r){
     const monk=actor.srd?.classes?.monk
     const unarmored=monk && !actor.srd.armored && !actor.srd.carriesShield
     let die=part.die
-    if(unarmored && !part.vampire){
+    if(unarmored && !part.vampire && !part.dice){
         const base=monk>=17?10:monk>=11?8:monk>=5?6:4
         die=Math.max(die,part.upgrade?dice[dice.indexOf(base)+1]:base)
     }
@@ -90,7 +90,7 @@ function natural(actor,r){
     const name=jaws?"Голодная пасть":part.vampire?"Укус вампира":part.type==="slashing"?"Когти":
         part.type==="piercing"?"Укус или рога":"Безоружный удар"
     return {name,type:"attack",actionSlot:jaws?"bonus":"action",attackCount:count,
-        damageFormula:"1d"+die+signed(bonus),attackBonus:actor.proficiencyBonus+bonus,
+        damageFormula:(part.dice??1)+"d"+die+signed(bonus),attackBonus:actor.proficiencyBonus+bonus,
         damageType:part.type,range:5+reach,reach:5+reach,
         tags:["weaponAttack","melee","mwak",ability,...part.vampire || originRule(actor,"natural-mastery")?["simple",...empowered?["magicWeapon"]:[]]:["unarmed"],...count>1?["extraAttack"]:[]],
         ...(reach && {srd:{turnReach:reach}})}

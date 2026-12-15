@@ -21,10 +21,10 @@ const id=item=>item?.id??item?._id
 const imported=x=>x?.contents??(Array.isArray(x)?x:Array.from(x?.values?.()??[]))
 const validId=x=>typeof x==="string" && /^[a-zA-Z0-9_-]{1,64}$/.test(x)
 const note=(fighter,text)=>{if(!fighter.warnings.includes(text))fighter.warnings.push(text)}
-function selectedParts(row,key,answers,level,decisions){
+function selectedParts(row,key,answers,level,decisions,enhanced){
     const pick=(id,label,options)=>options.find(o=>o.id===answers?.[id])?.id??options[0].id
     const defer=[]
-    const parts=resolveParts(row,key,pick,level,{defer,decisions})
+    const parts=resolveParts(row,key,pick,level,{defer,decisions,enhanced})
     for(const {choice,key} of defer){
         const selected=choice.options.find(o=>o.id===answers?.[key])
         if(selected)parts.push(selected)
@@ -41,7 +41,13 @@ function generated(doc,items,raceDoc,level) {
     if(!race || answers?.race!==race.id || answers.originSource!==stamp.source ||
         stamp.source!==(race.book?"dndsu":"rebreya"))return
     const inherited={}
-    const selected=selectedParts(race,race.id,answers,level,inherited)
+    const enhanced=race.mainId==="нефилимы" && level>=6 && items.some(item=>{
+        const f=read(item)
+        if(item.type!=="feat" || item.disabled || f?.role!=="feat" || f.id!==race.id || f.source!==stamp.source ||
+            f.parent!==id(raceDoc) || f.level<6 || f.level>level || f.featId!==f.grant || featById.get(f.featId)?.ix!==2702)return false
+        return answers[(f.cost==="asi"?"improvement-":"minor-")+f.level]===f.featId
+    })
+    const selected=selectedParts(race,race.id,answers,level,inherited,enhanced)
     const rows=[{root:race,item:raceDoc,parts:[race]}]
     const seen=new Set()
     for(const item of items){

@@ -19,6 +19,19 @@ const aspects=[
     effectChoice("Язык",[r("flat-skill","История",{skills:["his"],bonus:2}),f("fiend","Инфернальный",{languages:["infernal"]}),
         f("divine","Небесный",{languages:["celestial"]})])
 ]
+// The empowered columns replace the ordinary columns. IDs remain stable across a rebuild.
+const enhanced=[
+    [{speed:{climb:30,swim:30}},option("flight",{speed:30,except:[]}),option("flight",{speed:40,except:["heavy"]})],
+    [{resist:["necrotic","lightning"]},{resist:["fire","acid"]},{resist:["radiant","force"]}],
+    [{senses:{blindsight:10}},{senses:{darkvision:60}},option("true-sight",{range:30,uses:1,recovery:"10m"})],
+    [option("untrained-check",{bonus:1}),option("ability-check",{ability:"cha",bonus:2}),option("ability-check",{ability:"wis",bonus:2})],
+    [{skillChoice:skillChoice(2)},option("natural-attack",{die:4,dice:2,type:"slashing"}),option("healing-hands",{amount:"level",...once})],
+    [option("flat-skill",{skills:["his"],bonus:3}),{languages:["infernal","abyssal"]},{languages:["celestial","infernal"]}]
+]
+const titles=[["Приспособленец","Крылья демона","Крылья небожителя"],["Некротическая энергия и электричество",
+    "Огонь и кислота","Излучение и силовое поле"],["Человеческий глаз","Глаза демона","Божественные глаза"]]
+for(const [i,c] of aspects.entries())c.enhanced=c.options.map((o,n)=>f(o.id,titles[i]?.[n]??o.name,enhanced[i][n]))
+
 const magic=wizardCantrip()
 magic.options.push(f("sacred-flame","Священное пламя",{spells:[spell("sacred-flame","choose")]}))
 for(const o of magic.options)o.spells[0].ability="choose"

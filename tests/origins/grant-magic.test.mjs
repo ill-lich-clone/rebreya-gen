@@ -161,3 +161,14 @@ test("Дварфийская стойкость при Уклонении леч
         assert.equal(c.actor.currentHP,durable?44:43)
     }
 })
+
+test("Слово сияния на 5-м уровне выбирает только видимых противников у заклинателя и не наносит урон при успехе",()=>{
+    const c=magic("word-of-radiance")
+    const safe=c.enemy("safe",{saveBonuses:{con:30}}),other=c.enemy("other",{saveBonuses:{con:-30}})
+    const friend=c.ally("friend")
+    const far=c.enemy("far",{position:{x:6,y:1}})
+    assert.equal(c.spell.spellLevel,0)
+    c.cast()
+    for(const t of [c.target,other])assert.equal(t.currentHP,112)
+    for(const t of [safe,friend,far])assert.equal(t.currentHP,120)
+})

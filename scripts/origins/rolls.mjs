@@ -48,6 +48,7 @@ export function takeBiteBonus(actor){
 
 export function checkExtra(ctx,actor,ability,opts,mode) {
     let bonus=takeBiteBonus(actor)
+    if(!actor.srd?.skills?.[opts.skill]?.proficient)bonus+=originRule(actor,"untrained-check")?.bonus??0
     const {skill}=opts
     for(const rule of originRules(actor,"ability-check"))
         if(rule.ability===ability)bonus+=originAmount(actor,rule.bonus,rule)

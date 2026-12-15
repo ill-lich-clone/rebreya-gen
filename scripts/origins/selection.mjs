@@ -21,7 +21,7 @@ export function abilityOptions(ids,scores={}) {
 
 // Only selected children are materialized. The local path keeps variant-specific
 // answers from leaking across races or duplicate occurrences of the same feat.
-export function resolveParts(root,prefix,pick,level,{exclude,decisions={},replay,inherited,defer,aspectLimit=proficiency(level)}={}) {
+export function resolveParts(root,prefix,pick,level,{exclude,decisions={},replay,inherited,defer,enhanced=false,aspectLimit=enhanced?Math.ceil(proficiency(level)/2):proficiency(level)}={}) {
     const parts=[],removed=new Set()
     let aspects=0
     function visit(current,path){
@@ -36,15 +36,16 @@ export function resolveParts(root,prefix,pick,level,{exclude,decisions={},replay
                 defer.push({key,choice})
                 continue
             }
-            const pool=choice.options.filter(o=>!(o.at>level) && (!choice.distinctFrom || o.id!==decisions[choice.distinctFrom])
-                && !(choice.aspect && aspects>=aspectLimit && o!==choice.options[0]) && !exclude?.(choice.id,o.id))
+            const options=enhanced && choice.enhanced || choice.options
+            const pool=options.filter(o=>!(o.at>level) && (!choice.distinctFrom || o.id!==decisions[choice.distinctFrom])
+                && !(choice.aspect && aspects>=aspectLimit && o!==options[0]) && !exclude?.(choice.id,o.id))
             if(!pool.length)continue
             const value=choice.inherited?pool.find(o=>o.id===inherited?.[choice.id])?.id:
                 replay ? pool.find(o=>o.id===replay[choice.id])?.id : pick(key,choice.name,pool.map(option))
             if(value===undefined)continue
             decisions[choice.id]=value
             const selected=pool.find(o=>o.id===value)
-            if(choice.aspect && selected!==choice.options[0])aspects++
+            if(choice.aspect && selected!==options[0])aspects++
             visit(selected,key+"-"+value)
         }
     }
@@ -87,7 +88,7 @@ function heritage(pick,level){
         flex:from.flatMap(p=>p.flex??[]),repeatFlex:from.find(p=>p.repeatFlex)?.repeatFlex}
 }
 
-export function chooseOrigin({pick,level,classId,defaultRace,races,scores={}}) {
+export function chooseOrigin({pick,level,classId,defaultRace,races,scores={},enhanced=false}) {
     const source=pick("originSource","Источник правил",originSources)
     if(source==="srd")return {source,id:pick("race","Раса",races,defaultRace)}
     const mythic=source==="rebreya" && optionToggle(pick,"mythic","Мифические расы · тест мастера")
@@ -95,7 +96,7 @@ export function chooseOrigin({pick,level,classId,defaultRace,races,scores={}}) {
         rebreyaRaces.filter(r=>!r.mythic || r.classes.includes(classId)).map(option):regular
     const id=pick("race","Раса",pool)
     const race=originById.get(id),defer=[],decisions={}
-    const parts=resolveParts(race,id,pick,level,{defer,decisions})
+    const parts=resolveParts(race,id,pick,level,{defer,decisions,enhanced})
     if(race.inherit)parts.push(heritage(pick,level))
     const asi=scoresFor(parts,id,pick,scores)
     for(const {key,choice} of defer){

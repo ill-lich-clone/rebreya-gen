@@ -22,6 +22,10 @@ function upcast(item,level){
 function tune(item,grant,level){
     const s=item.system
     if(grant.level)upcast(item,grant.level)
+    if(grant.ritualOnly){
+        s.activation={type:"minute",value:10}
+        for(const a of Object.values(s.activities))a.activation={override:true,type:"minute",value:10}
+    }
     if(grant.dc==="12pb")for(const a of Object.values(s.activities))if(a.save)a.save.dc={calculation:"",formula:"12 + @prof"}
     if(grant.concentration===false)s.properties=(s.properties??[]).filter(p=>p!=="concentration")
     if(grant.self){
@@ -72,7 +76,7 @@ export function originSpells(ctx,sources,makeId){
                 continue
             }
             const id=pick(path+"-spell-"+i,parent.name+" · "+(q.level?"заклинание "+q.level+" круга":"заговор"),ids(pool))
-            grants.push({...q,id,ability:q.ability??"choose",uses:q.level?1:0,slots:true})
+            grants.push({...q,id,ability:q.ability??"choose",uses:q.level?1:0,slots:q.slots??true})
         }
         if(!grants.length)continue
         let chosen=entry?.ability
