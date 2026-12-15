@@ -341,7 +341,7 @@ export function damage(ctx, target, amount, type, multiplier = 1, action = ctx.a
     const { sim, state, actor, roller, roundStats } = ctx
     const magical=!!(action.tags?.includes("spell") || action.srd?.follow)
     const saveMargin=takeSaveMargin(ctx,target,action)
-    const result = sim.finalizeRolledTypedDamage(state, target, spellParts(actor,target,action,[{type,amount,magical}],roller), { multiplier })
+    const result = sim.finalizeRolledTypedDamage(state, target, spellParts(actor,target,action,[{type,amount,magical}],roller), { multiplier,action })
     if (result.total > 0 || target.srd?.monster?.absorb===type || target.srd?.split && (type==="slashing" || type==="lightning")) sim.applyDamage(state, actor, target, { ...action, damageType: type }, result.total, roundStats,
         { adjusted:true, roller, parts:result.adjustedParts, saveMargin })
     return result.total

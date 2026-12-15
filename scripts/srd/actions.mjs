@@ -191,7 +191,7 @@ function resolveSave(ctx, targets) {
             const payload = key === "blight" && disadvantage ? [{ ...parts[0], amount: roller.roll(maxed(parts[0].formula)) }] : rolled
             const life=!success && actor.srd?.origins?.rules["black-moon"] && lifeChannel(ctx,target)
             const hit=life?payload.map((p,i)=>i?p:{...p,amount:p.amount+life}):payload
-            const result = sim.finalizeRolledTypedDamage(state, target, spellParts(actor,target,action,hit,roller), { multiplier })
+            const result = sim.finalizeRolledTypedDamage(state, target, spellParts(actor,target,action,hit,roller), { multiplier,action })
             let amount=result.total
             if (key === "harm") amount = Math.min(amount, target.tempHP + Math.max(0, target.currentHP - 1))
             const before=target.currentHP+target.tempHP

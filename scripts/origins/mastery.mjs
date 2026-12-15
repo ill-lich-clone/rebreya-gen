@@ -99,7 +99,7 @@ export function releaseChain(ctx,hold){
 export function weaponDamage(ctx,target,amount,type){
     const {sim,state,actor,action,roundStats,roller}=ctx
     const part={type,amount,magical:magicalAttack(action),material:attackMaterial(action)}
-    const result=sim.finalizeRolledTypedDamage(state,target,[part])
+    const result=sim.finalizeRolledTypedDamage(state,target,[part],{action})
     if(result.total>0)sim.applyDamage(state,actor,target,{...action,damageType:type},result.total,roundStats,
         {adjusted:true,roller,parts:result.adjustedParts})
     return result.total

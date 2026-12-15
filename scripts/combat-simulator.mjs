@@ -120,7 +120,7 @@ import { getArmorClass } from "./srd/armor.mjs"
 import { offerTemporaryHP } from "./combat/temporary-hp.mjs"
 import { prepareTimeTurn,releaseTime,selfAction } from "./srd/time-stop.mjs"
 import { hitPointPool, sleepEligible } from "./srd/hit-point-pool.mjs"
-import { adjustDamageForTraits, applyDamageTraits, attackMaterial, magicalAttack, resistsDamage, immuneToDamage } from "./combat/damage-traits.mjs"
+import { absorbOne, adjustDamageForTraits, applyDamageTraits, attackMaterial, magicalAttack, resistsDamage, immuneToDamage } from "./combat/damage-traits.mjs"
 import { floatForAction } from "./srd/levitation.mjs"
 import { checkFlight, flyForAction, wingLift } from "./srd/flight.mjs"
 import { freedomApplies, magicalCondition } from "./srd/movement-effects.mjs"
@@ -3485,11 +3485,11 @@ class EncounterSimulator {
         for (const target of targets) {
             if (action.type === "damage") {
                 const damageResult = this.finalizeRolledTypedDamage(state, target,
-                    spellParts(actor,target,action,reduceDamageRoll({sim:this,state,actor,roller},target,this.rollDamageParts(roller,action,action,{actor})),roller))
+                    spellParts(actor,target,action,reduceDamageRoll({sim:this,state,actor,roller},target,this.rollDamageParts(roller,action,action,{actor})),roller),{action})
                 const riderResult = damageResult.total > 0
                     ? this.rollOnHitRiderDamage(state, actor, target, action, roller)
                     : { total: 0 }
-                this.applyDamage(state, actor, target, action, damageResult.total + riderResult.total, roundStats,
+                this.applyDamage(state, actor, target, action, combinedTotal(state,target,action,damageResult,riderResult), roundStats,
                     { adjusted: true, roller, parts:combineAdjustedParts(damageResult,riderResult) })
             } else {
                 this.resolveAttackDamage(state, actor, target, action, roller, roundStats)
@@ -3850,7 +3850,7 @@ class EncounterSimulator {
         const frost=!ranged && frostArmor(target)
         const ward=target.srdEffects?.length && isWeaponAttackAction(action,attackPart) && (effect(target,"blade-ward") ||
             effect(target,"stone-ward") && !magicalAttack(action) && !hitDetails.magical)
-        const result = this.finalizeRolledTypedDamage(state, target, rolledParts,ward?{...mitigation,ward:true}:mitigation)
+        const result = this.finalizeRolledTypedDamage(state, target, rolledParts,ward?{...mitigation,ward:true,action}:target.srd?.origins?.rules.absorb?{...mitigation,action}:mitigation)
         if (result.immune && state.turn?.actor===actor && action.tags.includes("weaponAttack") && !action.tags.includes("spell") &&
             actor.srd?.poolKeys?.["action-surge"] && visible(state,actor,target)) {
             state.turn.blockedStrike={action,target}
@@ -4027,7 +4027,7 @@ class EncounterSimulator {
         }
         const rolledParts = this.rollDamageParts(roller, source, action, { actor,critical })
         this.logDamageRoll(state, actor, source, rolledParts, [target], { critical })
-        return this.finalizeRolledTypedDamage(state, target, rolledParts)
+        return this.finalizeRolledTypedDamage(state, target, rolledParts,{action})
     }
 
     collectActiveDamageParts(actor, action, attackPart, target = null) {
@@ -4102,12 +4102,12 @@ class EncounterSimulator {
         const multiplier = evasion ? (failed ? .5 : 0) : failed ? 1 : .5
         const damageResult = failed || action.tags.includes("saveHalf")
             ? this.finalizeRolledTypedDamage(state, target,
-                spellParts(actor,target,action,rolledParts ?? this.rollDamageParts(roller,action,action,{actor}),roller),{multiplier})
+                spellParts(actor,target,action,rolledParts ?? this.rollDamageParts(roller,action,action,{actor}),roller),{multiplier,action})
             : { total: 0, adjustedParts: [] }
         const riderResult = damageResult.total > 0
             ? this.rollOnHitRiderDamage(state, actor, target, action, roller)
             : { total: 0 }
-        const damage = damageResult.total + riderResult.total
+        const damage = combinedTotal(state,target,action,damageResult,riderResult)
         this.log(state, `[save] ${target.name} vs ${action.name}: ${action.saveAbility} d20 ${d20} + ${saveBonus}${activeBonus.label} = ${saveRoll} vs DC ${action.saveDC} => ${failed ? "fail" : "success"}${damage > 0 ? `; x${multiplier}; damage ${describeAdjustedDamage(damageResult.adjustedParts)} = ${damage}` : ""}`)
         const conditionApplied = failed ? this.applyCondition(state, actor, target, action) : false
         if(action.srd?.bomb)areaEffect({...ctx,actor,event:srdEvent},target,failed,center)
@@ -4132,7 +4132,7 @@ class EncounterSimulator {
     }
 
     rollTypedDamage(state, roller, source, fallback, target, { critical = false, multiplier = 1 } = {}) {
-        return this.finalizeRolledTypedDamage(state, target, this.rollDamageParts(roller, source, fallback, { critical }), { multiplier }).total
+        return this.finalizeRolledTypedDamage(state, target, this.rollDamageParts(roller, source, fallback, { critical }), { multiplier,action:fallback }).total
     }
 
     rollDamageParts(roller, source, fallback, { actor, critical = false, firstPart = null, maximize = null, enchanted = false } = {}) {
@@ -4157,7 +4157,7 @@ class EncounterSimulator {
         return actor?.srd?.origins?damageRules(actor,rolled,spell):rolled
     }
 
-    finalizeRolledTypedDamage(state, target, rolledParts, { multiplier = 1, reduction = 0,ward=false } = {}) {
+    finalizeRolledTypedDamage(state, target, rolledParts, { multiplier = 1, reduction = 0,ward=false,action } = {}) {
         const fractions=multiplier!==1 && rolledParts?.length>1 ? new Map() : null
         const scaledParts = (rolledParts ?? []).map(part => {
             const rolled=toNumber(part.amount,0)
@@ -4175,7 +4175,7 @@ class EncounterSimulator {
             weakness(target,scaledParts)
         }
         if (state.options.useResistances!==false) this.tryAbsorbElements(state,target,scaledParts)
-        return applyDamageTraits(scaledParts,target,state.options.useResistances!==false,ward)
+        return applyDamageTraits(scaledParts,target,state.options.useResistances!==false,ward,action)
     }
 
     logDamageRoll(state, actor, action, rolledParts, targets = [], { critical = false } = {}) {
@@ -4247,6 +4247,8 @@ class EncounterSimulator {
             if(target.fireWeakness && action.damageType==="fire")damage+=target.fireWeakness.bonus
             if(target.shocked && action.damageType==="lightning")damage+=target.shocked.value
         }
+        if(!pure && !parts && damage>1 && target.srd?.origins?.rules.absorb)
+            damage=absorbOne(target,action.damageType,action,damage)
         let adjustedDamage = !adjusted && state.options.useResistances
             ? adjustDamageForTraits(damage, action.damageType, target, magicalAttack(action), attackMaterial(action))
             : damage
@@ -5580,6 +5582,11 @@ function getEffectiveAttacks(actor, action) {
     return attacks
 }
 
+function combinedTotal(state,target,action,base,rider){
+    if(rider.adjustedParts?.length && target.srd?.origins?.rules.absorb)
+        return applyDamageTraits(combineAdjustedParts(base,rider),target,state.options.useResistances!==false,false,action).total
+    return base.total+rider.total
+}
 function combineAdjustedParts(base,rider) {
     return rider?.adjustedParts?.length ? [...base.adjustedParts,...rider.adjustedParts] : base.adjustedParts
 }

@@ -3,19 +3,9 @@ import {resistsDamage} from "../combat/damage-traits.mjs"
 import {active,attach,canReact,canSee,takeReaction} from "../srd/core.mjs"
 import {originRule,originRules,originAmount,charged,expend} from "./rules.mjs"
 
-const ranged=action=>action?.tags?.some(t=>["ranged","rwak","rsak"].includes(t))
 export function originReduction(ctx,details,value){
     const {target,parts,action}=details
     const {origins}=target.srd
-    for(const r of originRules(target,"absorb")){
-        if(r.armor && r.armor!==origins.armor || r.ranged && !ranged(action))continue
-        const matches=type=>!r.damage || (Array.isArray(r.damage)?r.damage.includes(type):r.damage===type)
-        let typed=0
-        if(parts?.length){
-            for(const part of parts)if(!part.ignoreAbsorption && matches(part.type))typed+=part.adjusted??part.amount
-        }else if(matches(action?.damageType))typed=value
-        value-=Math.min(typed,value,originAmount(target,r.amount,r))
-    }
     const stone=originRule(target,"stone-endurance")
     const tough=stone && originRule(target,"goliath-endurance")
     if(tough)value=Math.max(0,value-(target.pools[stone.resource]||0))

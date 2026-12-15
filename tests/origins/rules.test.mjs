@@ -63,7 +63,8 @@ test("Goliath absorbs proficiency once per hit. Conditional and typed armor does
     c.hurt(10)
     assert.equal(c.actor.currentHP,113)
     c.hurt(2)
-    assert.equal(c.actor.currentHP,113)
+    // В БЕТА поглощение само по себе оставляет минимум 1 урона.
+    assert.equal(c.actor.currentHP,112)
     const d=context(rule("absorb",{amount:"pb",damage:["bludgeoning","slashing"],armor:"heavy"}))
     d.hurt(10)
     d.actor.srd.origins.armor="heavy"
