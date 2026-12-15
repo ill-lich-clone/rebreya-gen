@@ -35,5 +35,6 @@ export function validAmmo(action){
     if(stack==null)return true
     return Array.isArray(stack) && stack.every(r=>r && typeof r==="object" &&
         (r.payload===undefined || typeof r.payload==="string" && Object.hasOwn(ammoNames,r.payload)) &&
-        (r.sharpened===undefined || Number.isInteger(r.sharpened) && r.sharpened>=0 && r.sharpened<=20))
+        (r.sharpened===undefined || Number.isInteger(r.sharpened) && r.sharpened>=0 && r.sharpened<=20) &&
+        (r.artisanEdge===undefined || Number.isInteger(r.artisanEdge) && r.artisanEdge>=0 && r.artisanEdge<=20))
 }

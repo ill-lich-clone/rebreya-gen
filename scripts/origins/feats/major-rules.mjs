@@ -17,7 +17,7 @@ const ritualBook=alternatives("tradition","Ритуальная книга",[
     note:"Переписывание найденных ритуалов в книгу выполняется между боями"}]))
 const moon=(schools,bonus)=>({spellChoice:{schools,level:2},...e(bonus,bonus==="red-moon"?pb:{})})
 export const majorRules={
-    1345:{note:"Покупка, зависимость и варка проходят вне боя."},
+    1345:{...e("brewer"),note:"Покупка, зависимость и варка проходят вне боя."},
     1643:{note:"Приобретение и переписывание формул происходят вне боя."},
     1316:alternatives("school","Школа магии",Object.entries(schools).map(([id,label])=>[id,label,e("school-dc",{school:id,bonus:1})])),
     1322:moon(["abj","div"],"white-moon"),1328:moon(["ill","trs"],"red-moon"),1334:moon(["enc","nec"],"black-moon"),

@@ -93,6 +93,8 @@ export function validOrigins(fighter) {
         !origin.saveTraining.every(id=>attributes.has(id))))return false
     if(origin.expertise!==undefined && (!Array.isArray(origin.expertise) || origin.expertise.length>2 ||
         !origin.expertise.every(id=>typeof id==="string" && id.length<=64)))return false
+    if(origin.fishingWeapon!==undefined && (!origin.rules.fishing || typeof origin.fishingWeapon!=="string" ||
+        !origin.fishingWeapon || !fighter.actions.some(a=>a.sourceId===origin.fishingWeapon && a.type==="attack")))return false
     if(origin.armor!==undefined && !["light","medium","heavy"].includes(origin.armor))return false
     const seen=new Set()
     for(const [key,entries] of Object.entries(origin.rules)){

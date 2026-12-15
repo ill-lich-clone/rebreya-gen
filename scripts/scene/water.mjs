@@ -23,6 +23,7 @@ export function waterSpeed(t,position) {
 }
 export function waterAttack(actor,action,part) {
     if (!underwater(actor) || free(actor)) return
+    if (action.sourceId && actor.srd?.origins?.fishingWeapon===action.sourceId) return
     const has=tag=>part?.tags?.includes(tag) || action.tags?.includes(tag)
     if (!has("weaponAttack") && !has("mwak") && !has("rwak")) return
     if (has("ranged") || has("rwak")) return {ranged:true,disadvantage:!has("aquaticRanged")}

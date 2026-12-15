@@ -24,6 +24,7 @@ import {empoweredHex,hexDuration,hexEffect,hexPerception,moveHex,moveHexChoice,r
 import {usesStrength} from "./srd/protection.mjs"
 import {acidStrike,consumeMark} from "./origins/element-master.mjs"
 import {tradeSneak} from "./srd/events.mjs"
+import {topplingHit} from "./origins/grip.mjs"
 import {brawlBoundary,canCut,tendonHit,treatWound,wildStrike} from "./origins/maneuvers.mjs"
 import {beginRoll,finishRoll,poisedReach,prepareReach,attackPosture,stepAfterAttack} from "./origins/stride.mjs"
 import {recoverBalance} from "./origins/acrobatics.mjs"
@@ -3920,6 +3921,7 @@ class EncounterSimulator {
         if(target.srd?.infusion)deviceHit(ctx,target,ranged)
         if(ctx.payload)payloadHit(ctx,target,attackPart,attackTotal,critical,rolledParts)
         if(ctx.cut)tendonHit(ctx,target)
+        if(action.sourceId && actor.srd?.origins?.fishingWeapon===action.sourceId)topplingHit(ctx,target)
         if(ctx.smite)finishSmite(ctx,target,result.adjustedParts[damageSource.damageParts.length-extraParts.length+ctx.smite.index])
         if(action.srd?.originKey)naturalHit(ctx,target,action,result,rolledParts)
         if (struckBody && struckBody===target.abilityMods && !target.dead) drainStrength(ctx,target)

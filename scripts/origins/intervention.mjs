@@ -31,6 +31,7 @@ export function rememberDefenders(state,a,distance){
     if(r?.["field-command"]?.some(x=>x.mode==="cry"))(state.fieldCommanders??=new Set()).add(a)
     if(r?.courage)(state.encouragers??=new Set()).add(a)
     if(r?.["living-command"])(state.liveCommanders??=new Set()).add(a)
+    if(r?.["star-sign"])(state.stargazers??=new Set()).add(a)
     if(r?.["flash-of-genius"])(state.inventors??=new Set()).add(a)
     if(r?.["white-moon"])(state.whiteMages??=new Set()).add(a)
     if(r?.["mage-slayer"])state.mageSlayers=true
@@ -157,6 +158,19 @@ export function intercept(ctx,t,value){
         return value-reduction
     }
     return value
+}
+
+export function starSign(ctx,target,missing){
+    if(!(missing>0 && missing<=4))return 0
+    for(const a of ctx.state.stargazers){
+        if(a.team!==target.team || !active(ctx,a) || a.excluded || a.srdIsolated!==target.srdIsolated &&
+            (a.srdIsolated || target.srdIsolated))continue
+        if(!expend(a,originRule(a,"star-sign")))continue
+        const bonus=ctx.roller.die(4)
+        ctx.sim.log(ctx.state,a.name+" — Знак звёзд, "+target.name+" +"+bonus)
+        return bonus
+    }
+    return 0
 }
 
 export function flash(ctx,target,missing){

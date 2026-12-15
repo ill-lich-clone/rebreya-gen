@@ -21,7 +21,12 @@ const meets=(scores,rule,some=false)=>Object.entries(rule)[some?"some":"every"](
 const major=f=>f.tier==="major"||f.section==="major"
 const hasClass=(s,c)=>s.classId===c||s.classes?.includes(c)
 
-function matches(r,s){
+const partnerTrack=ix=>ix===1345?"brewer":ix===1369?"expert":undefined
+export function hasPartner(list,ix){
+    const track=partnerTrack(ix)
+    return !!track && list?.some(f=>f.ix===342 && f.decisions?.partner===track)
+}
+function matches(r,s,ix){
     if(!r)return true
     if(r.level>s.level || r.gm && !s.gm || r.firearm && !s.firearm || r.died && !s.died)return false
     if(r.magic && !s.magic || r.prepares && !s.prepares || r.spellcasting && !s.spellcasting ||
@@ -32,7 +37,7 @@ function matches(r,s){
     if(r.classes && !r.classes.some(c=>hasClass(s,c)) && (!r.background || s.background!==r.background))return false
     if(r.races && !r.races.includes(s.race) || r.exceptRaces?.includes(s.race))return false
     if(r.countries && !r.countries.includes(s.country) || r.faction && s.faction!==r.faction)return false
-    if(r.feats?.some(ix=>!has(s,ix)) || r.exclude?.some(ix=>has(s,ix)))return false
+    if(r.feats?.some(other=>!has(s,other) && !(other===963 && hasPartner(s.feats,ix))) || r.exclude?.some(ix=>has(s,ix)))return false
     if(r.armor && !s.armor?.includes(r.armor) || r.weapon && !s.weapons?.includes(r.weapon))return false
     if(r.tool && !(r.tool==="any"?s.tools?.length:s.tools?.includes(r.tool)))return false
     if(r.spell && !s.spells?.includes(r.spell) || r.school && !s.schools?.includes(r.school))return false
@@ -41,7 +46,7 @@ function matches(r,s){
 }
 
 export function eligibleFeat(f,s){
-    if(f?.status!=="active" || !matches(f.requires,s))return false
+    if(f?.status!=="active" || !matches(f.requires,s,f.ix))return false
     if(s.oneShot && [1838,2148].includes(f.ix))return false
     if(knights.includes(f.ix) && knights.some(ix=>has(s,ix)))return false
     if(f.nextArmor && !nextArmor(s.armor))return false
@@ -62,6 +67,14 @@ export function eligibleFeat(f,s){
 }
 
 function used(s,f,key,id){
+    if(f.ix===399){
+        // Repeated specialisation selects two more categories. The sharpening
+        // option is unique and cannot be stacked with another copy of itself.
+        if(key==="specialty" && id==="craft")
+            return f.choices[0].options[1].choices[0].options.filter(o=>!used(s,f,"first",o.id)).length<2
+        if(key==="first" || key==="second")return s.feats?.some(x=>x.ix===f.ix &&
+            (x.decisions?.first===id || x.decisions?.second===id))
+    }
     const group=f.choices?.find(c=>c.id===key)?.shared
     return s.feats?.some(x=>x.ix===f.ix && (x.decisions?.[key]===id || group &&
         f.choices.some(c=>c.shared===group && x.decisions?.[c.id]===id)))

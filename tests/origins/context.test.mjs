@@ -139,3 +139,49 @@ test("Криминальная репутация, законы, доктрин�
     n.roll(.05)
     assert.equal(check(n,n.actor,"dex",1,{skill:"slt",total:0,activity:"steal",guarded:true}),-3)
 })
+
+test("Условия проверок вне боя не дают безусловное преимущество на тот же навык",()=>{
+    const cases=[
+        ["planar-guide","wis","sur","known-plane"],["lawyer","cha","dec","known-law"],
+        ["fishing","wis","sur","food"],["merchant","wis","ins","trade"],["merchant","cha","per","trade"],
+        ["astronomy","int","nat","cosmos"],["astronomy","int","his","cosmos"],
+        ["domain-spells","int","rel","domain-history"],["adventurous","int",undefined,"cartography"],
+        ["politician","int","his","precedent",{mode:"history"}]
+    ]
+    for(const [key,ability,skill,activity,params] of cases){
+        const c=battle(rule(key,params))
+        const adv=v=>!!checkMode(c,c.actor,ability,{skill,activity:v}).advantage
+        assert.ok(adv(activity),key)
+        assert.ok(!adv("combat"),key)
+        if(key!=="domain-spells" && key!=="adventurous")assert.ok(!checkMode(c,c.actor,"dex",{activity,skill}).advantage,key)
+    }
+})
+test("Варщик получает преимущество на проверки Мудрости и Харизмы, спасброски и другие проверки без бонуса",()=>{
+    const c=battle(rule("brewer"))
+    for(const k of ["str","dex","con","int","wis","cha"]){
+        assert.equal(!!checkMode(c,c.actor,k,{}).advantage,k==="wis"||k==="cha",k)
+        assert.ok(!saveAdvantage(c.actor,k,c.action))
+    }
+})
+test("Политик различает выступление и обращение к собеседнику своего или младшего ранга",()=>{
+    const c=battle(rule("politician",{mode:"speech"}),rule("politician",{mode:"network"}))
+    c.roll(.5)
+    const value=(opts={},ability="cha")=>check(c,c.actor,ability,10,opts)
+    const plain=value()
+    for(const ability of ["wis","cha","int"]){
+        assert.equal(value({activity:"speech"},ability)-value({},ability),ability==="int"?0:2)
+    }
+    assert.equal(value({activity:"conversation",rank:3,targetRank:3}),plain+3)
+    assert.equal(value({activity:"conversation",rank:3,targetRank:2}),plain+3)
+    assert.equal(value({activity:"conversation",rank:3,targetRank:4}),plain)
+    assert.equal(value({activity:"conversation"}),plain)
+})
+
+test("Бой не использует эффекты, доступные только при работе с напарником",()=>{
+    for(const [specialty,ix,key] of [["brewer",1345,"brewer"],["expert",1369,"expert-alchemy"]]){
+        const c=equipped([feat(342,{partner:specialty}),feat(598),feat(ix)])
+        assert.ok(!c.actor.srd.origins.rules[key])
+        const solo=equipped([feat(342,{partner:specialty}),feat(598),feat(ix),feat(963)])
+        assert.ok(solo.actor.srd.origins.rules[key])
+    }
+})

@@ -151,6 +151,11 @@ export function inspectOrigins(doc,items,level=1){
     const result=read(raceDoc)?generated(doc,items,raceDoc,level):fromMain(items,raceDoc,level,{warnings})
     if(!result)return warnings.length?{warnings}:null
     const effects=[],removed=new Set()
+    const partner=result.rows.find(x=>x.root.ix===342)
+    if(partner && !result.rows.some(x=>x.root.ix===963)){
+        if(partner.parts.some(p=>p.id==="brewer"))removed.add("brewer")
+        if(partner.parts.some(p=>p.id==="expert"))removed.add("expert-alchemy")
+    }
     for(const {parts} of result.rows)for(const p of parts){
         if(p.effects)effects.push(...p.effects)
         for(const name of p.removeEffects??[])removed.add(name)

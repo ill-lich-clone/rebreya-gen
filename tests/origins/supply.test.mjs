@@ -246,3 +246,32 @@ test("За пределами допустимых меток или числа 
         assert.throws(()=>readPreset(JSON.stringify({combatants:[copy]}),true))
     }
 })
+
+test("Начинающий ремесленник добавляет только урон выбранного рукопашного оружия, включая булаву",()=>{
+    const prepare=(which,specialty="sharpen")=>equipped([feat(399,{specialty,artisanEdge:which}),weapon("mace"),weapon("spear"),bow(),arrows()])
+    const plain=prepare("none")
+    for(const [source,specialty,bonus] of [["mace","sharpen",1],["mace","craft",0],["longbow","sharpen",0]]){
+        const c=prepare(source,specialty)
+        for(const id of ["mace","spear","longbow"]){
+            const w=c.get(id),basic=plain.get(id)
+            assert.equal(w.attackBonus,basic.attackBonus)
+            assert.equal(value(c,w),value(c,basic)+(id==="mace"?bonus:0),source+" "+specialty)
+            assert.ok(!w.tags.includes("magicWeapon"))
+        }
+    }
+})
+test("Заточка ремесленника расходуется на 20 отдельных стрел, совмещается с заточкой гоблина без второго бонуса к атаке",()=>{
+    for(const bush of [false,true]){
+        const c=equipped([goblin,feat(399,{specialty:"sharpen",artisanEdge:"quiver"}),
+            ...bush?[feat(2501,{sharpened:"quiver"})]:[],bow(),arrows(21)])
+        const {actor:a}=c,w=c.get("longbow")
+        assert.ok(readPreset(JSON.stringify({combatants:[a]}),true))
+        for(let i=0;i<21;i++){
+            const estimate=previewShots({actor:a},w)[0],part=shot(a,w)
+            assert.equal(part.attackBonus,w.attackBonus+Number(i<20&&bush))
+            assert.equal(value(c,part),value(c,w)+(i<20?1+Number(bush):0))
+            assert.equal(value(c,estimate),value(c,part))
+        }
+        assert.equal(a.pools["quantity:quiver"],0)
+    }
+})

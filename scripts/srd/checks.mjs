@@ -6,7 +6,7 @@ import {rallyCommand} from "../origins/leadership.mjs"
 import {useShow} from "../origins/talents.mjs"
 import {hexFailure} from "../origins/hex.mjs"
 import {testAdjustment} from "../origins/acrobatics.mjs"
-import {flash} from "../origins/intervention.mjs"
+import {flash,starSign} from "../origins/intervention.mjs"
 import {guidanceRoll} from "../origins/sorcery.mjs"
 import {balance} from "../origins/moons.mjs"
 import {dimPenalty} from "../origins/shade.mjs"
@@ -183,6 +183,7 @@ function improve(ctx,result,dc) {
     if(result.total<dc && result.ability==="cha" && ctx.state.aristocrats?.size)
         result.total+=charmCheck(ctx,actor,dc-result.total)
     if(result.total<dc && ctx.state.fieldCommanders?.size)result.total+=rallyCommand(ctx,actor,dc-result.total)
+    if(result.total<dc && ctx.state.stargazers?.size)result.total+=starSign(ctx,actor,dc-result.total)
     if(result.total<dc && ctx.state.inventors?.size)result.total+=flash(ctx,actor,dc-result.total)
     if(result.total<dc && actor.srd?.origins?.rules["magical-guidance"])guidanceRoll(ctx,result,dc)
 }

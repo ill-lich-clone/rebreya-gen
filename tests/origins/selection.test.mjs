@@ -245,3 +245,35 @@ test("Знаток легенд получает до трёх разных гр
         assert.deepEqual(result.flatMap(r=>r.effects??[]).map(e=>e.kind).filter(Boolean),choices.slice(0,limit))
     }
 })
+
+test("Напарники заменяют только Опытного алхимика в одной выбранной цепочке",()=>{
+    const s={level:8,cost:"asi",feats:[{ix:342,decisions:{partner:"brewer"}}]}
+    assert.ok(!eligibleFeat(feats.get(1345),s))
+    assert.ok(!eligibleFeat(feats.get(1369),s))
+    s.feats.push({ix:598})
+    assert.ok(eligibleFeat(feats.get(1345),s))
+    assert.ok(!eligibleFeat(feats.get(1369),s))
+    s.feats[0].decisions.partner="expert"
+    assert.ok(eligibleFeat(feats.get(1369),s))
+    assert.ok(!eligibleFeat(feats.get(1345),s))
+    s.feats.push({ix:1345})
+    assert.ok(!eligibleFeat(feats.get(1369),s))
+})
+test("Две специализации ремесленника разрешают четыре разных типа изделий и складывают вклад",()=>{
+    const settings={}
+    for(const [slot,a,b] of [["minor-3","armor","instrument"],["minor-6","weapon","potion"]]){
+        const key=slot+"-"+id(399)+"-specialty"
+        settings[slot]=id(399)
+        settings[key]="craft"
+        settings[key+"-craft-first"]=a
+        settings[key+"-craft-second"]=b
+    }
+    const c=make("гоблины",settings)
+    c.state.tools=["cartographer"]
+    for(const i of [3,6])chooseFeats(c,i,"minor")
+    const selected=c.state.feats.filter(x=>x.ix===399)
+    assert.equal(selected.length,2)
+    assert.equal(selected.flatMap(x=>x.parts).reduce((v,p)=>v+(p.craftIncome??0),0),2)
+    assert.deepEqual(selected.map(x=>[x.decisions.first,x.decisions.second]),[["armor","instrument"],["weapon","potion"]])
+    assert.ok(!c.pools["minor-6-"+id(399)+"-specialty-craft-first"].includes("instrument"))
+})

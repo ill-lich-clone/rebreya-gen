@@ -41,8 +41,10 @@ export function shotsLeft(actor,action) {
 }
 
 function roundFrom(row,remaining){
-    return row.sharpened && remaining>row.remaining-row.sharpened ?
-        {...row,bonus:(row.bonus??0)+1,sharp:true}:row
+    const sharp=row.sharpened && remaining>row.remaining-row.sharpened
+    const artisan=row.artisanEdge && remaining>row.remaining-row.artisanEdge
+    return sharp || artisan ?
+        {...row,bonus:(row.bonus??0)+(sharp?1:0),sharp:true,edge:artisan?1:0}:row
 }
 
 export function payShot(actor,action,record) {
@@ -67,7 +69,8 @@ export function shotPart(part,shot) {
     const index=Math.max(0,physicalIndex(parts))
     const base=parts[index]
     if (!base.formula) return part
-    const formula=shot.bonus ? "("+base.formula+") + "+shot.bonus : base.formula
+    const damage=(shot.bonus??0)+(shot.edge??0)
+    const formula=damage ? "("+base.formula+") + "+damage : base.formula
     const tags=!shot.magic || part.tags?.includes("magicWeapon") ? part.tags : [...(part.tags ?? []),"magicWeapon"]
     const damageParts=parts.slice()
     const type=flat && base.type==="piercing"?"bludgeoning":base.type

@@ -31,7 +31,7 @@ import {swiftStart} from "../origins/order.mjs"
 import {shieldBonus} from "../origins/shields.mjs"
 import {hunterHit,hunterTurn,expertHit} from "../origins/hunt.mjs"
 import {rally} from "../origins/aid.mjs"
-import {flash,guardWings,intercept} from "../origins/intervention.mjs"
+import {flash,guardWings,intercept,starSign} from "../origins/intervention.mjs"
 import {vortexTurn,retaliate} from "../origins/giants.mjs"
 import {firePassage} from "../origins/genasi.mjs"
 import {anatomicalDamage,expirePrecision} from "../origins/precision.mjs"
@@ -575,6 +575,11 @@ function savingThrow(ctx, phase, details) {
     }
     if(ctx.state.liveCommanders?.size){
         missing-=commandLife(ctx,actor,missing)
+        if(details.result && Number.isFinite(missing))details.result.total=dc-missing
+        if(missing<=0)return true
+    }
+    if(ctx.state.stargazers?.size){
+        missing-=starSign(ctx,actor,missing)
         if(details.result && Number.isFinite(missing))details.result.total=dc-missing
         if(missing<=0)return true
     }

@@ -33,23 +33,48 @@ const crime=[
     ["disguise","Мастер маскировки",{spells:[spell("disguise-self","int",1,1,{slots:true})]}]
 ].map(([mode,title,part])=>[mode,title,part??e("criminal-benefits",{mode})])
 const armor=[["lgt","Лёгкие доспехи"],["med","Средние доспехи"],["hvy","Тяжёлые доспехи"]]
+const craftTypes=[["gear","Снаряжение"],["ammo","Боеприпас"],["potion","Зелье"],["weapon","Оружие"],
+    ["armor","Доспех"],["firearm","Огнестрельное оружие"],["attachment","Обвес"],["vehicle","Транспорт"],
+    ["instrument","Инструменты"],["implant","Имплант"],["upgrade","Усовершенствование"],["explosive","Взрывчатка"]]
+const specialties=craftTypes.map(([id,name])=>feature(id,name,{craftType:id}))
+const craft={craftIncome:1,choices:[choice("specialty","Ремесло",[
+    feature("sharpen","Заточка оружия",e("artisan-edge")),
+    feature("craft","Точечное ремесло",{choices:[
+        choice("first","Первый тип снаряжения",specialties),
+        {...choice("second","Второй тип снаряжения",specialties),distinctFrom:"first"}
+    ]})
+])]}
+const politics=benefits("Преимущества должности",[
+    ["speech","Публичные выступления",e("politician",{mode:"speech"})],
+    ["network","Социальные сети",e("politician",{mode:"network"})],
+    ["opinion","Манипуляция мнением",{note:"Влияние на собеседников определяет мастер."}],
+    ["work","Разнорабочий",{languageChoice:1,toolChoice:{group:"artisan",count:1},instrumentChoice:1}],
+    ["history","Опыт старших поколений",e("politician",{mode:"history"})],
+    ["agents","Агентская сеть",{note:"Найм до пяти советников и их работу учитывают вне боя."}]
+],6)
 export const minorRules={
     48:{note:"Изготовление немагического предмета требует ритуала и оплаты до боя."},
     144:{note:"Другую биографию и поддельные документы проверяет мастер."},
-    157:{note:"Отметьте изученные планы у мастера. Для навигации нужен известный план."},
+    157:{...e("planar-guide"),note:"Отметьте изученные планы у мастера. Для навигации нужен известный план."},
     169:{note:"Сведения о незнакомом городе появляются при сборе слухов."},
     181:{note:"Заранее купленное снаряжение определяют до начала боя."},
-    342:{note:"Послабление при работе в паре действует только при совместном изготовлении."},
-    347:{note:"Для Знака звёзд нужно подтвердить фазу луны. Навигация вне боя."},
+    342:alternatives("partner","Напарники · совместная работа",[
+        ["brewer","Варщик",{note:"Без Опытного алхимика доступна только совместная варка. Нужен Химик любитель."}],
+        ["expert","Гениальный алхимик",{note:"Без Опытного алхимика доступно только совместное создание зелий."}]
+    ]),
+    347:{...e("astronomy"),...alternatives("moon","Знак звёзд · фаза луны",[
+        ["inactive","Фаза не совпадает или неизвестна",{}],
+        ["active","Выбранная неделя",e("star-sign",{uses:"pb",recovery:"lr"})]
+    ])},
     357:{note:"Зачарование и накопление опыта происходят между боями."},
-    378:{note:"Должность и влияние на собеседников определяет мастер."},
+    378:politics,
     408:{note:"Нанесение татуировок и оплата материалов происходят до боя."},
     421:{note:"Работа талисманов и очищение от жетонов требуют данных о ритуале."},
     497:{note:"Опрос духов проходит при сборе слухов."},
-    509:{note:"Для добычи пищи нужно подходящее место."},
+    509:{...e("fishing"),note:"Для добычи пищи нужно подходящее место."},
     542:{note:"Патроны создают во время отдыха. В бою доступен только готовый запас."},
     552:{note:"Рабочий день ремесленника длится до 12 часов."},
-    577:{note:"Согласование цены и торговля проходят вне боя."},
+    577:{...e("merchant"),note:"Согласование цены и торговля проходят вне боя."},
     36:e("provoke",{slot:"bonus-or-attack"}),
     41:alternatives("climate","Адаптация",[["cold","Холод",{climate:"cold"}],["heat","Жара",{climate:"heat"}]]),
     54:trained("acr",e("acrobat",{dc:15})),
@@ -63,7 +88,7 @@ export const minorRules={
     163:{tools:["cook"]},187:skills("per"),
     193:{effects:[{key:"natural-attack",die:4,type:"bludgeoning",brawl:true},{key:"brawler"}],weapons:["improvised"]},
     200:trained("ani",e("command-beast")),206:e("steady-athlete"),212:{modificationPoints:"pb"},
-    218:e("covering-fire"),223:{weaponChoice:1},230:e("stone-history"),235:{note:"Знание местного права определяет мастер"},
+    218:e("covering-fire"),223:{weaponChoice:1},230:e("stone-history"),235:{...e("lawyer"),note:"Знание местного права определяет мастер"},
     241:{...alternatives("armor","Следующее владение",armor.map(([id,label])=>["znatok-dospehov-"+id,label,{armor:[id]}])),nextArmor:true},
     248:{...e("legend"),note:"Сведения об особом противнике определяет мастер",choices:[1,2,3].map(n=>({
         ...choice("legend"+n,"Знаток легенд · группа "+n,[feature("none","Без дополнительных групп"),
@@ -76,7 +101,7 @@ export const minorRules={
     301:e("root-magic",one),306:e("combat-hardening",{amount:"cond4",...one}),313:e("steal"),317:e("lunge",{reach:5}),
     321:{tools:["disg"]},330:{weaponChoice:4},334:e("round-up"),337:e("rest-medic"),
     371:alternatives("materials","Баррикада · подручные материалы",[
-        ["absent","Наличие не подтверждено",{}],["available","Хватит на одну баррикаду",e("barricade",{uses:1,recovery:"manual"})]]),388:benefits("Воинское звание",command,4),399:{craftIncome:1},416:{trainingMultiplier:1.5},
+        ["absent","Наличие не подтверждено",{}],["available","Хватит на одну баррикаду",e("barricade",{uses:1,recovery:"manual"})]]),388:benefits("Воинское звание",command,4),399:craft,416:{trainingMultiplier:1.5},
     428:{...choose(),toolChoice:2,languageChoice:1},431:e("memory"),436:e("tandem-help",{range:10}),
     442:e("sweet-lie"),447:{hpBonus:-1},455:benefits("Криминал",crime,4,true),469:e("defer-concentration"),
     473:e("recover-flight",{ac:-2}),478:e("religious-social"),485:e("air-jump"),

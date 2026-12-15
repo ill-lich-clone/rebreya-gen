@@ -1329,3 +1329,26 @@ run("Выживальщик получает Сигнал тревоги без 
     const f=importHero(sheet)
     assert.equal(f.pools[originRule(f,"root-magic").resource],2)
 })
+
+run("Приготовленная ремесленником заточка сохраняется с черновиком, не удваивается при импорте",async()=>{
+    const selection={"background-feat":featByHeading.get(399).id,["background-feat-"+featByHeading.get(399).id+"-specialty"]:"sharpen"}
+    const a=await raw(race.id,selection)
+    const id=a.items.find(i=>i.system.type?.baseItem==="longsword")._id
+    const b=await raw(race.id,{...selection,artisanEdge:id})
+    const w=doc=>importHero(doc).actions.find(i=>i.sourceId===id&&i.actionSlot==="action")
+    const before=w(a),after=w(b)
+    assert.equal(b.items.find(i=>i._id===id).system.damage.base.bonus,"1")
+    assert.equal(before.attackBonus,after.attackBonus)
+    const roller=new DiceRoller(()=>.5)
+    assert.equal(roller.roll(after.damageParts[0].formula),roller.roll(before.damageParts[0].formula)+1)
+})
+
+run("Рыболов передаёт выбор одного освоенного оружия через сборку и пресет",async()=>{
+    const selection={"minor-3":featByHeading.get(509).id}
+    const a=await raw(race.id,selection)
+    const id=a.items.find(i=>i.system.type?.baseItem==="longsword")._id
+    const b=await raw(race.id,{...selection,fishingWeapon:id})
+    const hero=importHero(b)
+    assert.equal(hero.srd.origins.fishingWeapon,id)
+    assert.ok(readPreset(JSON.stringify({combatants:[hero]}),true))
+})

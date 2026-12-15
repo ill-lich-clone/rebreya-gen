@@ -34,6 +34,14 @@ const modeOf=(actor,key,mode)=>originRules(actor,key).some(r=>r.mode===mode)
 const criminal=(actor,mode)=>modeOf(actor,"criminal-benefits",mode)
 function socialAdvantage(a,ability,{activity,skill}){
     switch(activity){
+        case "known-plane":return ability==="wis" && skill==="sur" && originRule(a,"planar-guide")
+        case "known-law":return ability==="cha" && skill==="dec" && originRule(a,"lawyer")
+        case "food":return ability==="wis" && skill==="sur" && originRule(a,"fishing")
+        case "trade":return (ability==="cha" || ability==="wis" && skill==="ins") && originRule(a,"merchant")
+        case "cosmos":return ability==="int" && ["his","nat"].includes(skill) && originRule(a,"astronomy")
+        case "domain-history":return skill==="rel" && originRule(a,"domain-spells")
+        case "cartography":return originRule(a,"adventurous")
+        case "precedent":return ability==="int" && skill==="his" && modeOf(a,"politician","history")
         case "subordinate":return ability==="cha" && ["itm","per"].includes(skill) && originRule(a,"crime-leader")
         case "crime-plan":return ["wis","int"].includes(ability) && originRule(a,"crime-leader")
         case "crime":return ability==="cha" && ["dec","per"].includes(skill) && criminal(a,"contacts") ||
@@ -48,7 +56,9 @@ function socialAdvantage(a,ability,{activity,skill}){
 export function lawFloor(actor){return criminal(actor,"law")?8:1}
 
 export function checkAdvantage(actor,ability,opts) {
-    return !!(socialAdvantage(actor,ability,opts) || opts.activity==="secret-door" && (opts.skill==="prc" && ability==="wis" || opts.skill==="inv" && ability==="int") && originRule(actor,"dungeon") ||
+    return !!(socialAdvantage(actor,ability,opts) ||
+        (ability==="wis" || ability==="cha") && originRule(actor,"brewer") ||
+        opts.tool==="cartographer" && originRule(actor,"adventurous") || opts.activity==="secret-door" && (opts.skill==="prc" && ability==="wis" || opts.skill==="inv" && ability==="int") && originRule(actor,"dungeon") ||
         opts.activity==="etiquette" && originRule(actor,"etiquette") ||
         opts.activity==="puzzle" && ["int","wis"].includes(ability) && originRule(actor,"calm-mind") ||
         opts.activity==="faith" && originRule(actor,"religious-social") &&
@@ -78,6 +88,9 @@ export function checkExtra(ctx,actor,ability,opts,mode) {
     const data=actor.srd.skills?.[opts.skill],trained=opts.trained || data?.proficient
     const pb=actor.proficiencyBonus
     if(opts.archiveMinutes>=10 && ["wis","int"].includes(ability) && originRule(actor,"archive-spell"))bonus+=2
+    if(opts.activity==="speech" && (ability==="cha" || ability==="wis") && modeOf(actor,"politician","speech"))bonus+=2
+    if(opts.activity==="conversation" && Number.isFinite(opts.rank) && Number.isFinite(opts.targetRank) &&
+        opts.rank>=opts.targetRank && modeOf(actor,"politician","network"))bonus+=ctx.roller.die(4)
     if(opts.activity==="strategy" && ability==="int" && modeOf(actor,"command","strategy"))bonus+=2
     if(opts.activity==="officer" && ["cha","wis"].includes(ability) && modeOf(actor,"command","officer") ||
         opts.activity==="morale" && modeOf(actor,"command","morale"))bonus+=ctx.roller.die(4)

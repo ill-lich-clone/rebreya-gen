@@ -1,6 +1,7 @@
 import {linkInvention} from "./inventions.mjs"
 import {gemStats} from "./spell-gem.mjs"
 import {share} from "./rounding.mjs"
+import {fishingWeapon} from "./fishing.mjs"
 import {applySharpening} from "./sharpening.mjs"
 import {projectGems} from "./gem-eyes.mjs"
 import {reverseThrow} from "./momentum.mjs"
@@ -175,12 +176,13 @@ export function projectOrigins(doc,hero,race,items,Action){
         const variants=spellModes(hero,item,action,Action)
         return modify?variants.flatMap(a=>spellModifiers(hero,item,a,Action)):variants
     })
+    fishingWeapon(doc,hero,items)
     if(originRule(hero,"multishot")){
         const bows=new Set(items.filter(i=>i.type==="weapon" && i.system?.ammunition?.type==="arrow").map(itemId))
         for(const a of hero.actions)if(bows.has(a.sourceId) && a.type==="attack" && a.tags.includes("rwak"))
             a.srd={...a.srd,arrows:true}
     }
-    if(originRule(hero,"improvise"))applySharpening(doc,hero,items,Action)
+    for(const key of ["improvise","artisan-edge"])if(originRule(hero,key))applySharpening(doc,hero,items,Action,key)
     armaments(hero,items,Action)
     if(originRule(hero,"backswing"))reverseThrow(hero,Action)
     if(originRule(hero,"spell-sniper"))hero.actions=hero.actions.map(a=>{

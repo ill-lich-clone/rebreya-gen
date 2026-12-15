@@ -1,9 +1,10 @@
+import {chooseFishing} from "./fishing.mjs"
 import {describeParts} from "./coverage.mjs"
 import {prepareInvention} from "./inventions.mjs"
 import {chooseAmmo} from "./supplies.mjs"
 import {chooseSharpening} from "./sharpening.mjs"
 import {trainedCapacity,countGrants} from "./capacity.mjs"
-import {chooseFeats} from "./eligibility.mjs"
+import {chooseFeats,hasPartner} from "./eligibility.mjs"
 import {applyGrants,proficiencyGroups} from "./grants.mjs"
 import {proficiency} from "./selection.mjs"
 import {chooseGrantedSpells,originSpells} from "./spell-grants.mjs"
@@ -217,8 +218,9 @@ function prepareBody(ctx) {
             if(shield?.system.armor?.value===2)shield.system.armor.value=1
             else if(!shield)origin.notes.add("Универсальный щит · нужен надетый щит")
         }
+        if(e.key==="fishing")chooseFishing(ctx)
         if(e.key==="special-ammo")chooseAmmo(ctx)
-        if(e.key==="improvise")chooseSharpening(ctx)
+        if(e.key==="improvise" || e.key==="artisan-edge")chooseSharpening(ctx,e.key)
         if(e.key==="embedded-arm"){
             const pool=actor.items.filter(i=>i.type==="weapon" && i.system.equipped && !i.system.properties?.includes("two") &&
                 (["simpleM","martialM"].includes(i.system.type?.value) || i.system.type?.baseItem==="handcrossbow" ||
@@ -270,6 +272,12 @@ function grantSlots({actor,origin}) {
 export function grantOriginItems(ctx) {
     const {origin,actor,race,ids}=ctx
     if(origin.source==="srd")return
+    if(!ctx.state.feats.some(f=>f.ix===963)){
+        for(const f of ctx.state.feats)if(hasPartner(ctx.state.feats,f.ix)){
+            origin.removed.add(f.ix===1345?"brewer":"expert-alchemy")
+            origin.notes.add(f.parts[0].name+" · доступно только при работе в паре.")
+        }
+    }
     origin.report=[]
     origin.separateSpells=true
     prepareBody(ctx)

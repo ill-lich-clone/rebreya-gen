@@ -1,13 +1,21 @@
 import {active,attach,applyCondition,damage,has,mod,sizeRank} from "../srd/core.mjs"
 import {grapple} from "../srd/equipment.mjs"
 import {bindChain} from "./mastery.mjs"
-import {grappleContest} from "../srd/checks.mjs"
+import {grappleContest,shoveMargin} from "../srd/checks.mjs"
 import {originRule,charged,expend} from "./rules.mjs"
 import {enemies} from "./active-common.mjs"
 
 export function gripSize(a,t){
     const hero=originRule(a,"oath-feature") && originRule(a,"oath")?.name==="heroism"
     return sizeRank(t)<=sizeRank(a)+(hero?2:originRule(a,"grapple-size")?.steps??1) || !!originRule(a,"titan")
+}
+
+export function topplingHit(ctx,t){
+    const {state,actor:a}=ctx
+    if(!(t.currentHP>0) || has(t,"prone") || t.conditionImmunities.includes("prone") ||
+        !gripSize(a,t) || a.nextTopple>state.round)return
+    a.nextTopple=state.round+10
+    if(shoveMargin(ctx,a,t)>0)applyCondition(ctx,t,"prone")
 }
 
 function canSeize(a,t){
