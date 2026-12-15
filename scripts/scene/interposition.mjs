@@ -1,3 +1,4 @@
+import {writAura} from "../origins/law.mjs"
 import {shieldCover} from "../origins/shields.mjs"
 import {inside} from "../srd/core.mjs"
 import {body,hitsBody} from "./geometry.mjs"
@@ -13,7 +14,12 @@ export function coverBetween(state,source,target) {
     let cover=state?.world?.cover?.(source,target) ?? handCover(source,target)
     if(cover<2 && source!==target && state?.shieldBearers && shieldCover(state,target))cover=2
     if(cover<2 && source!==target && state?.srdZones?.some(e=>e.zone.halfCover && inside(state,e,target)))cover=2
-    return target?.originShell?.trait.cover && source!==target ? Math.max(cover,target.originShell.trait.ac) : cover
+    if(target?.originShell?.trait.cover && source!==target)cover=Math.max(cover,target.originShell.trait.ac)
+    if(target?.originWrit && source!==target){
+        const modifier=writAura(target)
+        if(modifier)return modifier<0?cover+modifier:Math.max(cover,modifier)
+    }
+    return cover
 }
 
 export function interpositions(grid,actor) {

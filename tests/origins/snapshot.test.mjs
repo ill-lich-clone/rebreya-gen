@@ -835,3 +835,24 @@ run("Жречество SRD Жизнь по числу черт, запрет б
     const monk=await raw(race.id,choices,"monk",8)
     assert.ok(!monk.items.some(i=>i.system.level && i.flags?.["rebreya-gen"]?.origin?.role==="spell"))
 })
+
+run("Клятвы на листе. Закон раз за отдых, Аркана и Клятвопреступник не меняют запас друг друга",async()=>{
+    const k=n=>featByHeading.get(n).id
+    for(const name of ["law","breaker","arcana"]){
+        const d=await raw(race.id,{...oathStats,"minor-3":k(2240),["minor-3-"+k(2240)+"-oathName"]:name,
+            "improvement-4":k(2246),"minor-6":k(2225),"improvement-8":k(2254),"improvement-12":k(2230)},"bard",12)
+        const hands=d.items.find(i=>i.flags?.["rebreya-gen"]?.origin?.featId===k(2230))
+        assert.ok(hands)
+        assert.equal(hands.system.uses.max,name==="breaker"?12:20)
+        const f=importHero(d)
+        const pool=originRule(f,"lay-on-hands").resource
+        assert.equal(f.pools[pool],name==="breaker"?12:20)
+        if(name==="law"){
+            assert.equal(f.pools[originRule(f,"oath-channel").resource],1)
+            assert.equal(f.actions.filter(a=>a.srd?.originKey==="oath-channel").length,5)
+        }
+        const action=f.actions.find(a=>a.srd?.originKey==="lay-on-hands")
+        assert.equal(action?.type,name==="breaker"?"attack":"srd")
+        assert.ok(readPreset(JSON.stringify({combatants:[f]}),true))
+    }
+})

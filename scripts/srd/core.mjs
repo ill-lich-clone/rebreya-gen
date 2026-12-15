@@ -1,3 +1,4 @@
+import {exposeCover} from "../origins/oaths.mjs"
 import {raiseShield} from "../origins/shields.mjs"
 import {breakSpell} from "../origins/casters.mjs"
 import {bastion} from "../origins/giants.mjs"
@@ -80,7 +81,7 @@ export function canSee({state,sim},actor,target,eyesOnly=false) {
     if (!eyesOnly && senses?.blindsight>0 && sim.distance(state,actor,target)<=senses.blindsight &&
         (!actor.srd?.monster?.echolocation || canHear({sim,state},actor,target,senses.blindsight))) return true
     if (has(actor,"blinded") || actor.sight?.visionMode==="blindness") return false
-    if (actor===target || target.originBranded || target.spikeBy && target.spikeBy===actor.id && ethereal(actor)===ethereal(target) || outlined(target) || target.houndOwner && target.houndOwner===actor.id || !target.invisible && (!has(target,"invisible") || veilSuppressed(target)) &&
+    if (actor===target || target.originBranded || target.oathBranded || target.spikeBy && target.spikeBy===actor.id && ethereal(actor)===ethereal(target) || outlined(target) || target.houndOwner && target.houndOwner===actor.id || !target.invisible && (!has(target,"invisible") || veilSuppressed(target)) &&
         !target.activeEffects?.some(e=>e.kind==="greater-invisibility")) return true
     const reach=Math.max(senses?.seeInvisibility || 0,senses?.truesight || 0,knows(actor,"witch-sight") ? 30 : 0)
     return reach>0 && sim.distance(state,actor,target)<=reach
@@ -203,7 +204,7 @@ export function react(ctx,actor,key,prefer) {
 }
 
 export function canReact(actor) {
-    if (!actor?.reactionAvailable || actor.originShell || actor.originWhip || actor.srdOrder?.key==="aboleth-enslave" || has(actor,"surprised") || actor.srdGhostHost) return false
+    if (!actor?.reactionAvailable || actor.srdLaw?.("reactions") || actor.originShell || actor.originWhip || actor.srdOrder?.key==="aboleth-enslave" || has(actor,"surprised") || actor.srdGhostHost) return false
     let leader=actor.srdReactionLeader
     if (!leader) return true
     const seen=new Set([actor])
@@ -240,7 +241,7 @@ export function spendReaction(ctx,actor,key,prefer,legal) {
         (prefer && variant(prefer)) || actor.actions.find(eligible)
     if (!action) return null
     takeReaction(actor)
-    const slot = ctx.sim.consumeAction(actor, action) || action.spellLevel || 1
+    const slot = ctx.sim.consumeAction(actor, action,{state:ctx.state}) || action.spellLevel || 1
     if (ctx.state.world && action.tags.includes("spell")) ctx.sim.observeSpell?.(ctx.state,actor,action)
     ctx.sim.log(ctx.state, actor.name + " — " + action.name)
     return {slot,action}
@@ -353,9 +354,10 @@ export function save(ctx, target, ability, dc = ctx.action?.saveDC, options = {}
     event("saveMode")
     const base = target.saveBonuses[ability] ?? mod(target, ability)
     const origin=ctx.saveOrigin ?? (ctx.areaCenter ? {position:ctx.areaCenter,etherealPlane:ethereal(actor)} : actor)
+    const cover=ability==="dex" && !options.ignoreCover && !["sacred-flame","fireball","meteor-swarm"].includes(keyOf(action)) ?
+        coverBetween(state,origin,target):0
     const bonus = base + sim.rollActiveSaveBonus(state, target, ability, roller).total + closeDefense(sim,state,actor,target)
-        + (ability === "dex" && !options.ignoreCover && !["sacred-flame","fireball","meteor-swarm"].includes(keyOf(action)) ?
-            coverBetween(state,origin, target) : 0)
+        + (cover && state.oathArchers?exposeCover(ctx,target,cover):cover)
     const roll = roller.d20(mode)
     if (options.result) options.result.total=roll+bonus
     const success = !mode.autoFail && (roll + bonus >= dc || event("saveFailed", { roll, bonus, result:options.result }))

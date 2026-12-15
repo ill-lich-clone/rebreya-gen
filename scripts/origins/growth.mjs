@@ -15,7 +15,7 @@ const armors={lava:{resistances:["fire"]},ice:{resistances:["cold"]},forest:{imm
     swamp:{resistances:["acid"]},mountain:{kind:"stoneskin",resistances:["piercing","slashing","bludgeoning"]}}
 
 // Keep the independent spell adjustment outermost. Either duration may expire first.
-function grow(ctx,e,steps){
+export function grow(ctx,e,steps){
     const {actor,state}=ctx
     const spell=pauseSize(actor)
     resize(ctx,e,false,undefined,steps)

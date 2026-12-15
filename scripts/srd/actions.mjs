@@ -589,7 +589,7 @@ export function runSrdAction(input, event) {
         return true
     }
     if(state.mageSlayers)beforeCast(ctx)
-    const slot = sim.consumeAction(actor, paid) || (action.srd.level || action.spellLevel) + extra
+    const slot = sim.consumeAction(actor, paid,{state}) || (action.srd.level || action.spellLevel) + extra
     ctx.slot = slot
     ctx.up = Math.max(0, slot - (action.srd.baseLevel ?? action.spellLevel))
     recordAction(ctx,candidates,slot,placement)

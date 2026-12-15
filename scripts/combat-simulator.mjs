@@ -1,3 +1,6 @@
+import {bindLaw} from "./origins/law.mjs"
+import {finishSmite,smiteOption} from "./origins/oath-smite.mjs"
+import {challenge,exposeCover,oath,sacredWeapon,weavePayment} from "./origins/oaths.mjs"
 import {balance} from "./origins/moons.mjs"
 import {returnSummon} from "./origins/summoner.mjs"
 import {extendMagic,strongSlot} from "./origins/spellcraft.mjs"
@@ -766,6 +769,7 @@ class EncounterSimulator {
         actor.createdById = source.createdById ?? source.id
         actor.initiative = source.initiative
         state.combatants.push(actor)
+        if(state.laws?.size)bindLaw(state,actor)
         rememberAuras(state,actor)
         if(actor.srd?.origins)rememberDefenders(state,actor,distanceBetweenAreasFeet)
         if (state.world) attachWorld(state,actor)
@@ -1344,7 +1348,7 @@ class EncounterSimulator {
         if (actor.bonusSpent || !this.canAct(actor) || !this.isActionAvailable(action,state.options,actor)) return false
         const roller=state.roller ?? new DiceRoller(state.rng)
         const roundStats=state.turn?.roundStats ?? state.rounds.at(-1) ?? this.createRoundStats(state)
-        const slot=this.consumeAction(actor,action) || action.srd?.level || action.spellLevel
+        const slot=this.consumeAction(actor,action,{state}) || action.srd?.level || action.spellLevel
         if(!power)this.observeSpell(state,actor,action)
         if (!power && srdEvent({sim:this,state,actor,action,roller,roundStats},"counter",{action,slot})) {
             this.emit(state,"counter",actor,{name:action.name})
@@ -1577,7 +1581,7 @@ class EncounterSimulator {
     }
 
     bonusMovement(actor,disengage=false) {
-        if(!this.canAct(actor) || disengage && actor.gruumsh?.curse===3) return false
+        if(!this.canAct(actor) || disengage && (actor.gruumsh?.curse===3 || actor.originGrowth?.mode==="heroism")) return false
         if(disengage && !actor.disengaged && originRule(actor,"cat-disengage") && feline(actor)){
             actor.disengaged=true
             return true
@@ -1908,7 +1912,7 @@ class EncounterSimulator {
     }
 
     useDisengageAction(actor) {
-        if (actor.gruumsh?.curse===3 || !hasActionAvailable(actor)) return false
+        if (actor.gruumsh?.curse===3 || actor.originGrowth?.mode==="heroism" || !hasActionAvailable(actor)) return false
         spendTurnAction(actor)
         actor.disengaged=true
         actor.actionUses.Disengage=(actor.actionUses.Disengage??0)+1
@@ -3055,13 +3059,13 @@ class EncounterSimulator {
         }
         if (action.type === "srd") return resolveSrdAction(ctx)
         if (delaySpell(ctx,0)) {
-            actor.srdDelayedSpell.slot=this.consumeAction(actor,action) || action.spellLevel
+            actor.srdDelayedSpell.slot=this.consumeAction(actor,action,{state}) || action.spellLevel
             return true
         }
         // A reaction to this spell can only spend resources left after casting it.
         const spell=action.tags.includes("spell")
         if(spell && state.mageSlayers)beforeCast(ctx)
-        const paid=spell ? this.consumeAction(actor,action) : null
+        const paid=spell ? this.consumeAction(actor,action,{state}) : null
         if (spell && srdEvent(ctx,"counter",{action,slot:paid || action.srd?.level || action.spellLevel || 0})) return true
         if (action.type==="heal") this.resolveHealing(state,actor,action,roller,roundStats,spell,recipients)
         else if (action.type==="effect") this.resolveEffectAction(state,actor,action,roller,paid,recipients)
@@ -3426,13 +3430,17 @@ class EncounterSimulator {
             if (aim && chosen!==target) aim.intercepted=target
             target=chosen
         }
+        if(state.oathWatch){
+            challenge(ctx)
+            if(!this.canAct(actor) || target.dead)return false
+        }
         if(state.sentries)guardOthers(ctx,target)
         const penalty=state.originDefenders ? solidarity(ctx,target) : 0
         if ((state.sentries || state.originDefenders) && (!this.canAct(actor) || target.dead)) return false
         const obstacle=effectiveCover(actor,action,attackPart,attackCover(coverBetween(state,aim?.origin || actor,target),wand))
         if (!Number.isFinite(obstacle)) return false
         const sworn=ranged && action.srd?.weaponEffect?.key==="oathbow" && oathTarget(state,actor,action,target)
-        const cover=(sworn ? 0 : obstacle)+(ranged ? rangedArmor(state,target) : 0)+closeDefense(this,state,actor,target)
+        const cover=(sworn ? 0 : state.oathArchers?exposeCover(ctx,target,obstacle):obstacle)+(ranged ? rangedArmor(state,target) : 0)+closeDefense(this,state,actor,target)
         if (aim?.landedProjectile) {
             ctx.landedProjectile=aim.landedProjectile
             ctx.landedProjectile.position={...target.position}
@@ -3494,7 +3502,8 @@ class EncounterSimulator {
         })
         const baseAttackBonus = toNumber(attackPart.attackBonus, action.attackBonus) + (wand?.bonus ?? 0)
         const powerAttackPenalty = toNumber(powerAttack?.attackPenalty, 0)
-        const attackBonus = baseAttackBonus + powerAttackPenalty - penalty - fearPenalty(actor)
+        const attackBonus = baseAttackBonus + powerAttackPenalty - penalty - fearPenalty(actor) +
+            (!ranged && actor.srd?.origins?.rules["oath-feature"]?sacredWeapon(ctx,attackPart):0)
         if (powerAttack) {
             actor.actionUses[powerAttack.name] = (actor.actionUses[powerAttack.name] ?? 0) + 1
             this.log(state, `[power-attack] ${actor.name} uses ${powerAttack.name}: ${powerAttack.attackPenalty} attack, +${powerAttack.damageBonus} damage`)
@@ -3570,7 +3579,11 @@ class EncounterSimulator {
             return true
         }
         const fatal=critical && action.srd?.weaponEffect && deathBlade(state,actor,action,target)
-        const riderParts = this.collectOnHitRiders(state, actor, target, action, attackPart, { critical })
+        if(action.srd?.deathTouch){
+            const pool=originRule(actor,"lay-on-hands")?.resource
+            if(!pool || !actor.pools[pool] || !usePool(actor,pool,actor.pools[pool]))return false
+        }
+        const riderParts = this.collectOnHitRiders(state, actor, target, action, attackPart, { critical, strike:ctx })
         const powerAttackParts = powerAttack ? [{ formula: String(powerAttack.damageBonus), type: powerAttack.damageType }] : []
         const hitDetails={target,action,attackPart,critical,
             advantage:rollMode.advantage && !rollMode.disadvantage,disadvantage:rollMode.disadvantage && !rollMode.advantage}
@@ -3604,6 +3617,7 @@ class EncounterSimulator {
         reduceDamageRoll(ctx,target,rolledParts)
         this.logDamageRoll(state, actor, { ...action, name: attackPart.name || action.name }, rolledParts, [target], { critical })
         const hitAction = { ...action, name: attackPart.name || action.name,
+            ...ctx.smite?.option==="disrupt" && {disruptWeave:true},
             damageType: damageSource.damageType ?? attackPart.damageType ?? action.damageType }
         if (weapon?.key==="wounding") woundHit(ctx,target,hitAction)
         const mitigation=srdEvent(ctx,"attackMitigation",{target,action:hitAction,attackPart,parts:rolledParts})
@@ -3622,6 +3636,7 @@ class EncounterSimulator {
         if (state.world && ranged && result.total>0 && action.tags.includes("rwak") &&
             !action.tags.includes("spell") && !action.consumesSpellSlot && !aim?.origin)
             incomingShot(state,actor,target)
+        if(ctx.smite)finishSmite(ctx,target,result.adjustedParts[damageSource.damageParts.length-extraParts.length+ctx.smite.index])
         if(action.srd?.originKey)naturalHit(ctx,target,action,result,rolledParts)
         if (struckBody && struckBody===target.abilityMods && !target.dead) drainStrength(ctx,target)
         this.applyCondition(state, actor, target, action)
@@ -3710,7 +3725,7 @@ class EncounterSimulator {
         return true
     }
 
-    collectOnHitRiders(state, actor, target, action, attackPart, { critical = false } = {}) {
+    collectOnHitRiders(state, actor, target, action, attackPart, { critical = false, strike } = {}) {
         const parts = []
         if(actor.srdAbsorbReady && action.type==="attack" && !isRangedAttack(action,attackPart) && isMeleeAction(action)){
             parts.push(actor.srdAbsorbReady)
@@ -3735,7 +3750,9 @@ class EncounterSimulator {
             if (!shouldUseDivineSmite(actor, target, attackPart, { critical })) continue
             if (!isWeaponAttackAction(action, attackPart)) continue
             const tags=getActionTagSet(action,attackPart)
-            if (tags.has("ranged") || tags.has("rwak") || tags.has("spell") || !isMeleeAction(action)) continue
+            const name=trained && oath(actor)
+            const ranged=tags.has("ranged") || tags.has("rwak")
+            if (tags.has("spell") || (ranged?name!=="nir":!isMeleeAction(action))) continue
 
             const slotLevel = consumeSpellSlot(actor, rider.spellLevel)
             if (!slotLevel) continue
@@ -3745,9 +3762,11 @@ class EncounterSimulator {
             markRiderUsed(actor, rider)
             actor.actionUses[rider.name] = (actor.actionUses[rider.name] ?? 0) + 1
             recordResourceUse(actor, `Ячейка ${slotLevel} ур.`)
+            const option=name && smiteOption(name,target,ranged)
+            if(option && strike)strike.smite={option,index:parts.length}
             parts.push({
-                formula: divineSmiteDamageFormula(slotLevel, rider, target, trained),
-                type: rider.damageType || "radiant"
+                formula: divineSmiteDamageFormula(slotLevel, rider, target, trained,option),
+                type: option==="rot"?"necrotic":rider.damageType || "radiant"
             })
             this.log(state, `${actor.name} усиливает попадание: ${rider.name} (ячейка ${slotLevel} ур.)`)
         }
@@ -3822,7 +3841,8 @@ class EncounterSimulator {
     resolveSaveDamage(state, actor, target, action, roller, roundStats, rolledParts = null) {
         const ctx = {sim:this,state,actor:target,action,roller,roundStats}
         const ability = action.saveAbility
-        const cover = ability==="dex" ? coverBetween(state,actor,target) : 0
+        let cover = ability==="dex" ? coverBetween(state,actor,target) : 0
+        if(cover && state.oathArchers)cover=exposeCover({...ctx,actor},target,cover)
         const saveBonus = toNumber(target.saveBonuses[ability], toNumber(target.abilityMods[ability], 0)) + (Number.isFinite(cover)?cover:0) + closeDefense(this,state,actor,target)
         const saveMode = getSaveRollMode(target, ability, state.options)
         const evasion = ability==="dex" && action.tags.includes("saveHalf") &&
@@ -4059,7 +4079,7 @@ class EncounterSimulator {
         if (applied>0 && target.srd?.berserkerAxe && target.currentHP>0)
             axeDamage({...ctx,event:srdEvent,roller:roller ?? new DiceRoller(state.rng)},target)
         if (applied > 0) this.tryRageOnDamageReaction(state, target)
-        if (applied > 0 && target.currentHP>0) this.rollConcentration(state, target, applied, roller,environmental?null:actor)
+        if (applied > 0 && target.currentHP>0) this.rollConcentration(state, target, applied, roller,environmental?null:actor,action?.disruptWeave)
 
         if (target.dead) return
         const massive=drained || state.options.useDeathSaves && hpDamage>=hpBeforeDamage+target.maxHP
@@ -4328,13 +4348,14 @@ class EncounterSimulator {
         this.log(state,`[condition-save] ${actor.name} ${condition.id}: ${roll} + ${bonus} vs DC ${dc} => ${remove ? "removed" : "remains"}`)
         return remove
     }
-    rollConcentration(state, target, damage, roller,source=null) {
+    rollConcentration(state, target, damage, roller,source=null,disrupt=false) {
         if (!roller || !target?.concentration?.id || target.dead) return false
         const dc = Math.max(10, Math.floor(damage / 2))
         const saveAbility = "con"
         const baseBonus = toNumber(target.saveBonuses?.[saveAbility], toNumber(target.abilityMods?.[saveAbility], 0))
         const mode = getSaveRollMode(target, saveAbility, state.options)
-        if(source?.srd?.origins || target.srd?.origins)concentrationMode({state},target,source,mode)
+        if(source?.srd?.origins || target.srd?.origins || target.srdEffects?.length)
+            concentrationMode({state,sim:this,roller,disrupt},target,source,mode)
         srdEvent({sim:this,state,actor:target,roller},"saveMode",{ability:saveAbility,mode})
         const d20 = roller.d20(mode)
         const activeBonus = this.rollActiveSaveBonus(state, target, saveAbility, roller)
@@ -4511,7 +4532,7 @@ class EncounterSimulator {
         return spendTurnAction(actor)
     }
 
-    consumeAction(actor, action, {withinAttack=false}={}) {
+    consumeAction(actor, action, {withinAttack=false,state}={}) {
         if (action[legendaryOrigin]) {
             const {card,spell}=action[legendaryOrigin]
             this.consumeAction(actor,card)
@@ -4537,6 +4558,10 @@ class EncounterSimulator {
                 if (limitedActions(actor)) spendTurnAction(actor)
             }
             else spendTurnAction(actor)
+        }
+        if(state?.weavers && action.consumesSpellSlot && action.tags?.includes("spell")){
+            const level=findAvailableSpellSlotForAction(actor,action)
+            if(level && weavePayment({state,sim:this,actor},level))return applyActionCosts(actor,action,level)
         }
         return this.payActionResources(actor,action)
     }
@@ -5566,10 +5591,12 @@ function isDamageDealingAction(action) {
     return normalizeDamageParts(action.damageParts, { formula: action.damageFormula || "", type: action.damageType ?? "" }).length > 0
 }
 
-function divineSmiteDamageFormula(slotLevel, rider, target, trained) {
+function divineSmiteDamageFormula(slotLevel, rider, target, trained,option) {
     if (rider?.damageFormula) return rider.damageFormula
+    if(option==="distance")return Math.min(4,slotLevel)+"d8"
     const baseDice = 2
     const dice = Math.min(clampInteger(rider?.maxDice, 1, 20, 5), baseDice + Math.max(0, slotLevel - 1))
+    if(option==="holy" || option==="rot" && (target.srd?.kind || target.creatureType)==="humanoid")return (dice+1)+"d8"
     const extra=!trained && ["undead","fiend"].includes(target?.srd?.kind || target?.creatureType) ? 1 : 0
     return `${dice+extra}d8`
 }
@@ -6023,7 +6050,7 @@ function availableDivineSmiteAverage(actor,target,state) {
     const rider = normalizeRiders(actor?.riders).find(entry => entry.kind === "divine-smite" && entry.trigger === "weapon-hit")
     if (!rider) return 0
     const slotLevel = findAvailableSpellSlotLevel(actor, rider.spellLevel)
-    return slotLevel ? averageFormula(divineSmiteDamageFormula(slotLevel, rider, target, trained)) : 0
+    return slotLevel ? averageFormula(divineSmiteDamageFormula(slotLevel, rider, target, trained,trained && smiteOption(oath(actor),target,false))) : 0
 }
 
 function chooseWeightedCandidate(candidates = [], scoreFn = () => 0, settings = {}) {
@@ -6296,6 +6323,7 @@ function saveSuccessChance(action, target, options = {},condition) {
 }
 
 function actionAvailable(action, options, actor = null, familiarOrder = false, component = false) {
+    if(actor?.srdLaw && action.tags?.includes("spell") && actor.srdLaw("spell-"+(action.spellLevel||0)))return false
     if (action?.actionSlot==="legendary" && actor && action.legendaryCost>actor.legendaryActionsRemaining) return false
     if (action?.components?.length && actor && !action.components.some(c=>{
         const part=liveComponent(actor,c)
@@ -6319,6 +6347,7 @@ function actionAvailable(action, options, actor = null, familiarOrder = false, c
         if (actor.srdMobilityBlocked || !validMobility(actor,action)) return false
         action=gearPrice(actor,action)
     }
+    if(action.srd?.deathTouch && !actor?.pools?.[originRule(actor,"lay-on-hands")?.resource])return false
     if (!canPay(actor, action) || (!action.costs?.length && action.uses > 0 && !isRechargeAction(action) && action.usesRemaining <= 0)) return false
     if (options.useRecharge && action.recharge > 0 && action.rechargeCharged === false) return false
     if (action.consumesSpellSlot && actor && !hasAvailableSpellSlotForAction(actor, action)) return false
@@ -6533,14 +6562,14 @@ function estimateMistyStepSlotCost(action) {
     return 10 + (level * 10)
 }
 
-function applyActionCosts(actor,action) {
+function applyActionCosts(actor,action,covered=0) {
     let consumedSpellSlot = 0
-    if (action.consumesSpellSlot) consumedSpellSlot = consumeSpellSlotForAction(actor, action)
+    if (action.consumesSpellSlot) consumedSpellSlot = covered || consumeSpellSlotForAction(actor, action)
     else if (action.srd?.eminence) {
         const level=eminenceSlot(actor,action)
         if (level) consumedSpellSlot=spendSlotAt(actor,level)
     }
-    if (consumedSpellSlot) recordResourceUse(actor, `Ячейка ${consumedSpellSlot} ур.`)
+    if (consumedSpellSlot && !covered) recordResourceUse(actor, `Ячейка ${consumedSpellSlot} ур.`)
     if (action.costs?.length) {
         const priced = action.srd?.metamagic === "twinned-spell" ? priceTwinnedSpell(action, consumedSpellSlot) : action
         payCosts(actor, priced, recordResourceUse)

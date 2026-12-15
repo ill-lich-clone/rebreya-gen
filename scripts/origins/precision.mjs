@@ -45,7 +45,7 @@ export function criticalRange({actor,action,state},t,mode){
 }
 export function lethal(actor,action,t){
     if(!t.currentHP || !actor.srd?.origins || !isWeapon(action) || ranged(action) || action.tags.includes("nonlethal"))return
-    const r=originRule(actor,"lethal")
+    const r=action.oathRetort?{amount:"level"}:originRule(actor,"lethal")
     if(r && t.currentHP<=originAmount(actor,r.amount,r))t.currentHP=0
 }
 const maximum=formula=>Math.max(0,Math.floor(formulaValue(formula,{die:sides=>sides})))

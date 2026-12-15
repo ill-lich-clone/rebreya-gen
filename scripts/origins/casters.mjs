@@ -1,13 +1,18 @@
 import {srdRule} from "../srd/rules.mjs"
 import {formulaValue} from "../combat/formula.mjs"
-import {canReact,canSee,counter,takeReaction} from "../srd/core.mjs"
+import {canReact,canSee,counter,detach,effect,takeReaction} from "../srd/core.mjs"
 import {spellCheck} from "../srd/checks.mjs"
 import {originRule} from "./rules.mjs"
 
 export function concentrationMode(ctx,target,source,mode){
     if(mode.autoFail || ctx.state.options.useAdvantage===false)return
     if(originRule(target,"war-caster") && target.concentration.level!=null)mode.advantage=true
-    if(originRule(source,"mage-slayer"))mode.disadvantage=true
+    if(ctx.disrupt || originRule(source,"mage-slayer"))mode.disadvantage=true
+    const stable=effect(target,"stable-weave")
+    if(stable){
+        mode.advantage=true
+        detach(ctx,stable)
+    }
 }
 
 // Remember the turn budget, never the spell slot. This interruption differs

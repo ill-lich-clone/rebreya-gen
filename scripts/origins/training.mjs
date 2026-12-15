@@ -8,8 +8,17 @@ const actions={
     "bardic-inspiration":"Бардовское вдохновение",countercharm:"Контрочарование",
     "divine-sense":"Божественное чувство","lay-on-hands":"Наложение рук","wild-shape":"Дикий облик","martial-arts":"Боевые искусства"
 }
+const deathTouch=a=>originRule(a,"oath")?.name==="breaker" && !!originRule(a,"oath-feature")
 export const learnedPowers=Object.fromEntries(Object.entries(actions).map(([key,name])=>[key,{
+    resource:(a,r)=>key==="lay-on-hands" && deathTouch(a)?undefined:r.resource,
     data(actor,r){
+        if(key==="lay-on-hands" && deathTouch(actor)){
+            const dice=actor.pools[r.resource]
+            if(!dice)return
+            return {name:"Губительная сила",type:"attack",actionSlot:"action",range:5,reach:5,
+                damageFormula:dice+"d10",damageType:"necrotic",attackBonus:actor.proficiencyBonus+(actor.abilityMods.cha??0),
+                tags:["feature","melee","msak","cha","magical"],srd:{deathTouch:true}}
+        }
         const rule=srdRule(key)
         if(actor.actions.some(a=>a.srd?.key===key && !a.srd.originKey))return
         return {name,type:"srd",actionSlot:rule.slot??"action",range:rule.range,
@@ -51,7 +60,7 @@ export function training(actor){
     if(keys["improved-divine-smite"])srd.features["radiant-strikes"]=true
     for(const key of Object.keys(actions)){
         const grant=keys[key]?.[0]
-        if(!grant)continue
+        if(!grant || key==="lay-on-hands" && deathTouch(actor))continue
         srd.features[key]=true
         if(grant.resource)(srd.poolKeys??={})[key]??=grant.resource
     }

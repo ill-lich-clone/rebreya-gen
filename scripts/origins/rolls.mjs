@@ -1,3 +1,4 @@
+import {writBonus} from "./law.mjs"
 import {foeMode} from "./lineage.mjs"
 import {steelHeart} from "./resolve.mjs"
 import {active,canReact,canSee,has,nearby,takeReaction} from "../srd/core.mjs"
@@ -70,7 +71,12 @@ export function checkExtra(ctx,actor,ability,opts,mode) {
 // Roll-changing resources are shared across attack rolls, saves and checks.
 // Never pay for a roll when the best possible bonus still misses.
 export function improveRoll(ctx,actor,missing,kind,ability,skill){
-    if(!(missing>0) || !Number.isFinite(missing) || !actor.srd?.origins)return 0
+    if(!(missing>0) || !Number.isFinite(missing))return 0
+    if(actor.originWrit){
+        const extra=writBonus(ctx,actor,missing)
+        if(extra)return extra+improveRoll(ctx,actor,missing-extra,kind,ability,skill)
+    }
+    if(!actor.srd?.origins)return 0
     let added=kind==="save"?steelHeart(ctx,actor,ability,missing):0
     if(added>=missing)return added
     const face=originRule(actor,"saving-face")

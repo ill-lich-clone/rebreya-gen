@@ -4,7 +4,8 @@ import {originRule} from "./rules.mjs"
 import {enemies} from "./active-common.mjs"
 
 export function gripSize(a,t){
-    return sizeRank(t)<=sizeRank(a)+(originRule(a,"grapple-size")?.steps??1) || !!originRule(a,"titan")
+    const hero=originRule(a,"oath-feature") && originRule(a,"oath")?.name==="heroism"
+    return sizeRank(t)<=sizeRank(a)+(hero?2:originRule(a,"grapple-size")?.steps??1) || !!originRule(a,"titan")
 }
 
 function canSeize(a,t){

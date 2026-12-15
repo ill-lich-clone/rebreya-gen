@@ -1,3 +1,4 @@
+import {holyShield,oathStart,vengeance} from "../origins/oaths.mjs"
 import {whiteWard} from "../origins/moons.mjs"
 import {commandLive} from "../origins/summoner.mjs"
 import {gripTurn} from "../origins/grip.mjs"
@@ -144,6 +145,7 @@ function mode(ctx, phase, { target, action, attackPart, mode, ability, caster, r
     if(actor.srdEffects?.length || target?.srdEffects?.length)controlAttackMode(ctx,target,mode)
     if(state.originVortices?.size && effect(target,"origin-vortex") && active(ctx,target))mode.disadvantage=true
     if(actor.originDuel && actor.originDuel.actor!==target)mode.disadvantage=true
+    if(action?.oathRetort || actor.oathEnemy && vengeance(actor,state,target))mode.advantage=true
     if(target?.gruumsh?.blessing===2)mode.disadvantage=true
     if(target?.gruumsh?.curse===3 && attackPart?.opportunity)mode.advantage=true
     if((state.spellAuras?.size || state.waterWalls?.size) && (isWeapon(action) || isWeapon(attackPart)) &&
@@ -491,7 +493,7 @@ function savingThrow(ctx, phase, details) {
         if(details.result && Number.isFinite(missing))details.result.total=dc-missing
         if(missing<=0)return true
     }
-    if(actor.srd?.origins){
+    if(actor.srd?.origins || actor.originWrit){
         missing-=improveRoll(ctx,actor,missing,"save",ability)
         if(details.result && Number.isFinite(missing))details.result.total=dc-missing
         if(missing<=0)return true
@@ -645,6 +647,7 @@ function boundary(ctx, phase) {
     const { actor, state, roller } = ctx
     if (phase==="start") {
         state.srdTurn=(state.srdTurn || 0)+1
+        if(actor.oathCover || actor.originGrowth?.mode==="heroism")oathStart(ctx)
         if(actor.srdAbsorbNext){
             actor.srdAbsorbReady=actor.srdAbsorbNext
             delete actor.srdAbsorbNext
@@ -891,7 +894,7 @@ export function srdEvent(ctx, phase, details = {}) {
         const margin = details.margin + bonus
         if (inspiration && (details.margin == null || (margin<0 && -margin<=bardDie(inspiration.actor))))
             bonus += chance(ctx,actor,"bardic-inspiration")
-        if(actor.srd?.origins && details.margin+bonus<0)bonus+=improveRoll(ctx,actor,-details.margin-bonus,"attack")
+        if((actor.srd?.origins || actor.originWrit) && details.margin+bonus<0)bonus+=improveRoll(ctx,actor,-details.margin-bonus,"attack")
         const hitBy = details.margin + bonus
         return bonus - cuttingWords(ctx,target,hitBy)
     }
@@ -904,6 +907,7 @@ export function srdEvent(ctx, phase, details = {}) {
             return true
         }
         if (!details.automatic && state.originWings?.size && guardWings(ctx,details))return true
+        if (!details.automatic && state.holyGuards && holyShield(ctx,details))return true
         if (!details.automatic && target.srd?.monster?.parry && parry(ctx,details)) return true
         if (target.srd?.origins?.rules["ash-shield"] && defendAsh(ctx,details))return true
         if (target.srdGuardians) return guardianShield(ctx,details)

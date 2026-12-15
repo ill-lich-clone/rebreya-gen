@@ -68,6 +68,8 @@ export function applyGrants(ctx,part,path,entry) {
         else skills[id].value=1
     }
     if(part.skillChoice)skill("skill",part.skillChoice.pool,part.skillChoice.count)
+    if(part.ix===2246 && ctx.origin.effects.some(e=>e.key==="oath" && e.name==="law"))
+        choose("law-skill","Глас закона",["ins","inv","per","itm"],skillLabels,1,id=>skills[id]?.value<2,id=>skills[id].value++)
     for(const id of part.expertise??[])if(skills[id])skills[id].value=2
     for(const id of part.upgradeSkills??[])if(skills[id])skills[id].value=bonus(skills[id],1)
     if(part.upgradeOne)choose("upgrade","Улучшение",part.upgradeOne,skillLabels,1,id=>skills[id]?.value<2,

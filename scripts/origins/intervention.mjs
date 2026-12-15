@@ -11,6 +11,14 @@ export function rememberDefenders(state,a,distance){
         state.shieldDistance??=distance
     }
     if(r?.sentinel)(state.sentries??=new Set()).add(a)
+    if(r?.["oath-channel"]){
+        const name=r.oath?.[0]?.name
+        if(name==="devotion")(state.holyGuards??=new Set()).add(a)
+        if(name==="nir")(state.oathArchers??=new Set()).add(a)
+        if(name==="vengeance" || name==="breaker")(state.oathWatch??=new Set()).add(a)
+    }
+    if(r?.["oath-feature"] && r["lay-on-hands"] && r.oath?.[0]?.name==="arcana")
+        (state.weavers??=new Set()).add(a)
     if(r?.["flash-of-genius"])(state.inventors??=new Set()).add(a)
     if(r?.["white-moon"])(state.whiteMages??=new Set()).add(a)
     if(r?.["mage-slayer"])state.mageSlayers=true

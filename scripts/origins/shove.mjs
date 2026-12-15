@@ -42,7 +42,7 @@ export function shove(ctx,t){
     const strong=originRule(a,"strong-shove")
     const margin=!active(ctx,t)?Infinity:shoveMargin(ctx,a,t,strong && !sim.fullMovement(t)?2:0)
     if(margin<=0)return
-    const base=originRule(a,"shove")?.distance??5
+    const base=(originRule(a,"shove")?.distance??5)+(a.originGrowth?.mode==="heroism"?5:0)
     const feet=strong && margin>=strong.margin?2*base:base
     const provoke=!!originRule(a,"reactive-shove")
     const onBlocked=strong?(p,grid,n)=>collision(ctx,t,p,grid,n):undefined

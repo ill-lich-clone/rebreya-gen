@@ -28,7 +28,7 @@ const noDoors = Object.freeze([])
 const editable = wall => wall?.door === 1 && wall.ds !== 2
 const has = (actor, status) => status==="deafened" && windDeaf(actor) || actor.conditions?.some(c => (c.id ?? c) === status)
 const invisible = actor => (actor.invisible || has(actor,"invisible") && !veilSuppressed(actor) ||
-    actor.activeEffects?.some(e=>e.kind==="greater-invisibility")) && !outlined(actor) && !actor.originBranded
+    actor.activeEffects?.some(e=>e.kind==="greater-invisibility")) && !outlined(actor) && !actor.originBranded && !actor.oathBranded
 const enchanted = (actor, key) => actor.srdEffects?.some(e => e.key === key && !e.removed)
 const sheltered = actor => enchanted(actor, "rope-trick") || enchanted(actor, "demiplane") || enchanted(actor, "meld-into-stone")
 const rawDistance = (p, q, grid) => Math.hypot((p.x - q.x) * grid.feet, (p.y - q.y) * grid.feet, (p.elevation ?? 0) - (q.elevation ?? 0))
