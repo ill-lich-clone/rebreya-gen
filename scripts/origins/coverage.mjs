@@ -54,36 +54,36 @@ blood-limit bonus-limit bonus-spell-limit border-step bountiful-luck branch-infe
 brute-weapon bulky-weapon cancel-crit carapace cat-disengage chain chain-master chameleon channel-divinity charge
 charger choke chromatic-infusion chromatic-reaction chromatic-ward close-defense combat-hardening command-beast
 commander conscious-dying contact-damage convince cornered countercharm courage covering-fire crawl crime-leader
-critical-dice critical-shot crossbow-expert cunning-action daunting-roar death-advantage deception defensive-stance
-defer-concentration deflect-missiles demon-form demoralize dive divine-health divine-sense divine-smite draconic-cry
-dragon-fear dual-wielder dueling dwarven-fortitude dwarven-resilience earth-walk element-blood element-burst
-element-spit elemental-adept elven-accuracy embedded-arm empathy escape evasion expanded-source expertise-die
-extended-hit extra-attack extra-slot fade-away faith-defense fast-reload fear-master feline-agility fey-ancestry
-field-command fighter-resolve fire-retaliation fire-stream flame-trail flank-expert flash-of-genius flat-skill
-force-strike forceful-presence fury-small gem-flight gladiator gnome-cunning goliath-endurance goliath-hit
-goring-rush great-weapon-bonus great-weapon-floor greater-song grovel gruumsh gunslinger halfling-nimbleness
-hammer-master hammering-horns hamstring healing-hands healing-machine hex-master hidden-step hinder historic-help
-hit-die-floor holy-path human-determination hungry-jaws hunter-mark hunter-mark-plus hunter-master illusion-save
-immutable improved-divine-smite infection-control initiative initiative-advantage inspiration-plus inspire-prep
-interactions interception iron-will jack-of-all-trades jump keen-smell ki ki-empowered-strikes lay-on-hands lethal
-life-offering living-command long-limbed long-range luck-points lucky lucky-footwork lunge mage-slayer
-magic-resistance magical-guidance martial-arts mask-of-wild mass-threat medium-armor memory mental-discipline
-metallic-breath mirthful-leaps mobile monk-defense monk-movement multishot nanomachines natural-attack
-natural-mastery naturally-stealthy nephilim-aspects nimble-escape nine-lives no-sleep orc-fury order-attack
-overcome-fear overheat pack-tactics parry passive past-life perform poison-skin polearm-master power-attack
-precise-critical precision-die propaganda provoke push-voice quick-search quick-thrust quick-ward rabbit-hop rampage
-reactive-shove readied reb-endurance reb-second-wind reckless-attack recover-exhaustion recover-flight red-moon
-reduce-cover relentless-endurance reliable-talent respiration respite revelation rise-safe rogue-weapon roll-away
-round-up safe-attack savage-attacker savage-attacks save-advantage saving-face scanner scatter school-dc
-second-chance sentinel shell shield-cover shield-master shield-save shifting shoot-prone shove sidearm
-skill-advantage skulker slow-fall sneak-attack sneak-plus solidarity spell-attack spell-sniper spider-grip
-stabilize-heal steady-athlete steal stealth-move steel-heart stone-camouflage stone-endurance stone-form stone-guard
-stone-history strength-advantage strength-intimidation strong-frame strong-magic strong-shove sunlight
-supporting-cry surprise-attack sweep sweet-lie sweet-words swift-action tame tandem-help taunt telekinesis
-telekinetic-push telekinetic-reprisal teleport terrain-speed thrown-style timberwalk tireless titan tracker
-true-sight two-weapon-fighting uncanny-dodge universal-shield untrained-check vengeful-assault versatile
-versatile-group vigilant-guardian vine-precision war-caster war-song water-fear weak-spot whirlwind white-moon
-wild-brawler wings-guard
+critical-dice critical-shot crossbow-expert cunning-action danger-sense daunting-roar death-advantage deception
+defensive-stance defer-concentration deflect-missiles demon-form demoralize dive divine-health divine-sense
+divine-smite draconic-cry dragon-fear dual-wielder dueling dwarven-fortitude dwarven-resilience earth-walk
+element-blood element-burst element-spit elemental-adept elven-accuracy embedded-arm empathy escape evasion
+expanded-source expertise-die extended-hit extra-attack extra-slot fade-away faith-defense fast-reload fear-master
+feline-agility fey-ancestry field-command fighter-resolve fire-retaliation fire-stream flame-trail flank-expert
+flash-of-genius flat-skill force-strike forceful-presence fury-small gem-flight gladiator gnome-cunning
+goliath-endurance goliath-hit goring-rush great-weapon-bonus great-weapon-floor greater-song grovel gruumsh
+gunslinger halfling-nimbleness hammer-master hammering-horns hamstring healing-hands healing-machine hex-master
+hidden-step hinder historic-help hit-die-floor holy-path human-determination hungry-jaws hunter-mark
+hunter-mark-plus hunter-master illusion-save immutable improved-divine-smite infection-control initiative
+initiative-advantage inspiration-plus inspire-prep interactions interception iron-will jack-of-all-trades jump
+keen-smell ki ki-empowered-strikes lay-on-hands lethal life-offering living-command long-limbed long-range
+luck-points lucky lucky-footwork lunge mage-slayer magic-resistance magical-guidance martial-arts mask-of-wild
+mass-threat medium-armor memory mental-discipline metallic-breath mirthful-leaps mobile monk-defense monk-movement
+multishot nanomachines natural-attack natural-mastery naturally-stealthy nephilim-aspects nimble-escape nine-lives
+no-sleep orc-fury order-attack overcome-fear overheat pack-tactics parry passive past-life perform poison-skin
+polearm-master power-attack precise-critical precision-die propaganda provoke push-voice quick-search quick-thrust
+quick-ward rabbit-hop rampage reactive-shove readied reb-endurance reb-second-wind reckless-attack
+recover-exhaustion recover-flight red-moon reduce-cover relentless-endurance reliable-talent respiration respite
+revelation rise-safe rogue-weapon roll-away round-up safe-attack savage-attacker savage-attacks save-advantage
+saving-face scanner scatter school-dc second-chance sentinel shell shield-cover shield-master shield-save shifting
+shoot-prone shove sidearm skill-advantage skulker slow-fall sneak-attack sneak-plus solidarity spell-attack
+spell-sniper spider-grip stabilize-heal steady-athlete steal stealth-move steel-heart stone-camouflage
+stone-endurance stone-form stone-guard stone-history strength-advantage strength-intimidation strong-frame
+strong-magic strong-shove sunlight supporting-cry surprise-attack sweep sweet-lie sweet-words swift-action tame
+tandem-help taunt telekinesis telekinetic-push telekinetic-reprisal teleport terrain-speed thrown-style timberwalk
+tireless titan tracker true-sight two-weapon-fighting uncanny-dodge universal-shield untrained-check
+vengeful-assault versatile versatile-group vigilant-guardian vine-precision war-caster war-song water-fear weak-spot
+whirlwind white-moon wild-brawler wings-guard
 `)
 
 define("sheet","arcane-recovery",

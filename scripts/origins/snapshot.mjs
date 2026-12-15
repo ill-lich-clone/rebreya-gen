@@ -7,7 +7,7 @@ import {maximumUses} from "./documents.mjs"
 import {projectOrigins} from "./projection.mjs"
 
 const sameFeatures=new Set(["brave","dwarven-resilience","fey-ancestry","lucky","savage-attacks",
-    "halfling-nimbleness","naturally-stealthy","no-sleep","alert","grappler","cunning-action","relentless-endurance"])
+    "halfling-nimbleness","naturally-stealthy","no-sleep","alert","danger-sense","grappler","cunning-action","relentless-endurance"])
 const workerChoices=new Set(["weaponKit","favoredEnemy-1","favoredEnemy-6","favoredEnemy-14","dragonAncestor","fiendishResilience"])
 const abilityIds=["str","dex","con","int","wis","cha"]
 const read=item=>item?.flags?.["rebreya-gen"]?.origin

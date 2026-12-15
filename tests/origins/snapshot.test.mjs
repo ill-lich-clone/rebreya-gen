@@ -1442,3 +1442,13 @@ run("Переписанные формулы требуют явного выб�
     const exhausted=importHero(high)
     assert.equal(exhausted.pools["uses:"+spell._id],0)
 })
+
+run("Сражение в лёгком доспехе увеличивает ходьбу на пять футов только в лёгкой броне",async()=>{
+    const s={"style-2":featByHeading.get(2757).id}
+    for(const [cls,bonus] of [["ranger",5],["paladin",0]]){
+        const before=importHero(await raw(race.id,{},cls,5))
+        const after=importHero(await raw(race.id,s,cls,5))
+        assert.ok(originRule(after,"armor-speed-bonus"))
+        assert.equal(after.speed,before.speed+bonus)
+    }
+})

@@ -35,7 +35,7 @@ export const multiclassRules={
     1984:e("bardic-inspiration",{uses:1,die:6,recovery:"lr",shortAt:5}),
     1989:{expertiseChoice:1,extraExpertiseAt:10,...grant("jack-of-all-trades","inspiration-plus")},
     1995:grant("countercharm","inspiration-plus"),2000:{secrets:2},
-    2004:e("reckless-attack",{uses:2,recovery:"minute"}),2009:{effects:[{key:"initiative-advantage"},
+    2004:e("reckless-attack",{uses:2,recovery:"minute"}),2009:{effects:[{key:"initiative-advantage"},{key:"danger-sense"},
         {key:"armor-speed-bonus",bonus:10,except:["heavy"]}]},
     2015:e("critical-dice",{count:1,stages:[16,20]}),2021:e("fighter-resolve"),
     2026:{effects:[{key:"iron-will"},{key:"reb-second-wind",uses:4,recovery:"lr"}]},2031:grant("steel-heart"),

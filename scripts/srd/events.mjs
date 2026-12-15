@@ -1079,6 +1079,7 @@ export function srdEvent(ctx, phase, details = {}) {
         if(actor.duped && protectFriend(ctx,details))return true
         if (!details.automatic && state.originWings?.size && guardWings(ctx,details))return true
         if (!details.automatic && state.holyGuards && holyShield(ctx,details))return true
+        if (!details.automatic && target.srd?.origins?.rules.parry && parry(ctx,details,true)) return true
         if (!details.automatic && target.srd?.monster?.parry && parry(ctx,details)) return true
         if (target.srd?.origins?.rules["ash-shield"] && defendAsh(ctx,details))return true
         if (target.srdGuardians) return guardianShield(ctx,details)

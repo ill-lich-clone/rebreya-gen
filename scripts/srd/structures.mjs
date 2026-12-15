@@ -1,3 +1,4 @@
+import {adamantStrike} from "../origins/defenses.mjs"
 import {sharpObjectDice} from "./magic-weapons.mjs"
 import {crossShell} from "../scene/ice-shell.mjs"
 import {body,nearest,onLevel,squared,wallIntersection} from "../scene/geometry.mjs"
@@ -139,12 +140,13 @@ export function strikeObject(ctx,action,impact,object,hurt) {
         if (i && actor.srdSlowed) break
         const part=sim.payWallAttack(actor,action,i>0,state,impact,parts[i])
         if (!part) return i>0
+        const adamant=actor.srd?.origins?.rules["cancel-crit"] && state.options.useCriticalHits && adamantStrike(ctx,part)
         const d20=sim.wallAttackRoll(ctx,action,impact,part)
         const roll=d20+(part.attackBonus ?? action.attackBonus)+sim.rollActiveAttackBonus(state,actor,roller).total
         if (d20===1 || d20!==20 && roll<ac) continue
-        const critical=d20===20 && state.options.useCriticalHits
+        const critical=(adamant || d20===20) && state.options.useCriticalHits
         const damage=sim.rollDamageParts(roller,part,action,{critical,firstPart:sharpObjectDice(ctx,action,impact)})
-        if (critical && damage[0] && action.srd?.natural20) damage[0].amount+=roller.roll(action.srd.natural20)
+        if (critical && d20===20 && damage[0] && action.srd?.natural20) damage[0].amount+=roller.roll(action.srd.natural20)
         hurt(damage)
     }
     return true

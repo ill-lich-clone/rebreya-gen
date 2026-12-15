@@ -75,3 +75,17 @@ export function cancelCritical(ctx,target){
     const rule=originRule(target,"cancel-crit")
     return charged(target,rule) && (!rule.unarmored || !target.srd.armored) && expend(target,rule)
 }
+
+// The enhancement and the passive critical defence draw from one pool.
+// Object attacks are resolved separately from hits against creatures.
+export function adamantStrike({actor:a,state,sim},part){
+    if(!part.tags?.includes("unarmed"))return false
+    if(a.adamantUntil>state.round)return true
+    if(state.turn?.actor!==a || a.bonusSpent || a.srdSlowed || a.srdFetid || a.originDazed || a.originWhip ||
+        !expend(a,originRule(a,"cancel-crit")))return false
+    a.adamantUntil=state.round+10
+    a.bonusSpent=true
+    a.actionUses["Адамантитовое тело"]=(a.actionUses["Адамантитовое тело"]||0)+1
+    sim.log(state,a.name+" — Адамантитовое тело, безоружные удары по предметам на одну минуту")
+    return true
+}

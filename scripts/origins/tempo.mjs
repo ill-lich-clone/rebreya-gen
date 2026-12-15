@@ -10,7 +10,7 @@ export function counterPair(state,a,action,part){
 }
 export function quietAttack(sim,state,a,t,action){
     if(a.proficiencyBonus<=0 || action.srd?.automaticTail || action.tags?.includes("untrained"))return false
-    if(canReact(t) && (knows(t,"uncanny-dodge") || knows(t,"retaliation") || t.srd?.monster?.parry ||
+    if(canReact(t) && (knows(t,"uncanny-dodge") || knows(t,"retaliation") || t.srd?.monster?.parry || originRule(t,"parry") ||
         originRule(t,"roll-away") || t.actions.some(b=>b.actionSlot==="reaction" &&
             ["shield","hellish-rebuke","silvery-barbs"].includes(b.reaction?.kind??b.srd?.key) &&
             sim.isActionAvailable(b,state.options,t))))return true
