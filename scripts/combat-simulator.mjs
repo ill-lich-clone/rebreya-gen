@@ -1,3 +1,4 @@
+import {attemptedGrip} from "./origins/grip.mjs"
 import {gruumshTurn} from "./origins/gruumsh.mjs"
 import {applyOrder,initialSwap,swiftBlow} from "./origins/order.mjs"
 import {dimPenalty} from "./origins/shade.mjs"
@@ -24,7 +25,7 @@ import {normalDistance,effectiveCover,closeDefense,powerAttack as originPowerAtt
 import {elementFloor,damageRules} from "./origins/damage.mjs"
 import {useControlAttack,finishSpite} from "./origins/influence.mjs"
 import {adrenaline,canBurst,feline,canTransfer,isOriginTransfer,transferEffect,pursuit,terrainSpeed} from "./origins/movement.mjs"
-import {goringRush,rushOnHit} from "./origins/rush.mjs"
+import {goringRush,rushOnHit,startCharge,spendCharge} from "./origins/rush.mjs"
 import {naturalHit} from "./origins/physical.mjs"
 import {beforeRoll,saveAdvantage,mobileAttack,takeBiteBonus} from "./origins/rolls.mjs"
 import {cancelCritical,endure} from "./origins/defenses.mjs"
@@ -1578,7 +1579,7 @@ class EncounterSimulator {
             actor.disengaged=true
             return true
         }
-        const cunning=!actor.bonusSpent && (knows(actor,"cunning-action") || disengage && actor.srd?.monster?.nimbleEscape)
+        const cunning=!actor.bonusSpent && (knows(actor,"cunning-action") || disengage && actor.srd?.monster?.nimbleEscape || !disengage && !!actor.srd?.origins?.rules.charger)
         if (!cunning && hasHasteAction(actor)) actor.hasteSpent=true
         else {
             if(actor.bonusSpent)return false
@@ -1977,6 +1978,7 @@ class EncounterSimulator {
     }
 
     moveTowardTargetRange(state, actor, target, rangeFeet, roller, roundStats, action = null) {
+        if(actor.srd?.origins?.rules.charger && !state.world)startCharge(this,state,actor,target,action)
         const movementCells = getMovementCells(actor,false,undefined,false,pursuit(state,actor,target))
         if (movementCells <= 0) return false
 
@@ -3449,6 +3451,7 @@ class EncounterSimulator {
         }
         if(actor.srd?.origins && state.turn?.actor===actor && isWeaponAttackAction(action,attackPart)){
             actor.originWeaponTurn=state.srdTurn??0
+            if(actor.srd.origins.rules["grapple-bonus"])attemptedGrip(actor,target,action,attackPart,false)
             if(action.actionSlot==="action" && !attackPart.opportunity && !action.tags.includes("unarmed") &&
                 !action.tags.includes("twoHanded") && !action.tags.includes("spell"))actor.originOneHand=true
         }
@@ -3530,6 +3533,7 @@ class EncounterSimulator {
 
         if (!hit) {
             srdEvent(ctx,"miss",{target,action,attackPart,attackTotal})
+            if(actor.originCharger)spendCharge(state,actor,target,action,attackPart)
             if(target.srd?.origins)contactStrike(ctx,target,attackPart,ranged,false)
             this.log(state, `${actor.name} промахивается по ${target.name} (${attackPart.name ?? action.name})`)
             return false
@@ -3614,6 +3618,7 @@ class EncounterSimulator {
         if (heat && !actor.dead) heatedBody(ctx,target,heat)
         if(target.srd?.origins)contactStrike(ctx,target,attackPart,ranged,true)
         if (charge) finishCharge(ctx,target,charge)
+        if(actor.srd?.origins?.rules.brawler && state.turn?.actor===actor)attemptedGrip(actor,target,action,attackPart,true)
         if (!ranged && actor.srd?.origins) rushOnHit(ctx,target,attackPart,lastInAction)
         return true
     }
@@ -4180,13 +4185,18 @@ class EncounterSimulator {
         delete actor.srdRageControl
         if (!actor.srdFrenzy) return
         delete actor.srdFrenzy
-        if (actor.conditionImmunities.includes("exhaustion")) return
+        this.exhaust(state,actor,"frenzy","закончилось Бешенство")
+    }
+
+    exhaust(state,actor,id,label) {
+        if (actor.conditionImmunities.includes("exhaustion")) return false
         const level=Math.min(6,getExhaustionLevel(actor)+1)
         actor.conditions=actor.conditions.filter(c=>c.id!=="exhaustion")
-        actor.conditions.push({id:"exhaustion",level,sourceCombatantId:actor.id,sourceActionId:"frenzy",
+        actor.conditions.push({id:"exhaustion",level,sourceCombatantId:actor.id,sourceActionId:id,
             remainingRounds:0,durationRounds:0,supported:true})
         syncExhaustionState(actor)
-        if (state) this.log(state,actor.name+" — закончилось Бешенство, истощение "+level)
+        if (state) this.log(state,actor.name+" — "+label+", истощение "+level)
+        return true
     }
 
     tryRageOnDamageReaction(state, target) {
@@ -7376,7 +7386,7 @@ function spendMovement(actor, start) {
 }
 
 function getMovementCells(actor, full = false, position, standing=false,approachBonus=0) {
-    if (actor.originGrounded || actor.originWhip && !actor.originWhip.moving && (actor.turnActionSpent || actor.bonusSpent) || actor.originShell && !standing || actor.srdGlobe || actor.srdSwallowed && !actor.srdSwallowed.actor.dead) return 0
+    if (actor.originPin || actor.originGrounded || actor.originWhip && !actor.originWhip.moving && (actor.turnActionSpent || actor.bonusSpent) || actor.originShell && !standing || actor.srdGlobe || actor.srdSwallowed && !actor.srdSwallowed.actor.dead) return 0
     const exhaustion = getExhaustionLevel(actor)
     if (exhaustion >= 5 || hasCondition(actor, "grappled") || hasCondition(actor, "restrained") || hasCondition(actor, "stunned") || hasCondition(actor, "paralyzed") || hasCondition(actor, "petrified") || hasCondition(actor, "unconscious")) return 0
     let base = Math.max(0, toNumber(waterSpeed(actor,position), 0) / 5)

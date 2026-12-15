@@ -93,3 +93,41 @@ test("Ребрея разрешает сопротивляться толчку 
     assert.ok(c.actor.bonusSpent)
     assert.equal(c.target.position.x,2)
 })
+
+test("Налётчик берёт Рывок до прямого пробега в 15+ футов. МУ 1 только на первую рукопашную атаку",()=>{
+    for(const scene of [false,true])for(const [feet,spent,ok] of [[10,false,false],[15,false,true],[15,true,false],[50,false,true]]){
+        const c=lane(feet,rule("charger",{distance:15}))
+        if(scene){
+            c.target.start=true
+            c.state.roller=c.roller
+            const grid={type:1,size:100,units:"ft",distance:5,diagonals:0}
+            startEncounter(c.sim,c.state,captureScene({id:"scene",width:1800,height:400,grid,environment:{globalLight:{enabled:true,bright:true}}}))
+        }
+        c.actor.bonusSpent=spent
+        c.go()
+        assert.ok(c.sim.canTarget(c.state,c.actor,c.target,c.action))
+        const label=scene+"/"+feet+"/"+spent
+        assert.equal(c.actor.bonusSpent,spent||ok,label)
+        assert.equal(c.actor.actionSlotsRemaining,1,label)
+        c.attempt()
+        assert.equal(c.target.currentHP,ok?109:113,label)
+        c.attempt()
+        assert.equal(c.target.currentHP,ok?102:106,label)
+    }
+})
+test("Промах расходует возможность Налётчика, поворот сбрасывает прямой отрезок",()=>{
+    for(const miss of [false,true]){
+        const c=lane(15,rule("charger",{distance:15}))
+        c.go()
+        if(miss){
+            c.target.AC=32
+            c.attempt()
+            c.target.AC=5
+        }else{
+            const p=c.actor.position
+            chargeStep(c.state,c.actor,{...p,y:p.y-1},p,5,c.target)
+        }
+        c.attempt()
+        assert.equal(c.target.currentHP,113)
+    }
+})

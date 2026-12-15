@@ -1,3 +1,4 @@
+import {gripSize} from "../origins/grip.mjs"
 import {hasHitDie} from "../origins/hit-dice.mjs"
 import {crownVictim} from "../origins/compulsion.mjs"
 import {withinAura} from "../origins/auras.mjs"
@@ -214,7 +215,7 @@ function legalTarget(ctx, rule, key, target) {
         const held = target.conditions.some(c=>c.id==="grappled" && c.sourceCombatantId===actor.id)
         if (held) return !target.conditionImmunities.includes("restrained")
         if (actor.srdHold || actor.srd?.handsFull && !actor.srd?.origins?.rules.trunk || has(target,"grappled")) return false
-        if (sizeRank(target)>sizeRank(actor)+1) return false
+        if (!gripSize(actor,target)) return false
     }
     if (key === "one-with-shadows" && !["dark","dim","magicalDarkness"].includes(ctx.state.world?.illumination?.(actor))) return false
     if (key==="enthrall" && (!canHear(ctx,target,actor,Infinity) || !canSee(ctx,actor,target) ||

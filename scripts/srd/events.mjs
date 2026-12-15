@@ -1,3 +1,4 @@
+import {gripTurn} from "../origins/grip.mjs"
 import {gruumshBoundary,gruumshMiss} from "../origins/gruumsh.mjs"
 import {swiftStart} from "../origins/order.mjs"
 import {shieldBonus} from "../origins/shields.mjs"
@@ -824,6 +825,7 @@ export function srdEvent(ctx, phase, details = {}) {
             senseBoundary(ctx,phase)
         }
         if(phase==="start" && (actor.srdHold || actor.srdEffects?.length))contactTurn({...ctx,event:srdEvent})
+        if(phase==="start" && actor.srd?.origins && (actor.srdHold || actor.seizable || actor.brawled))gripTurn({...ctx,event:srdEvent})
         if(phase==="start" && state.originMagma?.size)lavaTurn({...ctx,event:srdEvent})
         if(phase==="start" && actor.srdEffects?.length)sear({...ctx,event:srdEvent})
         if(phase==="end" && actor.srd?.origins?.rules["stone-guard"])defensiveLayer(ctx)
@@ -861,6 +863,7 @@ export function srdEvent(ctx, phase, details = {}) {
     if (phase === "attackBonus") {
         let bonus = effect(actor, "bane") ? -roller.die(4) : 0
         if(actor.gruumsh?.blessing===1)bonus+=2
+        if(actor.srdHold && action.tags?.includes("twoHanded") && !originRule(actor,"trunk") && originRule(actor,"grapple-bonus"))bonus-=2
         if (isWeapon(action)) bonus += (actor.originBeat?.attack||0) + (enchantment(actor,action,"magic-weapon")?.bonus || 0) +
             (enchantment(actor,action,"channel-divinity-sacred-weapon")?.bonus || 0) + (enchantment(actor,action,"elemental-weapon")?.bonus || 0)
         if (target.srdDefense && target.srdDefense.turn===state.srdTurn && target.srdDefense.sources.has(actor.id)) bonus-=4

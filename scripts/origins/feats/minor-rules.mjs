@@ -22,7 +22,7 @@ export const minorRules={
     100:e("grappler"),111:e("grapple-size",{steps:2}),117:e("quick-prepare"),
     123:{walkBonus:5},126:e("crawl"),129:e("passive",{skills:["prc","inv"],bonus:"pb"}),
     134:trained("ani",{vehicleChoice:1}),163:{tools:["cook"]},187:skills("per"),
-    193:{effects:[{key:"natural-attack",die:4,type:"bludgeoning"},{key:"brawler"}],weapons:["improvised"]},
+    193:{effects:[{key:"natural-attack",die:4,type:"bludgeoning",brawl:true},{key:"brawler"}],weapons:["improvised"]},
     200:trained("ani",e("command-beast")),206:e("steady-athlete"),212:{modificationPoints:"pb"},
     218:e("covering-fire"),223:{weaponChoice:1},230:e("stone-history"),235:{note:"Знание местного права определяет мастер"},
     241:{...alternatives("armor","Следующее владение",armor.map(([id,label])=>["znatok-dospehov-"+id,label,{armor:[id]}])),nextArmor:true},

@@ -1,6 +1,7 @@
+import {gripSize} from "./grip.mjs"
 import {body,hitsBody} from "../scene/geometry.mjs"
 import {gridDirections} from "../scene/path.mjs"
-import {active,canReact,damage,push,save,sizeRank,takeReaction} from "../srd/core.mjs"
+import {active,canReact,damage,push,save,takeReaction} from "../srd/core.mjs"
 import {shoveMargin} from "../srd/checks.mjs"
 import {charged,originRule,expend} from "./rules.mjs"
 import {enemies} from "./active-common.mjs"
@@ -48,7 +49,7 @@ export function shove(ctx,t){
     push(ctx,t,feet,{provoke,onBlocked})
 }
 
-const targets=(ctx,ignore)=>enemies(ctx,ignore).filter(t=>sizeRank(t)<=sizeRank(ctx.actor)+1 && t!==ctx.actor.srdHold?.target)
+const targets=(ctx,ignore)=>enemies(ctx,ignore).filter(t=>gripSize(ctx.actor,t) && t!==ctx.actor.srdHold?.target)
 const shoveShield={
     data:()=>({name:"Толчок щитом",actionSlot:"bonus",range:5}),
     allowed:({actor:a,state})=>a.srd.carriesShield && a.originWeaponTurn===(state.srdTurn??0),

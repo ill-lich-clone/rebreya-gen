@@ -78,6 +78,10 @@ function natural(actor,r){
     const monk=actor.srd?.classes?.monk
     const unarmored=monk && !actor.srd.armored && !actor.srd.carriesShield
     let die=part.die
+    if(part.brawl){
+        const base=actor.level>=17?8:actor.level>=12?6:4
+        die=actor.srd.carriesShield || actor.srd.handsUsed>0 || actor.srdHold?base:base+2
+    }
     if(unarmored && !part.vampire && !part.dice){
         const base=monk>=17?10:monk>=11?8:monk>=5?6:4
         die=Math.max(die,part.upgrade?dice[dice.indexOf(base)+1]:base)

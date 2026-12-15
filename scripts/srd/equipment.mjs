@@ -1,3 +1,4 @@
+import {choke,rebreyaPin} from "../origins/grip.mjs"
 import {stabilizeWithKit} from "../origins/aid.mjs"
 import {guardTarget} from "./guards.mjs"
 import {activateItem,importActiveItem} from "./active-items.mjs"
@@ -792,19 +793,21 @@ function weaponDamage(ctx, details) {
     return parts
 }
 
-function grapple(ctx, target) {
+export function grapple(ctx, target) {
     const { actor } = ctx
     if (!nearby(ctx, actor, target, 5)) return
     if (!grappleContest(ctx,actor,target)) return
     if (!held(actor,target)) {
         if (!applyCondition(ctx,target,"grappled")) return
         actor.srdHold = attach(ctx,target,{key:"grapple",condition:"grappled",remaining:Infinity,
-            onDetach() {
+            onDetach(turn) {
                 delete actor.srdHold
-                releasePin(ctx,actor)
+                releasePin(turn,actor)
+                if(actor.srd?.origins)choke(turn,actor,target)
             }})
         return
     }
+    if(actor.srd?.origins && rebreyaPin(ctx,target))return
     const links = []
     for (const victim of [actor, target]) {
         if (!applyCondition(ctx, victim, "restrained")) continue

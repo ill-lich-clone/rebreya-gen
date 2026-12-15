@@ -126,7 +126,7 @@ export function srdAllowed(actor, action, withinSequence=false) {
     if (actor?.srdForm && !actor.actions.includes(action) &&
         actor.srdForm.original.actions.some(a=>a===action || a.id===action.id) &&
         !actor.actions.some(a=>a.id===action.id)) return false
-    if ((actor?.srd?.carriesShield || actor?.srdHold && !actor.srd?.origins?.rules.trunk) && action?.tags?.includes("twoHanded")) return false
+    if ((actor?.srd?.carriesShield || actor?.srdHold && !actor.srd?.origins?.rules.trunk && !actor.srd?.origins?.rules["grapple-bonus"]) && action?.tags?.includes("twoHanded")) return false
     if (actor?.srdDropped?.size && !action?.srd?.follow &&
         (actor.srdDropped.has(action?.sourceId) || actor.srdDropped.has(action?.srd?.mainHand))) return false
     if ((action?.srd?.teleport || action?.srd?.pulse && !withinSequence) && (action.actionSlot==="legendary" ?

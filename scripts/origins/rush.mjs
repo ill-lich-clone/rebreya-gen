@@ -39,3 +39,24 @@ export function rushOnHit(ctx,target,part,last){
         !save(ctx,target,"str",8+actor.proficiencyBonus+mod(actor,"str"),{ignoreCover:true})
     if(won)push(ctx,target,horns.distance)
 }
+
+export function startCharge(sim,state,actor,target,action){
+    if(actor.bonusSpent || actor.srdSlowed || actor.srdFetid || actor.originWhip || actor.srdHold || actor.originDashed ||
+        !action?.tags?.includes("mwak") || !isWeapon(action) || target.team===actor.team || !target.team ||
+        state.turn?.actor!==actor || !sim.canAct(actor))return false
+    const distance=sim.distance(state,actor,target)-(action.reach||5)
+    const speed=sim.fullMovement(actor)
+    if(distance<originRule(actor,"charger").distance || distance>speed*2-(actor.movementSpent||0))return false
+    actor.bonusSpent=actor.originDashed=actor.originCharger=true
+    actor.actionUses.Dash=(actor.actionUses.Dash??0)+1
+    actor.movementBonusFeet=(actor.movementBonusFeet||0)+speed
+    state.turn.run=null
+    sim.emit(state,"dash",actor,{name:"Налётчик",targetId:target.id})
+    return true
+}
+
+export function spendCharge(state,actor,target,action,part){
+    if(!actor.originCharger || part.opportunity || !isWeapon(action) || !part.tags?.includes("mwak"))return false
+    actor.originCharger=false
+    return !!runningHit(state,actor,target,originRule(actor,"charger").distance)
+}

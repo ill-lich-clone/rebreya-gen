@@ -70,7 +70,7 @@ export function freeOfGrip(ctx){
 }
 export function canBurst(actor){
     return !!actor.srd?.origins && (!!originRule(actor,"feline-agility") && !actor.agilityUsed ||
-        !actor.bonusSpent && charged(actor,originRule(actor,"adrenaline")))
+        !actor.bonusSpent && (actor.srd.origins.rules.charger || charged(actor,originRule(actor,"adrenaline"))))
 }
 export function feline(actor){
     if(actor.agilityUsed || !originRule(actor,"feline-agility"))return false
@@ -87,7 +87,7 @@ export function adrenaline(actor){
 export function movementBoundary(ctx,phase){
     const {actor}=ctx
     if(phase==="start"){
-        actor.originDashed=false
+        actor.originDashed=actor.originCharger=false
         actor.originTravel=0
         actor.agilityThisTurn=false
         freeOfGrip(ctx)

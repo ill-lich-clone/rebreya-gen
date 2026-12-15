@@ -2,7 +2,7 @@ import {body,EPS} from "../scene/geometry.mjs"
 import {applyCondition,has,save} from "../srd/core.mjs"
 
 const square={type:1,feet:5}
-export const tracksCharge=actor=>actor.srd?.monster?.charge || actor.srd?.origins?.rules.charge
+export const tracksCharge=actor=>actor.srd?.monster?.charge || actor.srd?.origins?.rules.charge || actor.srd?.origins?.rules.charger
 
 // The current straight segment belongs to the turn. A shove, plane change,
 // compulsory transfer or teleport breaks continuity, even at identical coordinates.
@@ -64,12 +64,14 @@ export function chargeLane(state,actor,target,action,movement) {
     if (movement.between || (charge ? charge.hit!==action?.sourceId : !action?.tags?.includes("mwak")) || !target.team || target.team===actor.team ||
         world.grid.type!==1 || actor.srdHold || !world.canSee(actor,target)) return
     const gap=world.distance(actor,target)
-    if (gap<(charge?25:35) || gap>movement.left(actor.position)+5+EPS) return
+    const canRush=actor.srd?.origins?.rules.charger && !actor.bonusSpent && !actor.srdSlowed
+    const budget=movement.left(actor.position)+(canRush?movement.full(actor.position):0)
+    if (gap<(canRush?20:charge?25:35) || gap>budget+5+EPS) return
     const a=body(world.grid,actor),b=body(world.grid,target)
     const dx=Math.abs(a.x-b.x)<a.w+b.w-EPS ? 0 : Math.sign(b.x-a.x)
     const dy=Math.abs(a.y-b.y)<a.h+b.h-EPS ? 0 : Math.sign(b.y-a.y)
     if (!dx && !dy) return
-    const path=world.path(actor,target,5,state.combatants,null,{vector:[dx,dy],budget:movement.left(actor.position)})
+    const path=world.path(actor,target,5,state.combatants,null,{vector:[dx,dy],budget})
     for (let i=0;i<path.length;i++) {
         const step=path[i]
         if (step.passageCost || step.teleport || step.jump) return

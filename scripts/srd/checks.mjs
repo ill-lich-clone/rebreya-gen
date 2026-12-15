@@ -244,6 +244,10 @@ export function contest(ctx,left,right,result) {
     }
     if (a.total<=b.total) strokeOfLuck(a,b.total+1)
     if (a.total>b.total) strokeOfLuck(b,a.total)
+    // Pay only for a contest we can reverse, without stacking exhaustion.
+    if(a.total<=b.total && a.total+10>b.total && (left.activity==="shove" || left.activity==="grapple") &&
+        a.actor.srd?.origins?.rules.choke && !has(a.actor,"exhaustion") &&
+        ctx.sim.exhaust(ctx.state,a.actor,"choke","Удушающая хватка"))a.total+=10
     record(ctx,a,b.total+1)
     record(ctx,b,a.total)
     if(result)result.margin=a.total-b.total

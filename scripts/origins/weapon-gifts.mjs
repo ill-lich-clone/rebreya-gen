@@ -1,3 +1,4 @@
+import {spendCharge} from "./rush.mjs"
 import {isWeapon,mod} from "../srd/core.mjs"
 import {counterStrike} from "./strikes.mjs"
 import {originRule,expend} from "./rules.mjs"
@@ -16,6 +17,10 @@ export function earnedStrike({state,actor,action},critical=false){
 export function weaponGifts(ctx,d,tags,add){
     const {actor,state}=ctx,{target,action,attackPart=action}=d
     if(d.critical)earnedStrike({...ctx,action},true)
+    if(actor.originCharger && spendCharge(state,actor,target,action,attackPart)){
+        const die=weaponDie(attackPart)
+        if(die)add("1d"+die)
+    }
     if(action.srd?.originKey==="natural-attack" && actor.srd.sizeRank>2 && originRule(actor,"natural-mastery")){
         const die=weaponDie(attackPart)
         if(die)add(Math.min(3,actor.srd.sizeRank-2)+"d"+die)

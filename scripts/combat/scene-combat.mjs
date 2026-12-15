@@ -1,3 +1,4 @@
+import {startCharge} from "../origins/rush.mjs"
 import {duelMove} from "../origins/compulsion.mjs"
 import {getTacticalIntelligence,usesDirectTactics} from "./tactics.mjs"
 import {avoidDanger} from "../srd/compulsion.mjs"
@@ -524,6 +525,8 @@ export function travel(sim,state,actor,action,roller,stats,movement,range,select
         if (target.mapLead && !moved && state.options.showDecisionReasons)
             sim.logReasoning(state,actor.name+" · 10/10 · маршрут по известной позиции за пределами видимости")
         if (movement.rescue) movement.committed=true
+        if(straight && actor.srd?.origins?.rules.charger && !dashed && movement.voluntary)
+            dashed=startCharge(sim,state,actor,target,action)
         let advanced = false, crossing=false
         for (const [i,step] of path.entries()) {
             if (!active()) return moved
