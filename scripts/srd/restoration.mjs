@@ -16,7 +16,7 @@ export function healingPlan(ctx) {
     const spellHeal = slot > 0 && (action.tags.includes("spell") || key==="aura-of-vitality") && key !== "aid"
     const bonus = spellHeal && knows(actor, "disciple-of-life") ? slot + 2 : 0
     const preserve = key === "channel-divinity-preserve-life"
-    const pool = preserve ? 5 * level(actor, "cleric") : key === "mass-heal" ? 700 : Infinity
+    const pool = preserve ? 5 * (action?.srd?.originKey==="channel-divinity"?2:level(actor, "cleric")) : key === "mass-heal" ? 700 : Infinity
     return {expression,spellHeal,bonus,preserve,pool}
 }
 

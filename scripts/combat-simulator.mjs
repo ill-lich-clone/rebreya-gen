@@ -3711,9 +3711,12 @@ class EncounterSimulator {
     }
 
     collectOnHitRiders(state, actor, target, action, attackPart, { critical = false } = {}) {
-        if (!Array.isArray(actor.riders) || !actor.riders.length) return []
-
         const parts = []
+        if(actor.srdAbsorbReady && action.type==="attack" && !isRangedAttack(action,attackPart) && isMeleeAction(action)){
+            parts.push(actor.srdAbsorbReady)
+            delete actor.srdAbsorbReady
+        }
+        if (!actor.riders?.length) return parts
         let smiteSpent=false
         for (const rider of actor.riders) {
             if (!canUseRiderThisTurn(actor, rider)) continue
@@ -3727,6 +3730,8 @@ class EncounterSimulator {
             }
             if (rider.trigger !== "weapon-hit") continue
             if (rider.kind !== "divine-smite" || smiteSpent || (actor.srdOrder && !actor.srdOrder.precise)) continue
+            const trained=originRule(actor,"divine-smite")
+            if (trained && actor.originSmiteTurn===(state.srdTurn??0)) continue
             if (!shouldUseDivineSmite(actor, target, attackPart, { critical })) continue
             if (!isWeaponAttackAction(action, attackPart)) continue
             const tags=getActionTagSet(action,attackPart)
@@ -3735,12 +3740,13 @@ class EncounterSimulator {
             const slotLevel = consumeSpellSlot(actor, rider.spellLevel)
             if (!slotLevel) continue
             smiteSpent=true
+            if (trained)actor.originSmiteTurn=state.srdTurn??0
 
             markRiderUsed(actor, rider)
             actor.actionUses[rider.name] = (actor.actionUses[rider.name] ?? 0) + 1
             recordResourceUse(actor, `Ячейка ${slotLevel} ур.`)
             parts.push({
-                formula: divineSmiteDamageFormula(slotLevel, rider, target),
+                formula: divineSmiteDamageFormula(slotLevel, rider, target, trained),
                 type: rider.damageType || "radiant"
             })
             this.log(state, `${actor.name} усиливает попадание: ${rider.name} (ячейка ${slotLevel} ур.)`)
@@ -3941,7 +3947,8 @@ class EncounterSimulator {
         if (!candidate) return false
 
         target.temporaryResistances = uniqueStrings([...(target.temporaryResistances ?? []), candidate.type])
-        this.consumeReaction(target, action)
+        const slot=this.consumeReaction(target, action) || action.spellLevel || 1
+        target.srdAbsorbNext={formula:slot+"d6",type:candidate.type}
         this.log(state, `${target.name} использует ${action.name}: сопротивление ${candidate.type}`)
         return true
     }
@@ -3960,7 +3967,7 @@ class EncounterSimulator {
     }
 
     consumeReaction(actor, action) {
-        if (takeReaction(actor)) this.consumeAction(actor, action)
+        if (takeReaction(actor)) return this.consumeAction(actor, action)
     }
 
     applyDamage(state, actor, target, action, damage, roundStats,
@@ -5559,11 +5566,11 @@ function isDamageDealingAction(action) {
     return normalizeDamageParts(action.damageParts, { formula: action.damageFormula || "", type: action.damageType ?? "" }).length > 0
 }
 
-function divineSmiteDamageFormula(slotLevel, rider, target) {
+function divineSmiteDamageFormula(slotLevel, rider, target, trained) {
     if (rider?.damageFormula) return rider.damageFormula
     const baseDice = 2
     const dice = Math.min(clampInteger(rider?.maxDice, 1, 20, 5), baseDice + Math.max(0, slotLevel - 1))
-    const extra=["undead","fiend"].includes(target?.srd?.kind || target?.creatureType) ? 1 : 0
+    const extra=!trained && ["undead","fiend"].includes(target?.srd?.kind || target?.creatureType) ? 1 : 0
     return `${dice+extra}d8`
 }
 
@@ -5987,7 +5994,7 @@ function scoreTargetChoice(action, round, target, options = {}, actor = null, st
             cap=currentHP*conditionChance
         if (options.useCriticalHits!==false && rollMode.criticalOnHit && !target.srd?.stopCritical) {
             const weaponBonus = criticalDiceAverage(attackPart)
-            const smite = availableDivineSmiteAverage(actor,target)
+            const smite = availableDivineSmiteAverage(actor,target,state)
             score += (weaponBonus + smite) * conditionChance
             if (state?.options?.showDecisionReasons) {
                 state.conditionDecisionReasons ??= new Map()
@@ -6010,11 +6017,13 @@ function criticalDiceAverage(source) {
     }))
 }
 
-function availableDivineSmiteAverage(actor,target) {
+function availableDivineSmiteAverage(actor,target,state) {
+    const trained=originRule(actor,"divine-smite")
+    if(trained && actor.originSmiteTurn===(state?.srdTurn??0))return 0
     const rider = normalizeRiders(actor?.riders).find(entry => entry.kind === "divine-smite" && entry.trigger === "weapon-hit")
     if (!rider) return 0
     const slotLevel = findAvailableSpellSlotLevel(actor, rider.spellLevel)
-    return slotLevel ? averageFormula(divineSmiteDamageFormula(slotLevel, rider, target)) : 0
+    return slotLevel ? averageFormula(divineSmiteDamageFormula(slotLevel, rider, target, trained)) : 0
 }
 
 function chooseWeightedCandidate(candidates = [], scoreFn = () => 0, settings = {}) {
@@ -6468,6 +6477,7 @@ function hasAvailableSpellSlot(actor, minimumLevel = 1) {
 }
 
 function actionSupportsUpcast(action) {
+    if (action?.reaction?.kind==="absorb-elements") return true
     if (action?.type === "srd" || action?.srd?.key && action.tags?.includes("spell")) return true
     return action?.effect?.upcastTargets === true
 }

@@ -6,7 +6,7 @@ import {usePool} from "../srd/core.mjs"
 // another class, which would also grant unrelated progression and spell slots.
 const actions={
     "bardic-inspiration":"Бардовское вдохновение",countercharm:"Контрочарование",
-    "lay-on-hands":"Наложение рук","wild-shape":"Дикий облик","martial-arts":"Боевые искусства"
+    "divine-sense":"Божественное чувство","lay-on-hands":"Наложение рук","wild-shape":"Дикий облик","martial-arts":"Боевые искусства"
 }
 export const learnedPowers=Object.fromEntries(Object.entries(actions).map(([key,name])=>[key,{
     data(actor,r){
@@ -16,6 +16,17 @@ export const learnedPowers=Object.fromEntries(Object.entries(actions).map(([key,
             targetCount:rule.count??1,tags:["feature",key],srd:{key,origin:key,baseLevel:0,castTurns:1}}
     }
 }]))
+
+const channels={"channel-divinity-turn-undead":"Изгнание нежити","channel-divinity-preserve-life":"Сохранение жизни"}
+learnedPowers["channel-divinity"]={
+    variants:()=>Object.keys(channels),
+    data(actor,r,key){
+        const rule=srdRule(key)
+        return {name:"Божественный канал · "+channels[key],type:"srd",actionSlot:"action",range:rule.range,
+            targetCount:rule.count,saveDC:8+actor.proficiencyBonus+(actor.abilityMods.wis??0),
+            tags:["feature",key],srd:{key,origin:key,baseLevel:0,castTurns:1}}
+    }
+}
 
 function grantAura(actor){
     const auras=originRules(actor,"aura-of-protection")
@@ -34,6 +45,8 @@ const passives=["divine-health","uncanny-dodge","reliable-talent","evasion","sne
 export function training(actor){
     const {srd}=actor,keys=srd.origins.rules
     for(const key of passives)if(keys[key])srd.features[key]=true
+    if(keys["channel-divinity"])for(const key of Object.keys(channels))srd.features[key]=true
+    for(const {stage} of keys["cleric-domain"]??[])srd.features[stage===6?"blessed-healer":"disciple-of-life"]=true
     if(keys.evasion)srd.evasion=true
     if(keys["improved-divine-smite"])srd.features["radiant-strikes"]=true
     for(const key of Object.keys(actions)){

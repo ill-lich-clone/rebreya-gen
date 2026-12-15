@@ -645,6 +645,10 @@ function boundary(ctx, phase) {
     const { actor, state, roller } = ctx
     if (phase==="start") {
         state.srdTurn=(state.srdTurn || 0)+1
+        if(actor.srdAbsorbNext){
+            actor.srdAbsorbReady=actor.srdAbsorbNext
+            delete actor.srdAbsorbNext
+        }
         if(actor.currentHP===0 && !actor.dead && state.spellAuras?.size){
             const caster=spellAura(actor,"aura-of-life")
             if(caster)heal({...ctx,actor:caster},actor,1)
@@ -680,6 +684,7 @@ function boundary(ctx, phase) {
         state.stoppedByGuard.clear()
     }
     if(phase==="end" && (actor.originAim || actor.originWeak))expirePrecision(ctx)
+    if(phase==="end" && actor.srdAbsorbReady)delete actor.srdAbsorbReady
     if(phase==="end" && actor.luckLent!=null && state.srdTurn!==actor.luckLent)delete actor.luckLent
     if (phase==="end" && actor.srdLured) repeatMelody(ctx,actor)
     if (phase === "end" && actor.srdCasting && actor.srdCasting.lastRound < state.round) detach(ctx, actor.srdCasting)

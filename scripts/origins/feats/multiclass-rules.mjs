@@ -1,3 +1,4 @@
+import {oaths} from "./devotions.mjs"
 import {effect as e,alternatives,choose} from "./helpers.mjs"
 
 const metaOptions=[
@@ -37,15 +38,16 @@ export const multiclassRules={
     2065:{effects:[hunt(1)],...hunterBase},2070:{effects:[hunt(2)],walkBonus:5,expertiseChoice:1,...knowledge},
     2076:{effects:[hunt(3),{key:"tireless",uses:"pb",recovery:"lr"}]},
     2081:{effects:[hunt(4),{key:"respite",uses:1,recovery:"lr"}]},
-    2087:e("domain-spells"),2093:magic("cleric","wis",0),2097:e("cleric-domain",{stage:1}),
+    2087:e("domain-spells",{domain:"life"}),2093:magic("cleric","wis",0),
+    2097:{...choose(1,"his","ins","med","per","rel"),...e("cleric-domain",{stage:1})},
     2102:e("cleric-domain",{stage:6}),2106:e("channel-divinity",{uses:1,recovery:"sr"}),
     2165:e("infusions"),2170:{expertTools:2,...e("artificer-training")},
     2176:e("flash-of-genius",{uses:"int",recovery:"lr"}),2179:{attunementBonus:2},
     2183:e("invocation"),2190:{effects:[{key:"ki",points:2,uses:2,recovery:"sr"}]},2194:ki(3,"martial-arts","monk-defense"),
     2200:ki(4,"deflect-missiles","slow-fall"),2207:ki(5,"ki-empowered-strikes","evasion"),
-    2212:{saveChoice:2,...ki(6,"monk-movement")},2220:e("divine-smite"),2225:e("divine-sense"),
+    2212:{saveChoice:2,...ki(6,"monk-movement")},2220:e("divine-smite"),2225:e("divine-sense",{uses:"divine",recovery:"lr"}),
     2230:e("lay-on-hands",{uses:"5pb",recovery:"lr"}),2235:e("divine-health"),
-    2240:e("oath"),2246:e("oath-channel"),2250:e("aura-of-protection",{max:"half-pb",range:10}),
+    2240:oaths,2246:e("oath-channel",{uses:"half-cha",recovery:"lr"}),2250:e("aura-of-protection",{max:"half-pb",range:10}),
     2254:e("oath-feature"),2258:e("improved-divine-smite"),2262:e("aura-of-protection",{max:"pb",range:30}),
     2267:e("sneak-attack",{die:6,interval:4}),2271:{expertiseChoice:1,extraExpertiseAt:10,...e("cunning-action")},
     2276:grant("uncanny-dodge","evasion","sneak-plus"),2282:{senses:{blindsight:10},...e("reliable-talent")},

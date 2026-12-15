@@ -96,6 +96,18 @@ export function chooseOrigin({pick,level,classId,defaultRace,races,scores={},enh
         rebreyaRaces.filter(r=>!r.mythic || r.classes.includes(classId)).map(option):regular
     const id=pick("race","Раса",pool)
     const race=originById.get(id),defer=[],decisions={}
+    if(typeof scores==="function")scores=scores()
+    if(Object.keys(scores).length===6 && pick("score-order","Распределение характеристик",[
+        {id:"class",label:"По классу"},{id:"custom",label:"Вручную · стандартный набор"}
+    ])==="custom"){
+        const order=abilityOptions(Object.keys(scores),scores)
+        const chosen={}
+        for(const n of Object.values(scores).sort((a,b)=>b-a)){
+            const remaining=order.filter(o=>!(o.id in chosen))
+            chosen[remaining.length===1?remaining[0].id:pick("score-"+n,"Значение "+n+" до бонусов расы",remaining)]=n
+        }
+        scores=chosen
+    }
     const parts=resolveParts(race,id,pick,level,{defer,decisions,enhanced})
     if(race.inherit)parts.push(heritage(pick,level))
     const asi=scoresFor(parts,id,pick,scores)
@@ -105,7 +117,7 @@ export function chooseOrigin({pick,level,classId,defaultRace,races,scores={},enh
         decisions.gift=gift
         parts.push(allowed.find(o=>o.id===gift))
     }
-    const result={source,id,race,parts,asi,decisions,speed:{},senses:{},languages:[]}
+    const result={source,id,race,parts,scores,asi,decisions,speed:{},senses:{},languages:[]}
     for(const p of parts){
         if(p.size)result.size=p.size
         if(p.type)result.type=p.type

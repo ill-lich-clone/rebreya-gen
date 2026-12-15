@@ -180,3 +180,70 @@ test("Воинская решимость срабатывает против и
     assert.ok(!reroll("poisoned"))
     assert.ok(reroll("frightened"))
 })
+
+test("Кара из черты Ребреи один раз в ход, без бесплатного усиления против нежити",()=>{
+    const c=trained(12,rule("divine-smite"))
+    const {actor,target,action,state,sim}=c
+    target.srd.kind="undead"
+    actor.spellSlots={1:{value:1},5:{value:2}}
+    const smite=()=>sim.collectOnHitRiders(state,actor,target,action,action).map(p=>p.formula)
+    assert.deepEqual(smite(),["2d8"])
+    assert.deepEqual(smite(),[])
+    assert.equal(actor.spellSlots[5].value,2)
+    state.srdTurn++
+    state.turn={actor:target}
+    assert.deepEqual(smite(),["5d8"])
+    assert.equal(actor.spellSlots[5].value,1)
+    const normal=trained(12)
+    normal.target.srd.kind="undead"
+    normal.actor.spellSlots={1:{value:2}}
+    normal.actor.riders=[{...actor.riders[0],id:"paladin"}]
+    for(let i=0;i<2;i++)assert.equal(normal.sim.collectOnHitRiders(normal.state,normal.actor,normal.target,
+        normal.action,normal.action)[0].formula,"3d8")
+})
+
+test("Чувство из черты берёт половину модификатора и расходует один заряд на обнаружение нежити",()=>{
+    const e=featByHeading.get(2225).effects[0]
+    assert.deepEqual([13,14,18,20].map(value=>maximumUses(e,8,{cha:{value}})),[1,2,3,3])
+    const c=trained(8,rule("divine-sense",{uses:2}))
+    c.target.srd.kind="undead"
+    assert.equal(c.get("divine-sense")?.actionSlot,"action")
+    c.resolve("divine-sense")
+    assert.equal(c.actor.pools["origin:divine-sense"],1)
+    assert.ok(effect(c.actor,"divine-sense")?.expireEnd)
+})
+test("Божественный канал от черты общий, без вымышленных уровней жреца",()=>{
+    const c=trained(8,rule("channel-divinity",{uses:1}))
+    const a=c.ally("a",{currentHP:1})
+    const heal=c.get("channel-divinity","channel-divinity-preserve-life")
+    const turn=c.get("channel-divinity","channel-divinity-turn-undead")
+    assert.ok(heal && turn)
+    assert.equal(c.actor.srd.classes.cleric,undefined)
+    c.resolve("channel-divinity","channel-divinity-preserve-life")
+    assert.equal(a.currentHP,11)
+    assert.equal(c.actor.pools["origin:channel-divinity"],0)
+    c.next()
+    assert.equal(c.sim.isActionAvailable(turn,c.sim.options,c.actor),false)
+})
+
+test("Поглощение стихий хранит тип и ранг ячейки до первого ближнего попадания только следующего хода",()=>{
+    for(const expired of [true,false]){
+        const c=trained(7)
+        const {actor,sim,state,target}=c
+        actor.actions.push(new CombatActionModel({name:"Поглощение стихий",type:"reaction",actionSlot:"reaction",tags:["spell"],
+            reaction:{kind:"absorb-elements"},spellLevel:1,consumesSpellSlot:true}))
+        actor.spellSlots={3:{value:1}}
+        const parts=(a=c.action)=>sim.collectOnHitRiders(state,actor,target,a,a)
+        assert.ok(sim.tryAbsorbElements(state,actor,[{type:"acid",amount:4},{type:"fire",amount:9}]))
+        assert.equal(actor.spellSlots[3].value,0)
+        assert.deepEqual(parts(),[])
+        c.turn(target)
+        assert.deepEqual(parts(),[])
+        sim.refreshStartOfTurnDefenses(actor)
+        c.next()
+        assert.deepEqual(parts(strike({tags:["rwak"],range:60})),[])
+        if(expired)c.event(c,"end")
+        assert.deepEqual(parts(),expired?[]:[{formula:"3d6",type:"fire"}])
+        assert.deepEqual(parts(),[])
+    }
+})

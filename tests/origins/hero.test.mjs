@@ -235,3 +235,19 @@ run("lizardfolk druid can choose both natural skills despite overlapping starter
     assert.equal(new Set(["skills:nat","skills:prc",...chosen]).size,4)
     assert.ok(chosen.includes("skills:arc"))
 })
+
+run("Распределение стандартного массива открывает допустимые мультиклассовые черты без изменения готовых листов",async()=>{
+    const input={"score-order":"custom","score-15":"cha","score-14":"str","score-13":"str","minor-3":id(2240)}
+    const prior=await build("bard",3,choices("гоблины"))
+    const saved=structuredClone(prior.system.abilities)
+    const custom=await build("bard",3,choices("гоблины",input))
+    assert.ok(origins(custom).some(i=>flag(i)?.featId===id(2240)))
+    const scores=Object.fromEntries(Object.entries(custom.system.abilities).map(([k,v])=>[k,v.value]))
+    const asi=find(custom,"race").system.advancement.genOriginStat001.configuration.fixed
+    for(const [a,n] of Object.entries(asi))scores[a]-=n
+    assert.equal(scores.str,14)
+    assert.equal(scores.cha,15)
+    assert.deepEqual(Object.values(scores).sort((x,y)=>y-x),[15,14,13,12,10,8])
+    assert.deepEqual(prior.system.abilities,saved)
+    assert.deepEqual((await build("bard",3,choices("гоблины",{...input,"score-order":"class"}))).system.abilities,saved)
+})

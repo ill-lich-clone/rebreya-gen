@@ -775,3 +775,63 @@ run("Дополнительная настройка изменяет штатн
     const r=f.srd.origins.rules["flash-of-genius"][0]
     assert.equal(f.pools[r.resource],Math.max(1,f.abilityMods.int))
 })
+
+const oathStats={"score-order":"custom","score-15":"cha","score-14":"str"}
+run("Семь клятв Ребреи дают выбранные догматы, магию только за ячейки и оба догмата пятого уровня",async()=>{
+    const id=i=>featByHeading.get(i).id
+    const opts=(name,terms)=>({...oathStats,"minor-3":id(2240),["minor-3-"+id(2240)+"-oathName"]:name,
+        ["minor-3-"+id(2240)+"-oathName-"+name+"-terms"]:terms,"improvement-4":id(2246),"improvement-8":id(2254)})
+    const spells=d=>d.items.filter(i=>i.flags?.["rebreya-gen"]?.origin?.role==="spell")
+    for(const [name,one,two,three,four] of [
+        ["devotion","protection-from-evil-and-good","sanctuary","lesser-restoration","see-invisibility"],
+        ["vengeance","hunters-mark","bane","hold-person","misty-step"],
+        ["heroism","heroism","guiding-bolt","enhance-ability","aid"],
+        ["breaker","hellish-rebuke","inflict-wounds","darkness","misty-step"],
+        ["nir","hunters-mark","disguise-self","pass-without-trace","darkness"],
+        ["arcana","absorb-elements","detect-magic","enhance-ability","mirror-image"],
+        ["law","command","comprehend-languages","zone-of-truth","detect-thoughts"]
+    ]){
+        const doc=await raw(race.id,opts(name,"both"),"bard",8)
+        const grants=spells(doc)
+        assert.deepEqual(grants.map(i=>i.system.identifier),[one,two,three,four],name)
+        assert.ok(grants.every(i=>i.system.prepared===2 && i.system.ability==="cha" && !Number(i.system.uses?.max)))
+        const f=importHero(doc)
+        assert.equal(originRule(f,"oath").name,name)
+        assert.ok(originRule(f,"oath-feature"))
+        assert.ok(readPreset(JSON.stringify({combatants:[f]}),true))
+        if(name==="arcana"){
+            const a=f.actions.find(a=>a.reaction?.kind==="absorb-elements")
+            assert.ok(a?.consumesSpellSlot)
+        }
+    }
+    for(const [selection,expected] of [["first","heroism"],["second","guiding-bolt"]]){
+        const d=await raw(race.id,opts("heroism",selection),"warlock",3)
+        assert.deepEqual(spells(d).map(i=>i.system.identifier),[expected])
+    }
+    assert.equal(spells(await raw(race.id,opts("heroism","both"),"fighter",8)).length,0)
+})
+run("Жречество SRD Жизнь по числу черт, запрет бесплатной магии и два применения канала на выбор",async()=>{
+    const k=i=>featByHeading.get(i).id
+    const choices={"minor-3":k(2087),"improvement-4":k(2097),"minor-6":k(2093),"improvement-8":k(2106),"improvement-12":k(2102)}
+    for(const [level,n,cantrips] of [[3,2,0],[6,6,1],[8,8,2],[12,10,3]]){
+        const doc=await raw(race.id,choices,"druid",level)
+        const items=doc.items.filter(i=>i.flags?.["rebreya-gen"]?.origin?.role==="spell")
+        const spells=items.filter(i=>i.system.level)
+        const free=items.filter(i=>!i.system.level)
+        assert.equal(spells.length,n)
+        assert.ok(spells.every(i=>i.system.prepared===2 && i.system.ability==="wis" && !Number(i.system.uses?.max)))
+        assert.equal(new Set(free.map(i=>i.system.identifier)).size,cantrips)
+        const f=importHero(doc)
+        assert.equal(!!f.srd.features["disciple-of-life"],level>=4)
+        assert.equal(!!f.srd.features["blessed-healer"],level>=12)
+        assert.ok(readPreset(JSON.stringify({combatants:[f]}),true))
+        if(level>=8){
+            const modes=f.actions.filter(a=>a.srd?.originKey==="channel-divinity")
+            assert.equal(modes.length,2)
+            assert.equal(modes[0].costs[0].key,modes[1].costs[0].key)
+            assert.equal(f.pools[modes[0].costs[0].key],1)
+        }
+    }
+    const monk=await raw(race.id,choices,"monk",8)
+    assert.ok(!monk.items.some(i=>i.system.level && i.flags?.["rebreya-gen"]?.origin?.role==="spell"))
+})

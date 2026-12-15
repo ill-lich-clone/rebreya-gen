@@ -153,7 +153,7 @@ function prepareTraits(ctx, traits) {
       }
     }
   }
-  if (ctx.origin.source !== "srd") return applyOrigin(ctx, originScores(actor, ctx.classId), SKILLS);
+  if (ctx.origin.source !== "srd") return applyOrigin(ctx, ctx.origin.scores, SKILLS);
   if (ctx.changedRace) raceTraits(ctx, SKILLS);
   for (const a of traits) applyTrait(ctx, a);
 }

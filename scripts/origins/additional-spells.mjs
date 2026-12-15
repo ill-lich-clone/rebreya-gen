@@ -1,6 +1,7 @@
 // Additional 2014 grants are built locally. The document source is a rules page,
 // never a fabricated compendium UUID. Ranges and templates are in feet.
 const definitions={
+    "absorb-elements":[401,"Поглощение стихий",1,"abj",0,"s",{reaction:true,round:true}],
     "dissonant-whispers":[56,"Диссонирующий шёпот",1,"enc",60,"v",{save:"wis",damage:[3,6,"psychic"],scale:1}],
     "word-of-radiance":[455,"Слово сияния",0,"evo",5,"vm",{save:"con",damage:[1,6,"radiant"],scale:1,onSave:"none"}],
     "dust-devil":[406,"Пылевой вихрь",2,"con",60,"vsm",{focus:1,save:"str"}],

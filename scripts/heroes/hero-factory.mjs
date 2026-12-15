@@ -158,7 +158,7 @@ function assemble(catalog, options, describe, enhanced=false) {
     return context.origin.localSpells?.get(uuid) ?? catalog.get(uuid);
   }
   const origin = chooseOrigin({ pick, level, classId, defaultRace: sourceId(race), races: catalog.races, enhanced,
-    scores: choices.originSource && choices.originSource !== "srd" ? originScores(actor, classId) : undefined });
+    scores: () => originScores(actor, classId) });
   const chosen = origin.id;
   const changedRace = chosen !== sourceId(race);
   if (changedRace) {

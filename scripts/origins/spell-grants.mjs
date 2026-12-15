@@ -1,3 +1,4 @@
+import {faithSpells} from "./feats/devotions.mjs"
 import {configure,limitedCast} from "../heroes/spells.mjs"
 import {abilityOptions,proficiency} from "./selection.mjs"
 import {additionalSpell} from "./additional-spells.mjs"
@@ -69,6 +70,7 @@ export function originSpells(ctx,sources,makeId){
     for(const {parts,parent,entry} of sources){
         const grants=parts.flatMap(p=>p.spells??[]).filter(g=>(g.at??1)<=level)
         const questions=parts.flatMap(p=>p.spellChoices??(p.spellChoice?[p.spellChoice]:[]))
+        if(entry)faithSpells(ctx,entry,grants,questions)
         const path=entry?.key??origin.id
         for(const [i,q] of questions.entries()){
             const pool=selectedSpells(catalog,q).filter(x=>!grants.some(g=>g.id===x.system.identifier))
@@ -94,7 +96,8 @@ export function originSpells(ctx,sources,makeId){
             }
             const ability=g.ability==="choose"?chosen:g.ability==="hunter"?
                 origin.effects.find(e=>e.key==="hunter-base")?.ability??"wis":g.ability
-            const item=configure(structuredClone(template),parent,"innate",2,ability)
+            const method=g.slots && !g.uses && template.system.level?(ctx.classId==="warlock"?"pact":"spell"):"innate"
+            const item=configure(structuredClone(template),parent,method,2,ability)
             delete item.folder
             delete item.ownership
             item._id=makeId(path+"-"+i+"-"+g.id)
