@@ -1,6 +1,6 @@
 // Rebuild from the current body's unmodified movement only when a relevant
 // effect changes. A previous spell's speed must never become the new base.
-const changes=new Set(["slow","slowing-breath","stone-golem-slow","ray-of-frost","longstrider","fly","earthbind","irresistible-dance",
+const changes=new Set(["origin-renounce","slow","slowing-breath","stone-golem-slow","ray-of-frost","longstrider","fly","earthbind","irresistible-dance",
     "freedom-of-movement","climbing","boots-of-speed","wings-of-flying","spider-climb","gaseous-form","dragon-wings","alter-self"])
 // Older simulations store only the slow flag. Monster slow shares action
 // restrictions with the spell but has no AC penalty or casting delay.
@@ -40,7 +40,7 @@ export function refreshMovement(actor) {
     if (!gas && actor.srd?.wards?.mantaUp) modes.swim=Math.max(modes.swim || 0,60)
     const free=actor.srd?.wards?.freeAction || keys.has("freedom-of-movement")
     const delta=bonus+(keys.has("longstrider") ? 10 : 0) - (!free && keys.has("ray-of-frost") ? 10 : 0)
-    const divisor=keys.has("slowing-breath") || !free && (keys.has("slow") || keys.has("stone-golem-slow")) ? 2 : 1
+    const divisor=keys.has("origin-renounce") || keys.has("slowing-breath") || !free && (keys.has("slow") || keys.has("stone-golem-slow")) ? 2 : 1
     const stopped=(!free && keys.has("irresistible-dance")) || (actor.srdSuspended?.size &&
         (!free || [...actor.srdSuspended].some(e=>e.key!=="control-water")))
     const adjust=(speed,multiplier=1)=>!speed || stopped ? 0 : Math.max(0,Math.floor((speed+delta)*multiplier/divisor))

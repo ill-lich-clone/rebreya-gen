@@ -4,12 +4,14 @@ export function countGrants(effects){
     const counts=new Map()
     for(const e of effects){
         counts.set(e.key,(counts.get(e.key)??0)+1)
+        if(e.key==="blood-limit" && e.max===8)counts.set("demonFrenzy",2)
         if(e.key==="ki")counts.set("kiMax",Math.max(counts.get("kiMax")??0,e.points))
     }
     return counts
 }
 export function trainedCapacity(rule,level,counts){
     switch(rule.key){
+        case "demon-form": return counts?.get("demonFrenzy")??1
         case "reckless-attack": return recklessLimit(level)
         case "bardic-inspiration": return 1+Math.min(2,counts?.get("inspiration-plus")??0)
         case "ki": return counts?.get("kiMax")??rule.points

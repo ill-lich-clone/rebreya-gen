@@ -1,3 +1,4 @@
+import {fearPenalty} from "../origins/lineage.mjs"
 import {luckOnOne} from "../origins/heritage.mjs"
 import {beforeRoll,checkAdvantage,checkExtra,improveRoll} from "../origins/rolls.mjs"
 import {armorRollPenalty} from "../combat/equipped.mjs"
@@ -99,6 +100,7 @@ function rollCheck(ctx,actor,ability,opts) {
         bonus+=checkExtra(ctx,actor,ability,opts,mode)
         beforeRoll(ctx.state,actor,mode)
     }
+    bonus-=fearPenalty(actor)
     let die=ctx.roller.d20(luckOnOne(ctx,actor,mode))
     if (skill?.min) die=Math.max(die,skill.min)
     if (skill?.proficient && knows(actor,"reliable-talent")) die=Math.max(die,10)

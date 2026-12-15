@@ -1,3 +1,4 @@
+import {fearPenalty} from "./origins/lineage.mjs"
 import {criticalRange,lethal,weaponMinimum,improveWeaponDice,maximumCritical} from "./origins/precision.mjs"
 import {orcReprisal,earnedStrike} from "./origins/weapon-gifts.mjs"
 import {ninthLife,secondChance,luckOnOne} from "./origins/heritage.mjs"
@@ -3424,7 +3425,7 @@ class EncounterSimulator {
         })
         const baseAttackBonus = toNumber(attackPart.attackBonus, action.attackBonus) + (wand?.bonus ?? 0)
         const powerAttackPenalty = toNumber(powerAttack?.attackPenalty, 0)
-        const attackBonus = baseAttackBonus + powerAttackPenalty - penalty
+        const attackBonus = baseAttackBonus + powerAttackPenalty - penalty - fearPenalty(actor)
         if (powerAttack) {
             actor.actionUses[powerAttack.name] = (actor.actionUses[powerAttack.name] ?? 0) + 1
             this.log(state, `[power-attack] ${actor.name} uses ${powerAttack.name}: ${powerAttack.attackPenalty} attack, +${powerAttack.damageBonus} damage`)

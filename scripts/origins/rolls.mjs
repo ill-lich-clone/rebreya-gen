@@ -1,3 +1,4 @@
+import {foeMode} from "./lineage.mjs"
 import {steelHeart} from "./resolve.mjs"
 import {active,canReact,canSee,has,nearby,takeReaction} from "../srd/core.mjs"
 import {magicalCondition} from "../srd/movement-effects.mjs"
@@ -12,7 +13,8 @@ export function saveAdvantage(actor,ability,action,repeat){
     const key=action?.srd?.key || action?.srd?.origin
     const spell=action?.tags?.includes("spell") || action?.srd?.spellEffect
     const condition=repeat || action?.conditionPayload?.id || action?.srd?.control || controls[key] || (key && srdRule(key)?.condition)
-    return !!(ability==="death" && originRule(actor,"death-advantage") ||
+    return !!(ability==="con" && key==="origin-blood" && originRule(actor,"blood-limit")?.max===20 ||
+        ability==="death" && originRule(actor,"death-advantage") ||
         originRules(actor,"save-advantage").some(r=>r.abilities.includes(ability)) ||
         originRules(actor,"mental-discipline").some(r=>r.conditions.includes(condition)) ||
         originRules(actor,"magic-resistance").some(r=>r.spellsOnly?spell:magicalCondition(action)) ||
@@ -116,6 +118,7 @@ export function surpriseDamage({actor,state},target,add){
 export function beforeRoll(state,actor,mode,target,action,part){
     if(state.options.useAdvantage===false || mode.autoFail)return mode
     const r=actor.srd?.origins?.rules
+    if(target && (r?.grudge || r?.renounce || part?.opportunity))foeMode(state,actor,target,part,mode)
     if(action?.srd?.originKey==="natural-attack" && r?.["natural-attack"]?.[action.srd.originIndex]?.vampire &&
         actor.currentHP<=actor.maxHP/2)mode.advantage=true
     if(r && !mode.advantage && (r["human-determination"] || r["luck-points"]) &&

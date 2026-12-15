@@ -22,6 +22,7 @@ after(()=>{delete globalThis.game;delete globalThis.CONFIG})
 const raw=(key,extra={},classId="fighter",level=5)=>buildHero(catalog,{classId,level,choices:{
     originSource:key.startsWith("dndsu-")?"dndsu":"rebreya",race:key,...extra}})
 const importHero=doc=>Adapter.fromActor(doc,{team:"party",trial:true})
+import {rebreyaFeats} from "../../scripts/origins/feats.mjs"
 import {dndsuRaces} from "../../scripts/origins/dndsu.mjs"
 const classes=["barbarian","bard","cleric","druid","fighter","monk","paladin","ranger","rogue","sorcerer","warlock","wizard"]
 function simulate(payload){
@@ -33,6 +34,8 @@ async function replay(row,classId,extra={},level=6){
     const doc=await raw(row.id,{...row.mythic&&{mythic:"yes"},...extra},classId,level)
     const hero=importHero(doc)
     assert.equal(hero.srd.origins.id,row.id)
+    for(const [slot,id] of Object.entries(extra))if(/^(improvement|style|minor|culture)-\d+$/.test(slot))
+        assert.ok(doc.items.some(i=>i.flags?.["rebreya-gen"]?.origin?.featId===id),"missing "+slot+" "+id)
     assert.ok(hero.actions.every(a=>!a.srd?.originKey || hero.srd.origins.rules[a.srd.originKey]))
     hero.position={x:0,y:0}
     const foe=Adapter.fromManualRow({name:"Оппонент",id:"foe",attackBonus:8,maxHP:69,damageFormula:"2d6+4",ac:15},"enemy")
@@ -55,3 +58,24 @@ for(const [name,source] of [["DnD.su",dndsuRaces],["Rebreya",rebreyaRaces]]){
         assert.deepEqual(errors,[])
     })
 }
+
+run("Все доступные расовые черты со всеми родительскими расами и боевые стили Ребреи проходят через Actor, пресет и повтор",async()=>{
+    const failures=[],withoutRace=[]
+    let built=0
+    for(const f of rebreyaFeats){
+        if(!["racial","fightingStyle"].includes(f.section) || f.status!=="active")continue
+        const style=f.section==="fightingStyle"
+        for(const id of style?["гоблины"]:f.requires.races){
+            const row=rebreyaRaces.find(r=>r.mainId===id)
+            if(!row){withoutRace.push([f.ix,id]);continue}
+            const cls=!row?.classes || row.classes.includes("fighter")?"fighter":row.classes.find(c=>classes.includes(c))
+            const extra={[style?"style-1":"improvement-8"]:f.id}
+            try {await replay(row,cls,extra,8);built++}
+            catch(e){failures.push(f.ix+" "+id+" "+cls+" "+e.stack?.slice(0,215))}
+        }
+    }
+    assert.deepEqual(failures,[])
+    // Rebreya 0.11 lists the heading only. Do not import the VRGR race into Rebreya.
+    assert.deepEqual(withoutRace,[[2695,"дампир"]])
+    assert.equal(built,64)
+})

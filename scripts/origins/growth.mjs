@@ -1,3 +1,4 @@
+import {originRule} from "./rules.mjs"
 import {moveLinkedZones} from "../srd/enchantments.mjs"
 import {active,attach,damage,detach,heal,kind,mod,nearby,save,sizeRank} from "../srd/core.mjs"
 import {pauseSize,resize} from "../srd/size-change.mjs"
@@ -110,7 +111,7 @@ export function demonDrop(ctx,t){
     if(actor.demonBlood==null || !t.dead || kind(t)!=="humanoid" || (t.srd?.intelligence??10+2*mod(t,"int"))<4)return
     actor.demonBlood++
     heal(ctx,actor,1)
-    if(actor.demonBlood<12 || !ctx.roller)return
+    if(actor.demonBlood<(originRule(actor,"blood-limit")?.max??12) || !ctx.roller)return
     actor.demonBlood=0
     const action={id:"origin-blood",name:"Демоническое наследие",type:"srd",tags:[],srd:{key:"origin-blood"}}
     const next={...ctx,action}
