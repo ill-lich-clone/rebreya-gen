@@ -49,7 +49,7 @@ export const mythicOrigins={
     "полувеликаны":g=>legendary("barbarian fighter cleric warlock monk paladin ranger sorcerer",{str:2,dex:-2},[pair(2,"con","wis")],{
         size:"lg",languages:["common","halfgiant"],languageChoice:0,features:[g(1),g(2,{caps:{str:22}}),g(3,{choices:[giantTribe]})]}),
     "нефилимы":g=>legendary("bard fighter wizard cleric artificer warlock monk paladin rogue sorcerer",{},
-        [pair(2,"int","cha"),pair(1,"dex","str"),pair(-2,"con","wis")],{features:[g(1,{choices:aspects})]}),
+        [pair(2,"int","cha"),pair(1,"dex","str"),pair(-2,"con","wis")],{racialFeats:[2702],features:[g(1,{choices:aspects})]}),
     "пепельные":g=>legendary("bard fighter wizard druid cleric warlock monk rogue sorcerer",{cha:1},[pair(2,"wis","dex"),pair(-2,"con","str")],{
         features:[g(1),g(2,option("water-fear")),...["ash-shield","ash-blind","ash-sense"].map((key,i)=>
             g(i+3,option(key,{uses:"2pb",pool:"ash",recovery:"lr"})))]}),

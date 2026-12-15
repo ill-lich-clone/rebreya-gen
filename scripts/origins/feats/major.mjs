@@ -65,7 +65,7 @@ export const major=[
     {ix:1889,id:"ukrotivshiy-zarazu",packId:"wT9DXj7bmGqqMQQu",name:"Укротивший заразу",section:"major",status:"active",requires:{feats:[663]}},
     {ix:1898,id:"usilivayuschiy-zaklinatel",packId:"4shWjArEtJGCfwY1",name:"Усиливающий заклинатель",section:"major",status:"active",starter:true,abilityChoice:["int","wis","cha"],requires:{magic:true}},
     {ix:1905,id:"fuziler",packId:"PJviUT5F1ZnRusOe",name:"Фузилёр",section:"major",status:"active",requires:{firearm:true}},
-    {ix:1911,id:"ekspertnyy-boets",packId:"vS4L3mKRtyftGEcf",name:"Экспертный боец",section:"major",status:"active",abilityChoice:["str","dex"],requires:{level:5,anyOf:[{feats:[2004]},{feats:[2021]}]}},
+    {ix:1911,id:"ekspertnyy-boets",packId:"vS4L3mKRtyftGEcf",name:"Экспертный боец",section:"major",status:"active",abilityChoice:["str","dex"],requires:{level:5,anyOf:[{feats:[2004]},{feats:[2021]},{feats:[2230]},{feats:[2065]}]}},
     {ix:1917,id:"ekspert-v-arbaletah",packId:"hvOnJIZVfGxL3ynd",name:"Эксперт в арбалетах",section:"major",status:"active"},
     {ix:1924,id:"ekspert-v-dalekih-udarah",packId:"gEfiwht43Vt9c7Wq",name:"Эксперт в далёких ударах",section:"major",status:"active"},
     {ix:1929,id:"ekspert-v-drobovikah",packId:"pCEM8GdNF41jEEBx",name:"Эксперт в дробовиках",section:"major",status:"active",requires:{firearm:true}},
