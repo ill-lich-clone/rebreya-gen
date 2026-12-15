@@ -29,6 +29,9 @@ export async function trialEnvironment(){
     globalThis.CONFIG={Actor:{documentClass:TestActor}}
     globalThis.game={user:{isGM:true},system:{id:"dnd5e"},packs:heroPackMap(await readPacks())}
     const catalog=await loadHeroCatalog()
+    // Release the source copies once the catalogue owns the rules. During a
+    // build only on-demand spells and the weapon stock can need their packs.
+    for(const id of game.packs.keys())if(!["dnd5e.spells","dnd5e.items"].includes(id))game.packs.delete(id)
     assert.deepEqual(catalog.classes.map(c=>c.id).sort(),[...classes].sort())
     const foe=Adapter.fromManualRow({id:"guard",name:"Страж",maxHP:65,ac:15,
         attackBonus:7,damageFormula:"2d6+4",damageType:"slashing"},"enemy")

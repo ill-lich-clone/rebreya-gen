@@ -14,6 +14,7 @@ def main():
     parser.add_argument("--rounds", type=int, default=3, choices=range(0, 101), metavar="0..100",
                         help="Maximum rounds per fight, 0 only builds and reloads")
     parser.add_argument("--feats", action="store_true", help="Build a legal example for every available Rebreya feat")
+    parser.add_argument("--variants", action="store_true", help="Exercise each individual nested choice")
     parser.add_argument("--json", action="store_true", help="Print the full catalogue with evidence paths")
     args = parser.parse_args()
     os.chdir(Path(__file__).resolve().parents[1])
@@ -34,6 +35,9 @@ def main():
     run("audit", *(["--json"] if args.json else []))
     if args.feats:
         run("builds", args.rounds)
+    if args.variants:
+        for source in ("dndsu", "rebreya", "minor", "general", "major", "multiclass", "racial"):
+            run("variants", args.rounds, "@" + source)
     for level in dict.fromkeys(args.levels or []):
         run("trials", level, args.rounds)
 
