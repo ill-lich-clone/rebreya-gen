@@ -141,7 +141,7 @@ export function castGaze(ctx,target) {
     const anchor=effect(actor,"eyebite")
     if (!anchor?.follow) return
     const resisted=()=>{(anchor.resisted ??= new Set()).add(target.id)}
-    const sleep=!target.srd?.features?.["fey-ancestry"] && eligible(ctx,target,"unconscious") && !has(target,"unconscious")
+    const sleep=!target.srd?.features?.["fey-ancestry"] && !target.srd?.features?.["no-sleep"] && eligible(ctx,target,"unconscious") && !has(target,"unconscious")
     const panic=!sleep && eligible(ctx,target,"frightened") && !has(target,"frightened")
     const condition=sleep ? "unconscious" : panic ? "frightened" : ""
     const action={...ctx.action,srd:{...ctx.action.srd,control:condition}}

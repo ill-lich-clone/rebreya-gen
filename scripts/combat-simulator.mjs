@@ -1,3 +1,6 @@
+import {beforeRoll,saveAdvantage,mobileAttack} from "./origins/rolls.mjs"
+import {cancelCritical,endure} from "./origins/defenses.mjs"
+import {originRule,furyBonus} from "./origins/rules.mjs"
 import {emitNimbus} from "./srd/monster-pulses.mjs"
 import {leadership,eminenceSlot,absorbHit,scareWithFire} from "./srd/monster-support.mjs"
 import {followGrip} from "./srd/monster-grips.mjs"
@@ -465,21 +468,23 @@ class DiceRoller {
         return this.d20Result(mode).value
     }
 
-    d20Result({advantage=false,disadvantage=false,rerollOne=false}={}) {
+    d20Result({advantage=false,disadvantage=false,rerollOne=false,heroic=false}={}) {
         let first=this.die(20)
         if (advantage===disadvantage) {
             if (rerollOne && first===1) first=this.die(20)
             return {value:first,rolls:[first],mode:"normal"}
         }
         let second=this.die(20)
-        // With two dice Lucky can replace one die, including on a double one.
+        let third=heroic && advantage?this.die(20):0
+        // Only one die may be rerolled, even with heroic advantage.
         if (rerollOne) {
             if (first===1) first=this.die(20)
             else if (second===1) second=this.die(20)
+            else if (third===1) third=this.die(20)
         }
         return {
-            value: advantage ? Math.max(first, second) : Math.min(first, second),
-            rolls: [first, second],
+            value: advantage ? Math.max(first, second, third) : Math.min(first, second),
+            rolls: third?[first,second,third]:[first, second],
             mode: advantage ? "advantage" : "disadvantage"
         }
     }
@@ -653,7 +658,8 @@ class EncounterSimulator {
         for (const combatant of state.combatants) {
             const bonus = toNumber(combatant.initiativeBonus, 0)
             if (state.options.useInitiative) {
-                const d20 = roller.d20(checkMode({state},combatant,"dex",{advantage:knows(combatant,"feral-instinct")}))
+                const mode=checkMode({state},combatant,"dex",{advantage:knows(combatant,"feral-instinct")})
+                const d20=roller.d20(combatant.srd?.origins?beforeRoll(state,combatant,mode):mode)
                 combatant.initiative = d20 + bonus
                 this.logSetup(state, `[initiative] ${combatant.name}: d20 ${d20} + ${bonus} = ${combatant.initiative}`)
             } else {
@@ -2191,6 +2197,8 @@ class EncounterSimulator {
     }
 
     reactionAttack(state,actor,target,destination=null,weaponOnly=false) {
+        if(target.mobileTargets && target.mobileTurn===(state.srdTurn??0) &&
+            target.mobileTargets.get(actor)===target.id)return null
         if (!canReact(actor) || !this.canAct(actor) || !canTargetUnderConditions(actor,target) ||
             !legal(state,actor,target)) return null
         const before=this.distance(state,actor,target)
@@ -2199,7 +2207,7 @@ class EncounterSimulator {
         let best=null, value=-1
         for (const pair of getOpportunityAttackPairs(actor)) {
             const {action,attack}=pair
-            const reach=getAttackReachFeet(action,attack)
+            const reach=getAttackReachFeet(action,attack)-(state.turn?.actor===actor?0:action.srd?.turnReach??0)
             const leaves=action.srd?.bloodiedDice ? overlaps(state,actor,target) &&
                 (!destination || !overlaps(state,actor,destination)) : before<=reach && after>reach
             if (!leaves || !isActionForSlot(action) ||
@@ -2291,9 +2299,10 @@ class EncounterSimulator {
     standUp(state,actor) {
         if (!hasCondition(actor,"prone") || !this.canAct(actor) || actor.srdIsolated ||
             actor.srdEffects?.some(e=>e.key==="hideous-laughter")) return false
-        const cost=getMovementCells(actor,true,undefined,true)*5/2
+        const speed=getMovementCells(actor,true,undefined,true)*5
+        const cost=Math.min(speed/2,originRule(actor,"rise-safe")?.cost??Infinity)
         const spent=actor.movementSpent ?? 0
-        if (!cost || spent>cost+(actor.movementBonusFeet ?? 0)) return false
+        if (!cost || spent+cost>speed+(actor.movementBonusFeet ?? 0)) return false
         actor.movementSpent=spent+cost
         actor.conditions=actor.conditions.filter(c=>conditionId(c)!=="prone")
         this.emit(state,"stand",actor,{cost})
@@ -3328,6 +3337,8 @@ class EncounterSimulator {
         }
 
         const noRoll=action.srd?.automaticTail && actor.srdHold?.target===target
+        if(actor.srd?.origins)mobileAttack(state,actor,target,ranged)
+        if(!noRoll && (actor.srd?.origins || target.srd?.origins))beforeRoll(state,actor,rollMode,target,action,attackPart)
         const attackRoll = noRoll ? null : roller.d20Result(rollMode)
         let d20 = noRoll ? 0 : attackRoll.value
         let d20Label = noRoll ? "без броска" : describeD20Result(attackRoll)
@@ -3355,7 +3366,8 @@ class EncounterSimulator {
         const rescued=!hit && knows(actor,"stroke-of-luck") && usePool(actor,actor.srd.poolKeys?.["stroke-of-luck"])
         if (rescued) hit=true
         if (hit && srdEvent(ctx,"preventHit",{target,action,attackPart,attackTotal,d20,cover,automatic:noRoll || rescued || automatic()})) hit=false
-        const critical = hit && canCrit && (automatic() || rollMode.criticalOnHit === true)
+        const critical = hit && canCrit && (automatic() || rollMode.criticalOnHit === true) &&
+            !(target.srd?.origins && cancelCritical(ctx,target))
         const rollModeLabel = rollMode.reasons?.length
             ? `; ${describeRollModeLabel(rollMode)}: ${rollMode.reasons.join(", ")}`
             : ""
@@ -3761,7 +3773,10 @@ class EncounterSimulator {
         if (!environmental && !target.engaged) this.involveTarget(state,actor,target,"попадание")
         const ctx = {sim:this,state,actor,roller,roundStats,environmental}
         if (target.srd?.monster?.absorb) absorbHit(ctx,target,action,adjusted?0:damage,parts)
-        const hit = { target, action, damage: adjustedDamage, critical, formDamage: 0, mitigated, parts }
+        const fury=adjustedDamage>0 && actor.srd?.origins?.rules["fury-small"] ?
+            furyBonus(state,actor,target,action,parts?.find(p=>p.amount>0),true):0
+        if(fury)this.log(state,actor.name+" — Ярость мелкого +"+fury)
+        const hit = { target, action, damage: adjustedDamage+fury, critical, formDamage: 0, mitigated, parts }
         const remainder = Math.max(0, srdEvent(ctx, "beforeDamage", hit) ?? adjustedDamage)
         parts=hit.parts
         // Only overflow hits the restored body. The concentration check uses the whole hit.
@@ -3854,6 +3869,10 @@ class EncounterSimulator {
     }
 
     tryRelentlessEndurance(state,target) {
+        if(target.srd?.origins && endure(state,target)){
+            this.log(state,target.name+" — стойкость, осталось хитов "+target.currentHP)
+            return true
+        }
         if (!knows(target,"relentless-endurance") || !usePool(target,target.srd.poolKeys?.["relentless-endurance"])) return false
         target.currentHP=1
         this.log(state,target.name+" — Непоколебимая стойкость, остался 1 хит")
@@ -4049,6 +4068,7 @@ class EncounterSimulator {
         if (state?.options?.useAdvantage!==false) {
             const traits=target.srd?.monster
             mode.advantage ||= !!options.advantage || wardSave(target,options.action) ||
+                !!(target.srd?.origins && saveAdvantage(target,ability,options.action,options.repeatCondition)) ||
                 !!(traits?.magicResistance && magicalCondition(options.action)) ||
                 !!(traits?.duergarResilience && duergarSave(options.action)) ||
                 !!(traits?.sureFooted && (ability==="str" || ability==="dex") &&
@@ -4239,6 +4259,7 @@ class EncounterSimulator {
         const normal=normalRangeFeet(action)
         if (state.options.useAdvantage!==false && normal && impact.distance>normal+.001) mode.disadvantage=true
         if (knows(actor,"lucky")) mode.rerollOne=true
+        if(actor.srd?.origins)beforeRoll(state,actor,mode,impact,action,part)
         return roller.d20(mode)
     }
 
@@ -5090,7 +5111,8 @@ function getAttackRollMode(actor, target, action, attackPart, options = {}, sigh
             disadvantage=true
         }
     }
-    if (actor?.srd?.monster?.sunlight && (sunlight ? sunlight() : worldFor(actor)?.sunlight?.(actor))) {
+    if (actor?.srd?.monster?.sunlight && ((sunlight ? sunlight() : (state?.world??worldFor(actor))?.sunlight?.(actor)) ||
+        originRule(actor,"sunlight") && (state?.world??worldFor(target))?.sunlight?.(target))) {
         disadvantage=true
         reasons.push("Чувствительность к солнечному свету")
     }
@@ -5178,7 +5200,8 @@ function getAttackRollMode(actor, target, action, attackPart, options = {}, sigh
         disadvantage = true
         reasons.push("condition")
     }
-    if (sight ? !sight.seen : hasCondition(actor,"invisible") || hasCondition(target,"blinded")) {
+    if ((sight ? !sight.seen : hasCondition(actor,"invisible") || hasCondition(target,"blinded")) &&
+        !(originRule(target,"alert") && !hasCondition(target,"unconscious"))) {
         advantage = true
         reasons.push("invisible")
     }
@@ -5824,7 +5847,7 @@ function formatHpState(combatant = {}) {
 
 function describeD20Result(result = {}) {
     const rolls = Array.isArray(result.rolls) ? result.rolls : []
-    if (rolls.length >= 2) return `${rolls[0]}/${rolls[1]} keep ${result.value}`
+    if (rolls.length >= 2) return `${rolls.join("/")} keep ${result.value}`
     return String(result.value ?? rolls[0] ?? 0)
 }
 

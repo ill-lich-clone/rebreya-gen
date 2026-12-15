@@ -1,3 +1,5 @@
+import {beforeRoll,saveAdvantage,improveRoll,surpriseDamage,criticalDice} from "../origins/rolls.mjs"
+import {originReduction,witnessDeath} from "../origins/defenses.mjs"
 import {repeatMelody} from "./harpy-song.mjs"
 import {antimagicAt} from "../scene/space-guards.mjs"
 import {guardianShield,boundGuardian} from "./monster-support.mjs"
@@ -69,6 +71,7 @@ function mode(ctx, phase, { target, action, mode, ability, caster, repeatConditi
     if (knows(actor,"lucky")) mode.rerollOne=true
     if (state.options.useAdvantage === false) return
     if (phase === "saveMode") {
+        if(actor.srd?.origins && saveAdvantage(actor,ability,action,repeatCondition))mode.advantage=true
         if (actor.srd?.monster?.duergarResilience && duergarSave(action,repeatCondition)) mode.advantage=true
         if (wardSave(actor,action) || keyOf(action)==="entangle" && knows(actor,"lands-stride")) mode.advantage=true
         if ((actor.srd?.monster?.magicResistance || knows(actor,"gnome-cunning") &&
@@ -103,6 +106,7 @@ function mode(ctx, phase, { target, action, mode, ability, caster, repeatConditi
              srdRule(keyOf(action))?.condition==="frightened" ||
              ["fear","intimidating-presence","phantasmal-killer","weird"].includes(keyOf(action)))) mode.advantage=true
         if (!mode.advantage && countercharmSave(ctx,actor,action,repeatCondition)) mode.advantage=true
+        if(ctx.roller && actor.srd?.origins)beforeRoll(state,actor,mode)
         return
     }
     if (actor.srd?.monster?.fireAversion && effect(actor,"fire-aversion")) mode.disadvantage=true
@@ -229,6 +233,7 @@ function hitParts(ctx, details) {
         if (rite && !antimagicAt(state,actor) && !antimagicAt(state,target)) add(rite.formula,"radiant")
     }
     const turn = state.srdTurn ?? 0
+    if(actor.srd?.origins)surpriseDamage(ctx,target,add)
     if (curseDamage(actor,target)) add("1d8","necrotic")
     const slayer=foeSlayer(ctx,target)
     if (slayer) add(slayer)
@@ -242,10 +247,11 @@ function hitParts(ctx, details) {
         actor.turnRiderUses[key]="srd-"+turn
         add(dice+"d"+sides,type)
     })
-    if (!ranged && critical && (knows(actor,"brutal-critical") || knows(actor,"savage-attacks"))) {
+    const extraDice=critical && actor.srd?.origins ? criticalDice(actor):0
+    if (critical && (extraDice || !ranged && (knows(actor,"brutal-critical") || knows(actor,"savage-attacks")))) {
         const sides = /d(\d+)/i.exec(attackPart.damageParts?.[0]?.formula || attackPart.damageFormula || "")?.[1]
         const brutal=knows(actor,"brutal-critical") ? 1+[13,17].filter(n=>level(actor,"barbarian")>=n).length : 0
-        const count=brutal+Number(knows(actor,"savage-attacks"))
+        const count=extraDice+(ranged?0:brutal+Number(knows(actor,"savage-attacks")))
         if (sides) {
             // Extra dice granted specifically on a critical are not doubled a second time.
             let rolled = 0
@@ -294,6 +300,7 @@ function beforeDamage(ctx, details) {
         const {multiplier,reduction}=mitigate(ctx,details)
         value=Math.floor((value-reduction)*multiplier)
     }
+    if(target.srd?.origins)value=originReduction(ctx,details,value)
     if (target.srdHold?.smother) {
         const grip=target.srdHold
         value=transferHalf(ctx,details,value,grip.target,grip.action.srd.transfer)
@@ -404,6 +411,11 @@ function savingThrow(ctx, phase, details) {
         missing -= roller.die(10)
         if (details.result) details.result.total=dc-missing
         if (missing<=0) return true
+    }
+    if(actor.srd?.origins){
+        missing-=improveRoll(ctx,actor,missing,"save",ability)
+        if(details.result && Number.isFinite(missing))details.result.total=dc-missing
+        if(missing<=0)return true
     }
     if (ability==="dex" && actor.srd?.wards?.evasionRing && evade(ctx)) return true
     if (ability!=="death" && 20+bonus<dc) return legendarySave(ctx)
@@ -665,6 +677,7 @@ export function srdEvent(ctx, phase, details = {}) {
     if (phase==="teleport") return canExitCage({...ctx,event:srdEvent},actor,details.position)
     if (phase==="absent") return expireAbsent({...ctx,event:srdEvent})
     if (phase==="drop") {
+        if(actor.dead)witnessDeath(ctx)
         if (actor.srdSong) actor.srdSong.stop()
         if (actor.dead && actor.srdLured) detach(ctx,actor.srdLured)
         if (state.srdLeaders?.has(actor)) detach(ctx,effect(actor,"leadership"))
@@ -744,6 +757,7 @@ export function srdEvent(ctx, phase, details = {}) {
         const margin = details.margin + bonus
         if (inspiration && (details.margin == null || (margin<0 && -margin<=bardDie(inspiration.actor))))
             bonus += chance(ctx,actor,"bardic-inspiration")
+        if(actor.srd?.origins && details.margin+bonus<0)bonus+=improveRoll(ctx,actor,-details.margin-bonus,"attack")
         const hitBy = details.margin + bonus
         return bonus - cuttingWords(ctx,target,hitBy)
     }

@@ -1,0 +1,160 @@
+import {originById,resolveParts} from "./selection.mjs"
+import {featById} from "./feats.mjs"
+import {mainRaces,mainSource,originReference} from "./registry.mjs"
+import {maximumUses} from "./documents.mjs"
+import {projectOrigins} from "./projection.mjs"
+
+const sameFeatures=new Set(["brave","dwarven-resilience","fey-ancestry","lucky","savage-attacks",
+    "halfling-nimbleness","naturally-stealthy","no-sleep","alert","grappler","cunning-action","relentless-endurance"])
+const workerChoices=new Set(["weaponKit","favoredEnemy-1","favoredEnemy-6","favoredEnemy-14","dragonAncestor","fiendishResilience"])
+const abilityIds=["str","dex","con","int","wis","cha"]
+const read=item=>item?.flags?.["rebreya-gen"]?.origin
+export function isOriginFeature(item){
+    if(item.type!=="feat")return false
+    const flag=read(item)
+    if(flag)return flag.role==="trait"||flag.role==="feat"
+    const source=mainSource(item)
+    return !!source && (!source.row.status || source.row.status==="active")
+}
+const id=item=>item?.id??item?._id
+const imported=x=>x?.contents??(Array.isArray(x)?x:Array.from(x?.values?.()??[]))
+const validId=x=>typeof x==="string" && /^[a-zA-Z0-9_-]{1,64}$/.test(x)
+const note=(fighter,text)=>{if(!fighter.warnings.includes(text))fighter.warnings.push(text)}
+function selectedParts(row,key,answers,level){
+    const pick=(id,label,options)=>options.find(o=>o.id===answers?.[id])?.id??options[0].id
+    const defer=[]
+    const parts=resolveParts(row,key,pick,level,{defer})
+    for(const {choice,key} of defer){
+        const selected=choice.options.find(o=>o.id===answers?.[key])
+        if(selected)parts.push(selected)
+    }
+    return parts
+}
+
+function generated(doc,items,raceDoc,level) {
+    const meta=read(doc),stamp=read(raceDoc)
+    if(!meta || !stamp || stamp.role!=="race" || meta.parent!==id(raceDoc) ||
+        meta.id!==stamp.id || meta.source!==stamp.source)return
+    const race=originById.get(stamp.id)
+    const hero=doc.flags?.["rebreya-gen"]?.hero,answers=hero?.choices
+    if(!race || answers?.race!==race.id || answers.originSource!==stamp.source ||
+        stamp.source!==(race.book?"dndsu":"rebreya"))return
+    const selected=selectedParts(race,race.id,answers,level)
+    const rows=[{root:race,item:raceDoc,parts:[race]}]
+    const seen=new Set()
+    for(const item of items){
+        const f=read(item)
+        if(!f || item.type!=="feat" || item.disabled===true || f.id!==race.id ||
+            f.source!==stamp.source || f.parent!==id(raceDoc))continue
+        const key=f.role+":"+f.part
+        if(seen.has(key))continue
+        if(f.role==="trait"){
+            const part=selected[f.part]
+            if(!part || !Number.isInteger(f.part) || part.id!==f.grant)continue
+            rows.push({root:race,item,parts:[part]})
+        }else if(f.role==="feat" && stamp.source==="rebreya"){
+            const root=featById.get(f.featId)
+            if(!root || root.id!==f.grant || !Number.isInteger(f.level) || f.level<1 || f.level>level ||
+                (root.requires?.level??1)>f.level || root.status!=="active" ||
+                root.requires?.races && !root.requires.races.includes(race.mainId))continue
+            const slot=({culture:"culture",human:"human-feat",minor:"minor-"+f.level,
+                asi:"improvement-"+f.level,background:"background-feat",style:"style-"+f.level})[f.cost]
+            if(!slot || !(slot==="culture"?[answers["culture-1"],answers["culture-2"]].includes(root.id):answers[slot]===root.id))continue
+            const options=resolveParts(root,root.id,null,level,{replay:f.decisions??{}})
+            rows.push({root,item,parts:options,taken:f.level,attribute:f.ability})
+        }else continue
+        seen.add(key)
+    }
+    return {race,source:stamp.source,rows}
+}
+
+function fromMain(items,raceDoc,level,fighter){
+    const race=mainSource(raceDoc??{})?.row
+    const rows=race?[{root:race,item:raceDoc,parts:[race]}]:[]
+    const found=new Map()
+    for(const item of items){
+        if(item.type!=="feat" || item.disabled===true)continue
+        const source=mainSource(item)
+        if(!source)continue
+        const {row,kind}=source
+        if(row.status && row.status!=="active"){
+            note(fighter,row.name+" · архивная или незавершённая запись, сохранены только свойства листа")
+            continue
+        }
+        if(row.at>level || row.requires?.level>level)continue
+        if(kind==="raceFeature" && raceDoc && row.raceId!==race?.mainId)continue
+        if(kind==="feat" && row.requires?.races && !row.requires.races.includes(race?.mainId))continue
+        if((found.get(row)??0)>=(row.limit??1))continue
+        found.set(row,(found.get(row)??0)+1)
+        const parts=[row]
+        // Missing choices on older sheets never select the first option implicitly.
+        const choice=item.flags?.["rebreya-main"]?.choices
+        for(const c of row.choices??[]){
+            const p=c.options.find(p=>p.id===choice?.[c.id])
+            if(p && (p.at??1)<=level)parts.push(p)
+            else if(!c.options.every(o=>o.packId))note(fighter,row.name+" · нужен выбор варианта на листе")
+        }
+        rows.push({root:kind==="raceFeature"?mainRaces.get(row.raceId):row,item,parts,
+            attribute:item.flags?.["rebreya-main"]?.ability})
+    }
+    return rows.length?{race,source:"rebreya",rows}:null
+}
+
+function remaining(item,maximum) {
+    const uses=item.system?.uses??{}
+    const spent=Math.max(0,Math.trunc(Number(uses.spent)||0))
+    const value=uses.value
+    if(value!=null && value!=="" && Number.isFinite(Number(value)) && (Number(uses.max)>0 || uses.max && !Number.isFinite(Number(uses.max))))
+        return Math.max(0,Math.min(maximum,Math.trunc(Number(value))))
+    return Math.max(0,maximum-spent)
+}
+
+function install(fighter,rule){
+    const {srd}=fighter
+    if(sameFeatures.has(rule.key) || rule.key==="gnome-cunning" && !rule.spellsOnly)srd.features[rule.key]=true
+    if(rule.key==="relentless-endurance")srd.poolKeys[rule.key]=rule.resource
+    if(rule.key==="nimble-escape")(srd.monster??={}).nimbleEscape=true
+    if(rule.key==="alert" && rule.preventSurprise && fighter.currentHP>0 && !fighter.conditions.some(c=>c.id==="unconscious"))
+        fighter.conditions=fighter.conditions.filter(c=>c.id!=="surprised")
+}
+
+export function prepareOrigins(doc,fighter,items=imported(doc.items),Action){
+    if(fighter.srd?.origins || !items.length)return fighter
+    const raceDoc=items.find(i=>i.type==="race")
+    const level=fighter.level||1
+    const result=read(raceDoc)?generated(doc,items,raceDoc,level):fromMain(items,raceDoc,level,fighter)
+    if(!result)return fighter
+    const {source,race,rows}=result
+    const srd=fighter.srd??={features:{},poolKeys:{},classes:{},choices:{}}
+    const rules={}
+    srd.origins={id:race?.id??"main",source,rules}
+    for(const name of Object.keys(srd.choices??{}))
+        if(!workerChoices.has(name))delete srd.choices[name]
+    const removed=new Set(rows.flatMap(x=>x.parts.flatMap(p=>p.removeEffects??[])))
+    for(const [n,{item,parts,root,taken=1,attribute}] of rows.entries()){
+        const owner=validId(id(item))?id(item):"row-"+n
+        for(const part of parts){
+            if(part.naturalAC)srd.origins.naturalAC=part.naturalAC
+            for(const [i,e] of (part.effects??[]).entries()){
+                if(removed.has(e.key))continue
+                const ref=originReference(part,i,root)
+                if(!ref)continue
+                const rule={...e,ref,owner,taken}
+                if(abilityIds.includes(attribute))rule.attribute=attribute
+                if(e.uses){
+                    const key=rule.resource="origin:"+(e.pool??owner)
+                    const maximum=maximumUses(e,level,doc.system?.abilities??{})
+                    const rest=remaining(item,maximum)
+                    fighter.pools[key]=Math.min(fighter.pools[key]??rest,rest)
+                }
+                ;(rules[e.key]??=[]).push(rule)
+                install(fighter,rule)
+            }
+        }
+    }
+    projectOrigins(doc,fighter,raceDoc,items,Action)
+    if(read(raceDoc)){
+        for(const message of read(doc).notes??[])if(typeof message==="string")note(fighter,message)
+    }
+    return fighter
+}

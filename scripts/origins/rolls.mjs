@@ -1,0 +1,123 @@
+import {active,canReact,canSee,has,nearby,takeReaction} from "../srd/core.mjs"
+import {magicalCondition} from "../srd/movement-effects.mjs"
+import {srdRule} from "../srd/rules.mjs"
+import {charged,expend,originRule,originRules,originAmount} from "./rules.mjs"
+
+const controls={fear:"frightened","hypnotic-pattern":"charmed","modify-memory":"charmed",
+    "phantasmal-killer":"frightened",weird:"frightened","intimidating-presence":"frightened",sleep:"sleep"}
+
+export function saveAdvantage(actor,ability,action,repeat){
+    if(!actor.srd?.origins)return false
+    const key=action?.srd?.key || action?.srd?.origin
+    const spell=action?.tags?.includes("spell") || action?.srd?.spellEffect
+    const condition=repeat || action?.conditionPayload?.id || action?.srd?.control || controls[key] || (key && srdRule(key)?.condition)
+    return !!(ability==="death" && originRule(actor,"death-advantage") ||
+        originRules(actor,"save-advantage").some(r=>r.abilities.includes(ability)) ||
+        originRules(actor,"mental-discipline").some(r=>r.conditions.includes(condition)) ||
+        originRules(actor,"magic-resistance").some(r=>r.spellsOnly?spell:magicalCondition(action)) ||
+        spell && originRule(actor,"gnome-cunning") && ["int","wis","cha"].includes(ability) ||
+        originRule(actor,"illusion-save") && (action?.srd?.school==="ill" || action?.tags?.includes("illusion")))
+}
+
+function skillApplies(actor,rule,skill){
+    return rule.skills?.includes(skill) || rule.proficient && actor.srd?.skills?.[skill]?.proficient ||
+        rule.selected && actor.srd.origins.expertise?.includes(skill)
+}
+
+export function checkAdvantage(actor,ability,opts) {
+    return !!(ability==="str" && originRule(actor,"strength-advantage") ||
+        opts.skill==="ath" && opts.activity==="grapple" && originRule(actor,"grapple-bonus") ||
+        originRules(actor,"skill-advantage").some(r=>!r.uses && skillApplies(actor,r,opts.skill)))
+}
+
+export function checkExtra(ctx,actor,ability,opts,mode) {
+    let bonus=0
+    const {skill}=opts
+    for(const rule of originRules(actor,"ability-check"))
+        if(rule.ability===ability)bonus+=originAmount(actor,rule.bonus,rule)
+    if(skill){
+        for(const rule of originRules(actor,"flat-skill"))
+            if(skillApplies(actor,rule,skill))bonus+=originAmount(actor,rule.bonus,rule)
+        for(const rule of originRules(actor,"expertise-die"))
+            if(skillApplies(actor,rule,skill))bonus+=ctx.roller.die(rule.die)
+        if(ctx.state.options.useAdvantage!==false && !mode.advantage){
+            const rule=originRules(actor,"skill-advantage").find(r=>r.uses && skillApplies(actor,r,skill) && charged(actor,r))
+            if(expend(actor,rule))mode.advantage=true
+        }
+    }
+    return bonus
+}
+
+// Roll-changing resources are shared across attack rolls, saves and checks.
+// Never pay for a roll when the best possible bonus still misses.
+export function improveRoll(ctx,actor,missing,kind,ability){
+    if(!(missing>0) || !Number.isFinite(missing) || !actor.srd?.origins)return 0
+    let added=0
+    const face=originRule(actor,"saving-face")
+    if(charged(actor,face) && missing<=face.cap){
+        let nearbyAllies=0
+        for(const ally of ctx.state.combatants){
+            if(ally!==actor && actor.team===ally.team && ally.engaged!==false && !ally.dead &&
+                nearby(ctx,actor,ally,30) && canSee(ctx,actor,ally))nearbyAllies++
+            if(nearbyAllies>=face.cap)break
+        }
+        if(nearbyAllies>=missing && expend(actor,face))return nearbyAllies
+    }
+    const foot=originRule(actor,"lucky-footwork")
+    if(kind==="save" && ability==="dex" && foot && missing<=foot.die && actor.speed>0 &&
+        !has(actor,"grappled") && !has(actor,"restrained") && active(ctx,actor) && canReact(actor) && takeReaction(actor))
+        added+=ctx.roller.die(foot.die)
+    const precise=originRule(actor,"precision-die")
+    if(added<missing && charged(actor,precise) && missing-added<=precise.die && expend(actor,precise))
+        added+=ctx.roller.die(precise.die)
+    return added
+}
+
+export function criticalDice(actor) {
+    let dice=0
+    for(const rule of originRules(actor,"critical-dice"))
+        dice+=rule.count+(rule.stages?.filter(n=>n<=actor.level).length??0)
+    return dice
+}
+
+export function surpriseDamage({actor,state},target,add){
+    const rule=originRule(actor,"surprise-attack")
+    if(!rule || target.turns>0 || target.team===actor.team)return
+    if(rule.mode==="surprised"){
+        if(actor.originSurpriseUsed || !has(target,"surprised"))return
+        actor.originSurpriseUsed=true
+    }
+    if(rule.mode==="once-per-target"){
+        if(target.originSurpriseUntil>state.round)return
+        target.originSurpriseUntil=state.round+10
+    }
+    add(rule.dice)
+}
+
+// Called just before the dice are rolled. The AI's many forecasts are pure.
+export function beforeRoll(state,actor,mode,target,action,part){
+    if(state.options.useAdvantage===false || mode.autoFail)return mode
+    const r=actor.srd?.origins?.rules
+    if(r && !mode.advantage && (r["human-determination"] || r["luck-points"]) &&
+        (expend(actor,r["human-determination"]?.[0]) || expend(actor,r["luck-points"]?.[0])))mode.advantage=true
+    if(!target)return mode
+    if(!mode.disadvantage && actor.team!==target.team && expend(target,originRule(target,"luck-points")))mode.disadvantage=true
+    const precision=r?.["elven-accuracy"]?.[0]
+    if(precision && mode.advantage && !mode.disadvantage){
+        const ability=part?.tags?.find(isAbility) ?? action.tags?.find(isAbility) ?? action.srd?.castAbility
+        if(precision.abilities.includes(ability))mode.heroic=true
+    }
+    return mode
+}
+const isAbility=t=>t==="str"||t==="dex"||t==="int"||t==="wis"||t==="cha"||t==="con"
+
+export function mobileAttack(state,actor,target,ranged){
+    const mobile=originRule(actor,"mobile")
+    if(!mobile || ranged && !mobile.allAttacks)return
+    const turn=state.srdTurn??0
+    if(!actor.mobileTargets || actor.mobileTurn!==turn){
+        actor.mobileTurn=turn
+        actor.mobileTargets=new Map()
+    }
+    actor.mobileTargets.set(target,actor.id)
+}

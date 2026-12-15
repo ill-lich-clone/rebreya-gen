@@ -33,7 +33,7 @@ export function suppressed(target,id,incoming=false) {
             target.srdEffects?.some(e=>["hypnotic-pattern","modify-memory","luring-song"].includes(e.key) &&
                 c.sourceCombatantId===e.actorId && c.sourceActionId===e.action.id))
     }
-    if (id==="surprised" && effect(target,"foresight")) return true
+    if (id==="surprised" && (effect(target,"foresight") || knows(target,"alert") && target.currentHP>0 && !has(target,"unconscious"))) return true
     if (id==="charmed" && effect(target,"mind-blank") || id==="frightened" && effect(target,"heroism")) return true
     if (id!=="charmed" && id!=="frightened") return false
     if (!incoming && target.conditions?.some(c=>c.id===id && c.calmId) &&
@@ -341,7 +341,7 @@ export function save(ctx, target, ability, dc = ctx.action?.saveDC, options = {}
 }
 
 export function protectedFromControl(ctx,target,id) {
-    if (id==="surprised" && effect(target,"foresight")) return true
+    if (id==="surprised" && (effect(target,"foresight") || knows(target,"alert") && target.currentHP>0 && !has(target,"unconscious"))) return true
     if (id!=="frightened" && id!=="charmed") return false
     if (ctx.actor && knows(target,"natures-ward") && (ctx.actor.srd?.feySpirit || ["fey","elemental"].includes(kind(ctx.actor)))) return true
     if (ctx.actor && warded(target) && extraplanar(ctx.actor)) return true

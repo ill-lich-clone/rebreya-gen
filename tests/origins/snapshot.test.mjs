@@ -1,0 +1,243 @@
+import test from "node:test"
+import assert from "node:assert/strict"
+
+import {FoundryActorAdapter as Adapter} from "../../scripts/foundry-actor-adapter.mjs"
+import {CombatantModel,CombatActionModel,EncounterSimulator,DiceRoller,SimulationState} from "../../scripts/combat-simulator.mjs"
+import {readPreset} from "../../scripts/combat/preset.mjs"
+import {prepareOrigins} from "../../scripts/origins/snapshot.mjs"
+import {originRule} from "../../scripts/origins/rules.mjs"
+import {TestActor} from "../heroes/test-actor.mjs"
+import {readPacks,heroPackMap,packDirectory} from "../heroes/srd-fixture.mjs"
+import {loadHeroCatalog,buildHero} from "../../scripts/heroes/hero-factory.mjs"
+import {rebreyaRaces} from "../../scripts/origins/rebreya.mjs"
+import {featByHeading} from "../../scripts/origins/feats.mjs"
+import {before,after} from "node:test"
+import {existsSync} from "node:fs"
+const run=existsSync(packDirectory)?test:test.skip
+const race=rebreyaRaces.find(r=>r.mainId==="гоблины")
+let catalog
+before(async()=>{
+    if(!existsSync(packDirectory))return
+    globalThis.CONFIG={Actor:{documentClass:TestActor}}
+    globalThis.game={user:{isGM:true},system:{id:"dnd5e"},packs:heroPackMap(await readPacks())}
+    catalog=await loadHeroCatalog()
+})
+after(()=>{delete globalThis.game;delete globalThis.CONFIG})
+const raw=(key,extra={},classId="fighter",level=5)=>buildHero(catalog,{classId,level,choices:{
+    originSource:key.startsWith("dndsu-")?"dndsu":"rebreya",race:key,...extra}})
+const importHero=doc=>Adapter.fromActor(doc,{team:"party",trial:true})
+function duel(fighter,size=2,options={}){
+    const actor=fighter.cloneForRun()
+    const target=new CombatantModel({id:"target",team:"enemy",maxHP:120,AC:10,srd:{sizeRank:size,features:{},poolKeys:{}}})
+    const combatants=[actor,target],sim=new EncounterSimulator({combatants,options})
+    const state=new SimulationState({combatants,options:sim.options,rng:()=>.55})
+    state.round=1
+    state.srdTurn=1
+    const roller=new DiceRoller(()=>.55),roundStats=sim.createRoundStats(state)
+    const hit=(extra={},amount=10)=>{
+        const before=target.currentHP
+        sim.applyDamage(state,actor,target,{name:"Проверка",type:"attack",tags:["weaponAttack","mwak"],
+            damageType:"slashing",...extra},amount,roundStats,{roller})
+        return before-target.currentHP
+    }
+    return {actor,target,state,roller,sim,roundStats,hit}
+}
+function fromMain(items,more={}){
+    return {id:"sample",name:"Местный",type:"character",items,
+        system:{details:{level:5},traits:{size:"sm",dr:{value:["fire"]}},
+            attributes:{hp:{value:54,max:54},ac:{value:17},init:{total:6},prof:3,movement:{walk:30}}},
+        ...more}
+}
+const main=(kind,data,uses={})=>({name:"Переименован",id:"main"+kind,type:kind==="race"?"race":"feat",
+    flags:{"rebreya-main":{managed:true,sourceType:kind,...data}},system:{uses}})
+const fury=race.features.find(p=>p.effects?.some(e=>e.key==="fury-small"))
+const goblin=()=>main("race",{raceId:race.mainId})
+const rush=(uses={max:"@prof",spent:2})=>main("raceFeature",{raceId:race.mainId,featureId:fury.mainId},uses)
+
+run("the three goblins really deal level, PB and twice PB, with different local pools",async()=>{
+    const damage=[],left=[]
+    for(const id of ["dndsu-166","dndsu-294",race.id]){
+        const doc=await raw(id)
+        const item=doc.items.find(i=>i.name==="Ярость мелкого")
+        const before=structuredClone(item.system.uses)
+        const source=importHero(doc)
+        const rule=originRule(source,"fury-small")
+        assert.ok(rule && source.srd.origins.id===id)
+        const c=duel(source)
+        damage.push(c.hit()-10)
+        left.push(c.actor.pools[rule.resource])
+        assert.equal(c.hit(),10)
+        c.state.srdTurn++
+        assert.equal(c.hit({},0),0)
+        assert.equal(c.hit({type:"save",tags:["spell"]}),10+(id==="dndsu-166"?0:damage.at(-1)))
+        const peer=duel(source,1)
+        assert.equal(peer.hit(),10)
+        assert.equal(peer.hit({environmental:true}),10)
+        assert.deepEqual(item.system.uses,before)
+        assert.equal(source.pools[rule.resource],id==="dndsu-166"?1:3)
+        assert.equal(peer.actor.pools[rule.resource],source.pools[rule.resource])
+        assert.ok(source.srd.monster?.nimbleEscape)
+    }
+    assert.deepEqual(damage,[5,3,6])
+    assert.deepEqual(left,[0,2,2])
+})
+run("switching subrace, deleting a grant, or importing without a validated parent gives no rider",async()=>{
+    const reduced=importHero(await raw("dndsu-166",{"dndsu-166-variant":"dankwood"}))
+    assert.ok(!originRule(reduced,"fury-small"))
+    const doc=await raw("dndsu-294")
+    const feature=doc.items.find(i=>i.name==="Ярость мелкого")
+    feature.flags["rebreya-gen"].origin.parent="stale"
+    assert.ok(!originRule(importHero(doc),"fury-small"))
+    doc.items=doc.items.filter(i=>i!==feature)
+    assert.ok(!originRule(importHero(doc),"fury-small"))
+})
+test("known Main identity is required, uses persist and existing AC, initiative and HP are not applied twice",()=>{
+    const alert=main("feat",{featId:featByHeading.get(671).id})
+    const doc=fromMain([goblin(),rush(),alert])
+    const before=structuredClone(doc)
+    const hero=importHero(doc),key=originRule(hero,"fury-small").resource
+    assert.ok(originRule(hero,"alert"))
+    assert.deepEqual([hero.AC,hero.maxHP,hero.initiativeBonus,hero.pools[key]],[17,54,6,1])
+    assert.deepEqual(hero.resistances,["fire"])
+    prepareOrigins(doc,hero)
+    assert.deepEqual([hero.AC,hero.maxHP,hero.initiativeBonus,hero.pools[key]],[17,54,6,1])
+    const fight=duel(hero)
+    assert.equal(fight.hit(),16)
+    fight.state.srdTurn++
+    assert.equal(fight.hit(),10)
+    assert.equal(importHero(doc).pools[key],1)
+    assert.deepEqual(doc,before)
+    const ch=main("race",{raceId:"люди"})
+    for(const rejected of [[goblin(),{type:"feat",name:"Ярость мелкого",system:{identifier:fury.id}}],
+        [ch,rush()],[goblin(),main("raceFeature",{raceId:"орки",featureId:fury.mainId})],
+        [goblin(),{type:"feat",_stats:{compendiumSource:"Compendium.world.random.Item."+fury.packId},system:{}}]]){
+        assert.ok(!originRule(importHero(fromMain(rejected)),"fury-small"))
+    }
+})
+test("known world UUID, level and capped, partially spent or exhausted resources survive import",()=>{
+    const item={type:"feat",id:"embedded",name:"Вариант",_stats:{
+        compendiumSource:"Compendium.world.rebreya-race-features.Item."+fury.packId},system:{uses:{value:0,spent:3,max:3}}}
+    const fighter=importHero(fromMain([goblin(),item]))
+    const r=originRule(fighter,"fury-small")
+    assert.ok(r)
+    assert.equal(fighter.pools[r.resource],0)
+    assert.equal(duel(fighter).hit(),10)
+})
+test("preset accepts only recognized rule references and canonical effect parameters",()=>{
+    const hero=importHero(fromMain([goblin(),rush()]))
+    const encoded=JSON.stringify({version:2,combatants:[hero],options:{}})
+    const restore=(edit)=>{
+        const data=JSON.parse(encoded)
+        edit?.(data.combatants[0].srd.origins)
+        return new CombatantModel(readPreset(JSON.stringify(data),true).combatants[0])
+    }
+    assert.equal(duel(restore()).hit(),16)
+    for(const change of [o=>o.id="forged",o=>o.rules["fury-small"][0].amount="100d100",
+        o=>o.rules["fury-small"][0].resource="spell1",o=>o.rules["fury-small"]=null,
+        o=>o.rules["fury-small"][0].owner="unrelated",o=>o.rules["fury-small"].push(o.rules["fury-small"][0]),o=>o.expertise="ath",
+        o=>o.rules["custom"]=[],o=>o.rules["fury-small"][0].ref="untrusted"]){
+        assert.throws(()=>restore(change),/Некорректные данные/)
+    }
+    const old=readPreset(JSON.stringify({combatants:[{team:"enemy",name:"старый"}]}),true)
+    assert.equal(old.combatants[0].name,"старый")
+})
+
+run("name matching never turns Fury of the Small into rage, including on a barbarian",async()=>{
+    for(const cls of ["fighter","barbarian"])for(const id of [race.id,"dndsu-166","dndsu-294"]){
+        const hero=importHero(await raw(id,{},cls))
+        assert.ok(!hero.actions.some(a=>a.name==="Ярость мелкого"))
+        assert.equal(hero.actions.filter(a=>a.effect?.kind==="rage").length,Number(cls==="barbarian"),cls+" "+id)
+    }
+})
+run("armor, initiative, movement, vision and attacks reach the imported SRD simulation with no duplicate source bonus",async()=>{
+    const feat=n=>featByHeading.get(n).id
+    const base=await raw(race.id,{"background-feat":feat(671),"style-1":feat(2753)})
+    const h=importHero(base)
+    assert.equal(h.initiativeBonus,h.abilityMods.dex+3)
+    const prepared=await raw(race.id,{"background-feat":feat(671)})
+    prepared.system.attributes.init.total=prepared.system.abilities.dex.mod+3
+    assert.equal(importHero(prepared).initiativeBonus,h.initiativeBonus)
+    const normal=importHero(await raw(race.id))
+    const damage=f=>f.actions.find(a=>a.name.includes("Longsword")).averageDamage
+    assert.equal(damage(h)-damage(normal),4)
+    const archer=importHero(await raw(race.id,{"style-1":feat(2765)}))
+    const bow=f=>f.actions.find(a=>a.name.includes("Longbow"))
+    assert.equal(bow(archer).attackBonus-bow(normal).attackBonus,1)
+    assert.equal(bow(archer).attacks[0].attackBonus-bow(normal).attackBonus,1)
+    assert.equal(importHero(await raw("dndsu-184")).AC,19)
+    assert.equal(importHero(await raw("dndsu-92",{},"wizard")).movement.fly,50)
+    assert.equal(importHero(await raw("dndsu-92")).movement.fly,0)
+    assert.equal(importHero(await raw(race.id,{"style-1":feat(2767)})).senses.blindsight,10)
+    assert.equal(normal.srd.origins.armor,"heavy")
+})
+run("High elf slot and source expansions are real spending pools, owned by neither a fighter nor a pact caster",async()=>{
+    const key=rebreyaRaces.find(r=>r.mainId==="высшие-эльфы").id
+    for(const [level,circle,expected] of [[1,1,3],[3,1,5],[5,2,4],[20,8,2]]){
+        const actor=await raw(key,{},"wizard",level)
+        const pool=actor.system.spells["spell"+circle]
+        assert.equal(pool.override,expected)
+        const h=importHero(actor)
+        assert.deepEqual([h.spellSlots[circle].max,h.spellSlots[circle].value],[expected,expected])
+        actor.system.spells["spell"+circle].value--
+        assert.equal(importHero(actor).spellSlots[circle].value,expected-1)
+    }
+    const expanded=await raw(key,{"improvement-4":featByHeading.get(1802).id,
+        "improvement-8":featByHeading.get(1802).id},"wizard",8)
+    assert.equal(expanded.system.spells.spell1.value,5)
+    assert.equal(expanded.system.spells.spell2.value,4)
+    assert.equal(expanded.system.spells.spell3.value,4)
+    for(const cls of ["fighter","warlock"]){
+        const actor=await raw(key,{},cls,5)
+        assert.ok(!actor.system.spells.spell1.value)
+    }
+})
+run("limited hexblood spell always spends exactly one innate cast or a slot, no free unlimited mark",async()=>{
+    const hero=importHero(await raw("dndsu-192",{},"wizard"))
+    const options=hero.actions.filter(a=>a.effect?.kind==="hex")
+    assert.equal(options.length,2)
+    const limited=options.find(a=>!a.requiresSpellSlot)
+    const slot=options.find(a=>a.requiresSpellSlot)
+    assert.equal(limited.actionSlot,"bonus")
+    assert.equal(limited.costs[0].remaining,1)
+    assert.ok(slot.consumesSpellSlot && !slot.costs.length)
+    const sim=new EncounterSimulator({combatants:[hero]})
+    sim.consumeAction(hero,limited)
+    assert.equal(hero.pools[limited.costs[0].key],0)
+    assert.equal(hero.spellSlots[1].value,4)
+    assert.equal(sim.isActionAvailable(limited,sim.options,hero),false)
+})
+run("replaying a preset and a second seeded run preserves the party resources and result",async()=>{
+    const hero=importHero(await raw(race.id,{},"fighter"))
+    hero.position={x:0,y:0}
+    const foe=Adapter.fromManualRow({name:"Соперник",id:"foe",attackBonus:6,maxHP:54,damageFormula:"1d10+4",ac:14},"enemy")
+    foe.position={x:1,y:0}
+    const payload={version:2,combatants:[hero,foe],options:{seed:"origins",maxRounds:6}}
+    const snapshot=JSON.stringify(payload)
+    const sim=new EncounterSimulator(payload)
+    const run=sim=>{
+        const r=sim.runOnce(0)
+        return [r.winner,r.rounds,r.party.map(x=>x.hp),r.enemies.map(x=>x.hp)]
+    }
+    const expected=run(sim)
+    assert.deepEqual(run(sim),expected)
+    assert.deepEqual(run(new EncounterSimulator(readPreset(snapshot,true))),expected)
+    assert.equal(JSON.stringify(payload),snapshot)
+})
+
+test("a hybrid missing a canonical parent retains its exact Main traits and has no inferred siblings",()=>{
+    const f=importHero(fromMain([rush()]))
+    assert.ok(originRule(f,"fury-small"))
+    assert.equal(Object.keys(f.srd.origins.rules).length,1)
+    assert.ok(readPreset(JSON.stringify({combatants:[f]}),true))
+})
+test("a preset cannot give a goblin a forged extended reach",()=>{
+    const hero=importHero(fromMain([goblin(),rush()]))
+    hero.actions=[strikeForPreset()]
+    function strikeForPreset(){
+        return new CombatActionModel({name:"удар",id:"m",type:"attack",tags:["melee"],reach:10,srd:{turnReach:5}})
+    }
+    const save=()=>readPreset(JSON.stringify({combatants:[hero]}),true)
+    assert.throws(save,/Некорректные данные/)
+    delete hero.actions[0].srd.turnReach
+    assert.ok(save())
+})

@@ -1,3 +1,4 @@
+import {beforeRoll,checkAdvantage,checkExtra,improveRoll} from "../origins/rolls.mjs"
 import {armorRollPenalty} from "../combat/equipped.mjs"
 import {stealthBenefit} from "./stealth-items.mjs"
 import { adjustDamageForTraits } from "../combat/damage-traits.mjs"
@@ -77,7 +78,7 @@ export function checkMode(ctx,actor,ability,opts={}) {
     const fear=has(actor,"frightened") && visibleFearSource(ctx.state,ctx.sim,actor)
     return {
         ...(rerollOne && {rerollOne}),
-        advantage:!!(opts.advantage || opts.skill==="ste" && ability==="dex" && stealthBenefit(actor,opts) ||
+        advantage:!!(opts.advantage || actor.srd?.origins && checkAdvantage(actor,ability,opts) || opts.skill==="ste" && ability==="dex" && stealthBenefit(actor,opts) ||
             opts.activity==="climb" && opts.skill==="ath" && ability==="str" && !actor.srdMobilityBlocked && effect(actor,"climbing") ||
             sight && actor.srd?.wards?.eagleEyes || mode===1 || (size && !size.reduced) || effect(actor,"foresight") ||
             enhance && ability===(enhance.ability ?? "con") || ability==="str" && !(actor.srdRaging && actor.srd?.heavyArmor) && actor.activeEffects?.some(e=>e.kind==="rage")),
@@ -92,7 +93,12 @@ function rollCheck(ctx,actor,ability,opts) {
     let bonus=opts.total ?? skill?.total ?? ((opts.mod ?? mod(actor,ability))+untrainedBonus(actor,ability))
     if (opts.skill==="ath" && ability==="str" && actor.srd?.wards?.climbingGloves &&
         (opts.activity==="swim" || opts.activity==="climb")) bonus+=5
-    let die=ctx.roller.d20(checkMode(ctx,actor,ability,opts))
+    const mode=checkMode(ctx,actor,ability,opts)
+    if(actor.srd?.origins){
+        bonus+=checkExtra(ctx,actor,ability,opts,mode)
+        beforeRoll(ctx.state,actor,mode)
+    }
+    let die=ctx.roller.d20(mode)
     if (skill?.min) die=Math.max(die,skill.min)
     if (skill?.proficient && knows(actor,"reliable-talent")) die=Math.max(die,10)
     if (ability==="cha" && effect(actor,"glibness")) die=Math.max(15,die)
@@ -123,6 +129,7 @@ function improve(ctx,result,dc) {
         } else detach(ctx,source)
         result.total+=ctx.roller.die(sides)
     }
+    if(result.total<dc && actor.srd?.origins)result.total+=improveRoll(ctx,actor,dc-result.total,"check",result.ability)
 }
 
 // Team, range, hearing and reaction availability can all change between checks.

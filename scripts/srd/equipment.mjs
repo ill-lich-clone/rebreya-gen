@@ -422,7 +422,7 @@ function transfer(item, key) {
         (e.system?.changes ?? e.changes ?? []).some(c => c.key === key))
 }
 
-function makeAction(Action, original, attacks, patch = {}) {
+export function makeAction(Action, original, attacks, patch = {}) {
     const first = attacks[0]
     const parts = attacks.flatMap(a => a.damageParts)
     const data = { ...original, attacks, attackBonus: first.attackBonus, damageParts: parts,
@@ -430,7 +430,7 @@ function makeAction(Action, original, attacks, patch = {}) {
     return Action && Action !== Object ? new Action(data) : data
 }
 
-function changePart(part, tags, attackBonus, damageBonus,index=0) {
+export function changePart(part, tags, attackBonus, damageBonus,index=0) {
     const damageParts = part.damageParts.map((p, i) => !damageBonus || i!==index ? p : {
         ...p, formula: `(${p.formula}) ${damageBonus < 0 ? "-" : "+"} ${Math.abs(damageBonus)}`
     })

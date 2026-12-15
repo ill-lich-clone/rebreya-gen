@@ -21,7 +21,7 @@ export function abilityOptions(ids,scores={}) {
 
 // Only selected children are materialized. The local path keeps variant-specific
 // answers from leaking across races or duplicate occurrences of the same feat.
-export function resolveParts(root,prefix,pick,level,{exclude,decisions={},defer,aspectLimit=proficiency(level)}={}) {
+export function resolveParts(root,prefix,pick,level,{exclude,decisions={},replay,defer,aspectLimit=proficiency(level)}={}) {
     const parts=[],removed=new Set()
     let aspects=0
     function visit(current,path){
@@ -39,7 +39,8 @@ export function resolveParts(root,prefix,pick,level,{exclude,decisions={},defer,
             const pool=choice.options.filter(o=>!(o.at>level) && (!choice.distinctFrom || o.id!==decisions[choice.distinctFrom])
                 && !(choice.aspect && aspects>=aspectLimit && o!==choice.options[0]) && !exclude?.(choice.id,o.id))
             if(!pool.length)continue
-            const value=pick(key,choice.name,pool.map(option))
+            const value=replay ? pool.find(o=>o.id===replay[choice.id])?.id : pick(key,choice.name,pool.map(option))
+            if(value===undefined)continue
             decisions[choice.id]=value
             const selected=pool.find(o=>o.id===value)
             if(choice.aspect && selected!==choice.options[0])aspects++

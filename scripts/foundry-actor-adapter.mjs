@@ -11,6 +11,7 @@ import {srdRule} from "./srd/rules.mjs"
 import {normalizeWeapon,ordinaryWeaponActivity} from "./srd/weapon-action-profiles.mjs"
 import { weaponProfile } from "./srd/magic-weapons.mjs"
 import { applySrdFeatures, describeSrdItem } from "./srd/effects.mjs"
+import { prepareOrigins, isOriginFeature } from "./origins/snapshot.mjs"
 import { spellMethod,slotFree,npcSpellCosts } from "./srd/components.mjs"
 import { isHeroPreview } from "./heroes/hero-factory.mjs"
 import {waterWeaponTags} from "./scene/water.mjs"
@@ -120,6 +121,9 @@ class FoundryActorAdapter {
             saveBonuses,
             proficiencyBonus
         }
+        // Free-text matching is for untyped sheets. Authored racial features and
+        // feats have stable keys (e.g. Fury of the Small is not Barbarian Rage).
+        if (actor.type === "character") context.items = items.filter(i=>!isOriginFeature(i))
         const passiveEffects = getActorPassiveEffects(actor,context)
         const actions = getActorActions(actor, context)
         const warnings = []
@@ -174,6 +178,7 @@ class FoundryActorAdapter {
             depth: source.depth ?? actor.prototypeToken?.depth ?? 1,
             actions: actions.length ? actions : [buildFallbackAction({ team: inferredTeam, cr, level, abilityMods: abilities, proficiencyBonus })],
             riders: getActorRiders(actor, {
+                items:context.items,
                 level,
                 cr,
                 abilityMods: abilities,
@@ -198,6 +203,7 @@ class FoundryActorAdapter {
             proficiency:item=>getItemProficiencyBonus(item,actor,context),
             monsterSave:(item,id)=>readMonsterSave(item,actor,context,id),
             resolveCost:(formula,item,activity)=>resolveFormulaReferences(formula,actor,context,item,activity)})
+        if (actor.type==="character" || actor.flags?.["rebreya-gen"]?.origin) prepareOrigins(actor,fighter,items,CombatActionModel)
         if (context.paladin.level && fighter.actions.some(a=>a.effect?.kind==="lay-on-hands" && !a.srd?.key))
             fighter.warnings.push("Наложение рук — упрощённое лечение по уровню паладина. Без карточки умения весь запас доступен за одно применение.")
         if (fighter.srd?.kind==="ooze" && fighter.actions.some(a=>a.srd?.split)) fighter.srd.split=true
@@ -311,7 +317,7 @@ function actionListPriority(action) {
 }
 
 function getActorRiders(actor, context = {}) {
-    const items = collectionContents(actor?.items)
+    const items = context.items ?? collectionContents(actor?.items)
     const divineSmites = items
         .filter(item => isDivineSmiteItem(item))
         .map(item => ({

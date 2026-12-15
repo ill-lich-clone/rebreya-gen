@@ -199,10 +199,25 @@ function prepareBody(ctx) {
     if(sight && origin.senses.darkvision)Object.assign(sight,{visionMode:"darkvision",range:origin.senses.darkvision})
 }
 
+function grantSlots({actor,origin}) {
+    const slots=actor.system.spells
+    let highest=0
+    for(let n=1;n<=9;n++)if(slots["spell"+n]?.value>0)highest=n
+    if(!highest)return
+    let expansion=0
+    for(const e of origin.effects){
+        if(e.key!=="extra-slot" && e.key!=="expanded-source")continue
+        const index=e.key==="extra-slot"?Math.min(e.max,Math.max(e.min,highest+e.offset)):++expansion
+        const slot=slots["spell"+index]
+        if(slot)slot.override=++slot.value
+    }
+}
+
 export function grantOriginItems(ctx) {
     const {origin,actor,race,ids}=ctx
     if(origin.source==="srd")return
     prepareBody(ctx)
+    grantSlots(ctx)
     const spells=[]
     const spellSource=(parts,parent,entry)=>spells.push({parts,parent,entry})
     for(const [index,part] of origin.parts.entries()){
