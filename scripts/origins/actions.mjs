@@ -1,3 +1,6 @@
+import {shellActions} from "./shell.mjs"
+import {songs} from "./songs.mjs"
+import {forms} from "./forms.mjs"
 import {influence} from "./influence.mjs"
 import {movementPowers} from "./movement.mjs"
 import {active,srdAllowed} from "../srd/core.mjs"
@@ -6,7 +9,7 @@ import {physical} from "./physical.mjs"
 import {emitUse} from "./active-common.mjs"
 
 let handlers
-const powers=()=>handlers??={...physical,...influence,...movementPowers}
+const powers=()=>handlers??={...physical,...shellActions,...songs,...forms,...influence,...movementPowers}
 export const originPowerKeys=()=>Object.keys(powers())
 const variants=(p,r)=>p.variants?.(r)??[""]
 function entry(actor,key,index){
@@ -17,8 +20,8 @@ function dataFor(actor,power,r,index,variant){
     if(!payload)return
     const {key}=r
     const bonus=r.slot==="bonus"
-    const resource=power.unlimited?undefined:power.resource?power.resource(actor,r):r.resource
-    const costs=resource?[{key:resource,cost:1,remaining:actor.pools[resource]??0,label:payload.name}]:[]
+    const resource=power.unlimited?undefined:power.resource?power.resource(actor,r,variant):r.resource
+    const costs=resource?[{key:resource,cost:power.cost?.(actor,r,variant)??1,remaining:actor.pools[resource]??0,label:payload.name}]:[]
     return {id:"origin-"+key+"-"+index+(variant?"-"+variant:""),type:"srd",
         sourceId:r.owner,actionSlot:bonus?"bonus":"action",costs,...payload,
         srd:{...payload.srd,...(!payload.type && {key:"origin"}),originKey:key,originIndex:index,originVariant:variant}}

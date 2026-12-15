@@ -7,7 +7,7 @@ import {updateSummons} from "../srd/summon-fields.mjs"
 import {alertHounds} from "../srd/faithful-hound.mjs"
 import {checkWhirlwinds} from "../srd/djinni-whirlwind.mjs"
 import {fireStep} from "../srd/elemental-body.mjs"
-import {chargeStep,chargeLane} from "./monster-charge.mjs"
+import {chargeStep,chargeLane,tracksCharge} from "./monster-charge.mjs"
 import {imageSound} from "../srd/illusions.mjs"
 import {refreshSenses} from "../srd/detection.mjs"
 import { diagonalCost, EPS } from "../scene/geometry.mjs"
@@ -367,12 +367,13 @@ export function travelStep(sim,state,actor,step,roller,stats,left,destination,vo
     }
     const diagonal=next.x!==origin.x && next.y!==origin.y && !step.teleport
     let movedFeet
-    if (state.srdZones?.length || actor.srd?.monster?.charge || actor.srd?.monster?.water) {
+    const charge=tracksCharge(actor)
+    if (state.srdZones?.length || charge || actor.srd?.monster?.water || actor.srd?.origins) {
         const grid=state.world.grid
         movedFeet=step.teleport || step.jump ? 0 : grid.feet*(!grid.type ? Math.hypot(x-origin.x,y-origin.y) :
             diagonal && grid.type===1 ? diagonalCost(0,1,grid.diagonals,actor.diagonalSteps%2) : 1)
     }
-    if (actor.srd?.monster?.charge) chargeStep(state,actor,origin,next,movedFeet,destination)
+    if (charge) chargeStep(state,actor,origin,next,movedFeet,destination)
     actor.position = next
     const dragged=carried && actor.srdHold?.target===carried && carried.position===previous && point!==previous
     if (dragged) carried.position=point
@@ -488,7 +489,7 @@ export function travel(sim,state,actor,action,roller,stats,movement,range,select
                 if (!action) moved=true
                 break
             }
-            straight=!movement.rescue && actor.srd?.monster?.charge && chargeLane(state,actor,target,action,movement)
+            straight=!movement.rescue && tracksCharge(actor) && chargeLane(state,actor,target,action,movement)
             path=straight || world.path(actor,target,target.team ? range : target.range ?? 5,state.combatants,null,null,movement.avoid)
             if (path?.length && withinTurn(path,movement,actor)) break
             path=null

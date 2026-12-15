@@ -1,4 +1,7 @@
-import {normalDistance,hitTraits,counterStrike,repeatPoison} from "../origins/strikes.mjs"
+import {songTurn,deathSong} from "../origins/songs.mjs"
+import {defensiveLayer,hinder,kindle} from "../origins/elements.mjs"
+import {formEnd} from "../origins/forms.mjs"
+import {normalDistance,hitTraits,counterStrike,repeatPoison,contactTurn} from "../origins/strikes.mjs"
 import {originRule} from "../origins/rules.mjs"
 import {controlAttackMode,removeFear,breakHidden} from "../origins/influence.mjs"
 import {movementBoundary} from "../origins/movement.mjs"
@@ -234,9 +237,12 @@ function hitParts(ctx, details) {
     const tags = [...(action.tags || []), ...(attackPart.tags || [])]
     const ranged = tags.some(tag => ["ranged", "rwak"].includes(tag))
     if (!ranged && tags.includes("mwak")) {
+        const flame=effect(actor,"flame-trail")
+        if(flame)add(flame.bonus)
         const rite=effect(actor,"divine-eminence")
         if (rite && !antimagicAt(state,actor) && !antimagicAt(state,target)) add(rite.formula,"radiant")
     }
+    if(actor.originBeat?.damage && isWeapon(action))add(actor.originBeat.damage)
     const turn = state.srdTurn ?? 0
     if(actor.srd?.origins){
         surpriseDamage(ctx,target,add)
@@ -345,6 +351,7 @@ function afterDamage(ctx, { target, damage: value, action, parts }) {
     if (value>0 && target.srd?.wards?.cloak) target.displacementLost=true
     if (value>0 && target.srdDisease?.key==="slimy-doom") diseaseHit(ctx,target)
     if (!environmental && target.srd?.elementalKind && value>0) ringDamage(actor,target)
+    if(!environmental && actor.srd?.origins?.rules.hinder && value>0)hinder(ctx,target)
     const bond = effect(target, "warding-bond")
     if (action?.type==="attack") recordDefense(state,target,actor)
     if (bond) shareDamage(ctx,bond,action,value,parts)
@@ -395,7 +402,7 @@ function savingThrow(ctx, phase, details) {
     const {ability,mode,roll,bonus,dc}=details
     const { actor, roller } = ctx
     if (phase === "save") {
-        let value = 0
+        let value = ctx.state.originSongs?.size ? -deathSong(ctx) : 0
         if (effect(actor, "bane")) value -= roller.die(4)
         if (effect(actor, "slow") && ability === "dex") value -= 2
         return value
@@ -689,6 +696,7 @@ export function srdEvent(ctx, phase, details = {}) {
     if (phase==="teleport") return canExitCage({...ctx,event:srdEvent},actor,details.position)
     if (phase==="absent") return expireAbsent({...ctx,event:srdEvent})
     if (phase==="drop") {
+        if (state.originSongs?.size && effect(actor,"origin-war-song"))detach(ctx,effect(actor,"origin-war-song"))
         if(actor.dead)witnessDeath(ctx)
         if (actor.srdSong) actor.srdSong.stop()
         if (actor.dead && actor.srdLured) detach(ctx,actor.srdLured)
@@ -735,17 +743,23 @@ export function srdEvent(ctx, phase, details = {}) {
     }
     if (phase === "start" || phase === "end" || phase === "move") {
         if(actor.srd?.origins)movementBoundary(ctx,phase)
+        if(phase==="start" && (actor.srdHold || actor.srdEffects?.length))contactTurn({...ctx,event:srdEvent})
+        if(phase==="end" && actor.srd?.origins?.rules["stone-guard"])defensiveLayer(ctx)
+        if(phase==="end" && actor.srd?.origins?.rules.revelation)formEnd({...ctx,event:srdEvent})
         if(phase==="end" && actor.srdEffects?.length)repeatPoison({...ctx,event:srdEvent},actor)
         if (phase==="end" && (actor.srdRaging || actor.srdRageActivity)) ctx.sim.finishRageTurn(state,actor)
         syncControl(state)
         equipmentEvent(ctx, phase, details)
         if (phase === "move" && effect(actor, "one-with-shadows")) detach(ctx, effect(actor, "one-with-shadows"))
-        return boundary({ ...ctx, event: srdEvent }, phase)
+        boundary({ ...ctx, event: srdEvent }, phase)
+        if(phase!=="move" && (state.originSongs?.size || actor.originBeat))songTurn(ctx,phase)
+        return
     }
     if (phase==="prismReach") return prismReach(ctx,details)
     if (phase === "attackMode") {
         if (target && actor.team!==target.team && knows(actor,"rage")) actor.srdRageActivity=true
         recordAttack(actor,state,action,details.attackPart)
+        if(actor.srd?.origins?.rules["flame-trail"])kindle({...ctx,action},details.attackPart)
         endConcealment(ctx,true)
         equipmentEvent(ctx, phase, details)
     }
@@ -763,7 +777,7 @@ export function srdEvent(ctx, phase, details = {}) {
     }
     if (phase === "attackBonus") {
         let bonus = effect(actor, "bane") ? -roller.die(4) : 0
-        if (isWeapon(action)) bonus += (enchantment(actor,action,"magic-weapon")?.bonus || 0) +
+        if (isWeapon(action)) bonus += (actor.originBeat?.attack||0) + (enchantment(actor,action,"magic-weapon")?.bonus || 0) +
             (enchantment(actor,action,"channel-divinity-sacred-weapon")?.bonus || 0)
         if (target.srdDefense && target.srdDefense.turn===state.srdTurn && target.srdDefense.sources.has(actor.id)) bonus-=4
         if (details.d20===1 || details.d20===20 || details.automatic) return bonus

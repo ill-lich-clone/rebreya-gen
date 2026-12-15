@@ -8,7 +8,8 @@ export function handCover(source,target) {
     return 0
 }
 export function coverBetween(state,source,target) {
-    return state?.world?.cover?.(source,target) ?? handCover(source,target)
+    const cover=state?.world?.cover?.(source,target) ?? handCover(source,target)
+    return target?.originShell?.trait.cover && source!==target ? Math.max(cover,target.originShell.trait.ac) : cover
 }
 
 export function interpositions(grid,actor) {

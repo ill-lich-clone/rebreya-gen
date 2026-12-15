@@ -1,3 +1,4 @@
+import {rememberDefenders} from "../origins/intervention.mjs"
 import {prepareMobility} from "./mobility-gear.mjs"
 import { attach, breakSanctuary, effect, kind, knows, mod, nearby, rememberAuras, save, suppressed } from "./core.mjs"
 
@@ -16,6 +17,7 @@ export function prepareGuards(state, distance) {
         }
         if (actor.srd?.wards?.catchAttack) (state.catchingShields??=[]).push(actor)
         rememberAuras(state,actor)
+        if(actor.srd?.origins)rememberDefenders(state,actor)
         if (!knows(actor,"tranquility") || effect(actor,"sanctuary")) continue
         const action = { id:"tranquility", tags:["feature"], saveDC:8 + mod(actor,"wis") + actor.proficiencyBonus }
         attach({state,actor,action},actor,{key:"sanctuary",remaining:14400})

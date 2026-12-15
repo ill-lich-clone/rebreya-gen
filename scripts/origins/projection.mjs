@@ -92,6 +92,10 @@ function adjustWeapon(actor,action,Action){
 
 export function projectOrigins(doc,hero,race,items,Action){
     applySheet(doc,hero,race,items)
+    if(originRule(hero,"keen-smell")){
+        const monster=hero.srd.monster??={}
+        ;(monster.keen??={}).smell=true
+    }
     if(originRule(hero,"initiative-advantage"))hero.srd.features["feral-instinct"]=true
     if(originRule(hero,"jack-of-all-trades") && !hero.srd.features["jack-of-all-trades"]){
         hero.srd.features["jack-of-all-trades"]=true

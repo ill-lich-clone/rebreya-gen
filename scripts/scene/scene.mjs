@@ -639,6 +639,9 @@ export function createSceneRuntime(snapshot) {
         if (!eyesOnly && senses.blindsight > 0 && senses.blindsight >= d && !has(actor, "burrow") && !has(target, "burrow") &&
             (!actor.srd?.monster?.echolocation || canHear(actor,target,senses.blindsight)) &&
             ray(a, b, "sight", null, { ignoreThreshold: true }) && !barrierBetween(a, b)) return true
+        if(actor.srd?.origins?.rules["blind-beyond"])return false
+        if((hiding || target.sneaking && (!target.sneakingFrom || target.sneakingFrom.has(actor.id))) && actor!==target &&
+            target.srd?.origins?.rules["mask-of-wild"] && lightlyObscured(actor,target))return false
         if ((hiding || target.sneaking && (!target.sneakingFrom || target.sneakingFrom.has(actor.id))) &&
             actor!==target && target.srd?.features?.["naturally-stealthy"] &&
             screened(actor,target,a,b,target.srd.sizeRank ?? 1)) return false
@@ -890,6 +893,7 @@ export function createSceneRuntime(snapshot) {
     function obstacles(actor, occupants) {
         const others = [], phase=ethereal(actor)
         const nimble=actor.srd?.features?.["halfling-nimbleness"]
+        const agile=(actor.originDashed || actor.disengaged) && !!actor.srd?.origins?.rules["agile-movement"]
         const rank=nimble && (actor.srd.sizeRank ?? 1)
         const overlap=actor.srd?.monster?.body
         const swarm=actor.srd?.monster?.swarm
@@ -909,7 +913,7 @@ export function createSceneRuntime(snapshot) {
                 here??=footprint(actor)
                 if (hitsBody(here,here,p)) p.share=true
             }
-            p.passable=!!actor.team && actor.team!=="neutral" && actor.team===t.team ||
+            p.passable=agile || !!actor.team && actor.team!=="neutral" && actor.team===t.team ||
                 !!nimble && creatureRank(t)>rank
             others.push(p)
         }
@@ -919,6 +923,17 @@ export function createSceneRuntime(snapshot) {
     function terrainExceptions(actor,source) {
         const ignored = new Set(actor.ignoredTerrain ?? source?.ignoredTerrain)
         if (actor.srd?.features?.["lands-stride"]) ignored.add("nonmagical")
+        const origin=actor.srd?.origins?.rules
+        if(origin){
+            const earth=origin["earth-walk"]?.[0]
+            if(earth && !actor.flying){
+                if(earth.ground)for(const id of earth.ground)ignored.add(id)
+                else ignored.add("all")
+            }
+            if(origin.timberwalk)ignored.add("natural-plants")
+            if(origin.mobile && actor.originDashed || origin["greater-song"] && actor.srdEffects?.some(e=>e.key==="origin-war-song"))ignored.add("all")
+            if(origin["agile-movement"] && (actor.disengaged || actor.originDashed))ignored.add("passage")
+        }
         if (freeMovement(actor)) ignored.add("all")
         if (enchanted(actor, "water-walk")) for (const type of ["mud", "liquid", "snow"]) ignored.add(type)
         return ignored
@@ -1106,7 +1121,7 @@ export function createSceneRuntime(snapshot) {
         const groundCost=!passages ? terrainCost : (p,from,proposed,mode)=>{
             const cost=terrainCost(p,from,proposed,mode)
             if (!passages.has(p)) return cost
-            const minimum=profile.ignored.has("all") || profile.ignored.has("nonmagical") ? 1 : 2
+            const minimum=profile.ignored.has("all") || profile.ignored.has("nonmagical") || profile.ignored.has("passage") ? 1 : 2
             return {...cost,kind:cost.kind || "ally",factor:Math.max(minimum,cost.factor ?? cost),transit:true,noJump:true}
         }
         const terrain=!regions.hasWater || profile.ether ? groundCost : (p,from,proposed)=>{

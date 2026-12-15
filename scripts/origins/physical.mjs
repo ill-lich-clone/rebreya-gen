@@ -105,7 +105,9 @@ export function naturalHit(ctx,t,action,result,rolled){
     }
     if(!r.vampire || !charged(actor,r) || ["construct","undead"].includes(kind(t)))return
     const n=result.adjustedParts.find(p=>p.type==="piercing")?.adjusted??0
-    if(n && actor.currentHP<actor.maxHP && canRegainHP(actor) && expend(actor,r))heal(ctx,actor,n)
+    if(!n || !expend(actor,r))return
+    if(actor.currentHP<actor.maxHP && canRegainHP(actor))heal(ctx,actor,n)
+    else actor.biteBonus=n
 }
 export const physical={
     "healing-hands":healing,

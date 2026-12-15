@@ -12,7 +12,7 @@ export function getArmorClass(actor,cover=0,temporary=actor.tempACBonus) {
         if ((key==="mage-armor" || key==="armor-of-shadows") && !actor.srd?.armored)
             base=Math.max(base,mageArmorClass(actor))
     }
-    let result=base+cover+Math.min(20,Math.max(0,Math.floor(temporary)||0))
+    let result=base+cover+(actor.originBeat?.ac||0)+Math.min(20,Math.max(0,Math.floor(temporary)||0))
     if (actor.activeEffects?.length) for (const entry of actor.activeEffects) {
         if ((entry?.kind || entry?.type) && Number.isFinite(+entry.acBonus)) result+=Number(entry.acBonus)
     }

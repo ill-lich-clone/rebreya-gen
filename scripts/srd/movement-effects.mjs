@@ -6,7 +6,7 @@ const changes=new Set(["slow","slowing-breath","stone-golem-slow","ray-of-frost"
 // restrictions with the spell but has no AC penalty or casting delay.
 export const spellSlow=t=>t.srdSlowed && (!t.srdEffects?.some(e=>e.key==="slowing-breath" || e.key==="stone-golem-slow") ||
     t.srdEffects.some(e=>e.key==="slow"))
-export const changesMovement=entry=>entry.form || entry.speedChange || changes.has(entry.key)
+export const changesMovement=entry=>entry.form || entry.flight || entry.speedChange || changes.has(entry.key)
 
 export function resetMovement(actor) {
     const base=actor.srdMovementBase
@@ -19,7 +19,7 @@ export function refreshMovement(actor) {
     const keys=new Set()
     let bonus=0
     for (const e of actor.srdEffects ?? []) {
-        if(changes.has(e.key) || e.speedChange)keys.add(e.key)
+        if(changes.has(e.key) || e.speedChange || e.flight)keys.add(e.key)
         if(e.speedChange)bonus+=e.speedChange
     }
     const wards=actor.srdMobilityBlocked ? null : actor.srd?.wards
@@ -29,6 +29,7 @@ export function refreshMovement(actor) {
     const gas=keys.has("gaseous-form")
     const fast=!gas && wards?.["boots-of-speed"] && keys.has("boots-of-speed")
     const modes=gas ? {walk:0,fly:10} : {...base.movement}
+    if(!gas)for(const e of actor.srdEffects??[])if(e.flight)modes.fly=Math.max(modes.fly||0,e.flight)
     if (!gas && wards?.["wings-of-flying"] && keys.has("wings-of-flying")) modes.fly=Math.max(60,modes.fly || 0)
     if (!gas && keys.has("dragon-wings") && actor.srd?.features?.["dragon-wings"]) modes.fly=Math.max(base.speed,modes.fly || 0)
     if (!gas && keys.has("fly")) {

@@ -54,7 +54,7 @@ export function refreshHands(actor) {
 
 export function freeHand(actor) {
     const s=actor.srd
-    return !s?.handsFull && !(actor.srdHold && !actor.srdHold.escapeDC && (s?.handsUsed || s?.carriesShield))
+    return !s?.handsFull && !(actor.srdHold && !s?.origins?.rules.trunk && !actor.srdHold.escapeDC && (s?.handsUsed || s?.carriesShield))
 }
 
 function handAttack(a) {

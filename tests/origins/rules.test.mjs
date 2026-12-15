@@ -182,13 +182,13 @@ test("before-roll advantage never pays twice or while disabled and works on offe
     c.attempt()
     assert.equal(pools["origin:human-determination"],1)
     c.state.options.useAdvantage=false
-    check(c,c.actor,"wis",{dc:20})
+    check(c,c.actor,"wis",20)
     assert.equal(pools["origin:human-determination"],1)
     c.state.options.useAdvantage=true
     c.sim.resolveAttackDamage(c.state,c.target,c.actor,c.target.actions[0],c.roller,c.roundStats)
     assert.deepEqual(seen.at(-1),[false,true])
     assert.equal(pools["origin:luck-points"],0)
-    check(c,c.actor,"wis",{dc:20})
+    check(c,c.actor,"wis",20)
     assert.equal(pools["origin:human-determination"],0)
 })
 test("elven accuracy rolls three actual dice with an eligible advantage and never on strength",()=>{

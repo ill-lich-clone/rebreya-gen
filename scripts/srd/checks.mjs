@@ -78,7 +78,7 @@ export function checkMode(ctx,actor,ability,opts={}) {
     const fear=has(actor,"frightened") && visibleFearSource(ctx.state,ctx.sim,actor)
     return {
         ...(rerollOne && {rerollOne}),
-        advantage:!!(opts.advantage || actor.srd?.origins && checkAdvantage(actor,ability,opts) || opts.skill==="ste" && ability==="dex" && stealthBenefit(actor,opts) ||
+        advantage:!!(opts.advantage || ability==="wis" && effect(actor,"origin-shifting")?.mode==="wild" || actor.srd?.origins && checkAdvantage(actor,ability,opts) || opts.skill==="ste" && ability==="dex" && stealthBenefit(actor,opts) ||
             opts.activity==="climb" && opts.skill==="ath" && ability==="str" && !actor.srdMobilityBlocked && effect(actor,"climbing") ||
             sight && actor.srd?.wards?.eagleEyes || mode===1 || (size && !size.reduced) || effect(actor,"foresight") ||
             enhance && ability===(enhance.ability ?? "con") || ability==="str" && !(actor.srdRaging && actor.srd?.heavyArmor) && actor.activeEffects?.some(e=>e.kind==="rage")),
@@ -103,7 +103,7 @@ function rollCheck(ctx,actor,ability,opts) {
     if (skill?.proficient && knows(actor,"reliable-talent")) die=Math.max(die,10)
     if (ability==="cha" && effect(actor,"glibness")) die=Math.max(15,die)
     const floor=ability==="str" && knows(actor,"indomitable-might") ? (actor.srd.strength ?? 10+2*mod(actor,"str")) : -Infinity
-    return {actor,ability,die,bonus,floor,total:Math.max(floor,die+bonus)}
+    return {actor,ability,die,bonus,floor,...opts.skill&&{skill:opts.skill},total:Math.max(floor,die+bonus)}
 }
 
 function improve(ctx,result,dc) {
@@ -129,7 +129,7 @@ function improve(ctx,result,dc) {
         } else detach(ctx,source)
         result.total+=ctx.roller.die(sides)
     }
-    if(result.total<dc && actor.srd?.origins)result.total+=improveRoll(ctx,actor,dc-result.total,"check",result.ability)
+    if(result.total<dc && actor.srd?.origins)result.total+=improveRoll(ctx,actor,dc-result.total,"check",result.ability,result.skill)
 }
 
 // Team, range, hearing and reaction availability can all change between checks.
@@ -216,7 +216,7 @@ function grip(actor,escape) {
     const dex=srd?.skills?.acr?.total ?? mod(actor,"dex")
     const str=srd?.grappleBonus ?? mod(actor,"str")
     const skill=escape && dex>str ? "acr" : "ath"
-    return {actor,skill,total:escape ? srd?.escapeBonus ?? Math.max(dex,str) : str,
+    return {actor,skill,activity:escape?"escape":"grapple",total:escape ? srd?.escapeBonus ?? Math.max(dex,str) : str,
         ability:srd?.skills?.[skill]?.ability || (skill==="acr"?"dex":"str")}
 }
 export function objectContest(ctx,obj,target,{escape=false,shove=false}={}) {

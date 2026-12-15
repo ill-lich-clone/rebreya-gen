@@ -27,11 +27,22 @@ function skillApplies(actor,rule,skill){
 export function checkAdvantage(actor,ability,opts) {
     return !!(ability==="str" && originRule(actor,"strength-advantage") ||
         opts.skill==="ath" && opts.activity==="grapple" && originRule(actor,"grapple-bonus") ||
+        opts.activity==="escape" && originRule(actor,"amorphous") ||
+        opts.activity==="smell" && ["sur","prc","inv"].includes(opts.skill) && originRule(actor,"keen-smell") ||
+        opts.skill==="ste" && opts.terrain==="stone" && originRule(actor,"stone-camouflage") ||
+        ["itm","per"].includes(opts.skill) && Number.isFinite(opts.targetRank) &&
+            opts.rank>=opts.targetRank && originRule(actor,"rank-checks") ||
         originRules(actor,"skill-advantage").some(r=>!r.uses && skillApplies(actor,r,opts.skill)))
 }
 
+export function takeBiteBonus(actor){
+    const bonus=actor.biteBonus||0
+    if(bonus)actor.biteBonus=0
+    return bonus
+}
+
 export function checkExtra(ctx,actor,ability,opts,mode) {
-    let bonus=0
+    let bonus=takeBiteBonus(actor)
     const {skill}=opts
     for(const rule of originRules(actor,"ability-check"))
         if(rule.ability===ability)bonus+=originAmount(actor,rule.bonus,rule)
@@ -42,7 +53,8 @@ export function checkExtra(ctx,actor,ability,opts,mode) {
             if(skillApplies(actor,rule,skill))bonus+=ctx.roller.die(rule.die)
         if(ctx.state.options.useAdvantage!==false && !mode.advantage){
             const rule=originRules(actor,"skill-advantage").find(r=>r.uses && skillApplies(actor,r,skill) && charged(actor,r))
-            if(expend(actor,rule))mode.advantage=true
+            const force=originRule(actor,"forceful-presence")
+            if(expend(actor,rule) || force?.skills.includes(skill) && expend(actor,force))mode.advantage=true
         }
     }
     return bonus
@@ -50,7 +62,7 @@ export function checkExtra(ctx,actor,ability,opts,mode) {
 
 // Roll-changing resources are shared across attack rolls, saves and checks.
 // Never pay for a roll when the best possible bonus still misses.
-export function improveRoll(ctx,actor,missing,kind,ability){
+export function improveRoll(ctx,actor,missing,kind,ability,skill){
     if(!(missing>0) || !Number.isFinite(missing) || !actor.srd?.origins)return 0
     let added=0
     const face=originRule(actor,"saving-face")
@@ -67,6 +79,8 @@ export function improveRoll(ctx,actor,missing,kind,ability){
     if(kind==="save" && ability==="dex" && foot && missing<=foot.die && actor.speed>0 &&
         !has(actor,"grappled") && !has(actor,"restrained") && active(ctx,actor) && canReact(actor) && takeReaction(actor))
         added+=ctx.roller.die(foot.die)
+    const life=kind==="check" && skill && originRule(actor,"past-life")
+    if(added<missing && charged(actor,life) && missing-added<=life.die && expend(actor,life))added+=ctx.roller.die(life.die)
     const precise=originRule(actor,"precision-die")
     if(added<missing && charged(actor,precise) && missing-added<=precise.die && expend(actor,precise))
         added+=ctx.roller.die(precise.die)
@@ -98,6 +112,8 @@ export function surpriseDamage({actor,state},target,add){
 export function beforeRoll(state,actor,mode,target,action,part){
     if(state.options.useAdvantage===false || mode.autoFail)return mode
     const r=actor.srd?.origins?.rules
+    if(action?.srd?.originKey==="natural-attack" && r?.["natural-attack"]?.[action.srd.originIndex]?.vampire &&
+        actor.currentHP<=actor.maxHP/2)mode.advantage=true
     if(r && !mode.advantage && (r["human-determination"] || r["luck-points"]) &&
         (expend(actor,r["human-determination"]?.[0]) || expend(actor,r["luck-points"]?.[0])))mode.advantage=true
     if(!target)return mode

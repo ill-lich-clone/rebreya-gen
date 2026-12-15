@@ -71,7 +71,7 @@ export const classic={
     64:dwarf,
     65:{...langs("primordial"),asi:{con:2},choices:[variant([
         f("air","Дженази воздуха",{asi:{dex:1},spells:[spell("levitate","con",1,1)],features:[f("breath","Бесконечное дыхание")]}),
-        f("earth","Дженази земли",{asi:{str:1},spells:[spell("pass-without-trace","con",1,1)],features:[r("earth-walk","Хождение по земле")]}),
+        f("earth","Дженази земли",{asi:{str:1},spells:[spell("pass-without-trace","con",1,1)],features:[r("earth-walk","Хождение по земле",{ground:["earth","stone"]})]}),
         f("fire","Дженази огня",{asi:{int:1},...sight,resist:["fire"],spells:[spell("produce-flame","con"),spell("burning-hands","con",3,1,{level:1})]}),
         f("water","Дженази воды",{asi:{wis:1},speed:{swim:30},resist:["acid"],spells:[spell("shape-water","con"),spell("create-or-destroy-water","con",3,1)]})
     ])]}

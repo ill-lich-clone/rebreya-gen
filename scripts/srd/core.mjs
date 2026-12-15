@@ -1,3 +1,4 @@
+import {touchPoison} from "../origins/strikes.mjs"
 import {damageRules} from "../origins/damage.mjs"
 import {closeDefense} from "../origins/strikes.mjs"
 import {armorPenalty} from "../combat/equipped.mjs"
@@ -64,6 +65,8 @@ export const nearby = ({ sim, state }, actor, target, range) =>
 export function canSee({state,sim},actor,target,eyesOnly=false) {
     if (actor.srdIsolated || target.srdIsolated || target.hidden && actor!==target) return false
     if (state.world?.canSee) return state.world.canSee(actor,target,false,eyesOnly)
+    const limited=actor.srd?.origins?.rules["blind-beyond"]?.[0]
+    if(limited && (eyesOnly || sim.distance(state,actor,target)>limited.distance))return false
     const senses=actor.senses
     if (ethereal(actor)!==ethereal(target)) {
         const d=sim.distance(state,actor,target)
@@ -106,6 +109,8 @@ export function lostAlterWeapon(actor,action) {
 }
 
 export function srdAllowed(actor, action, withinSequence=false) {
+    if (actor?.originShell && !actor.originShell.trait.cover &&
+        !(action?.srd?.originKey==="shell" && action.srd.originVariant==="leave")) return false
     if (lostAlterWeapon(actor,action)) return false
     if (action?.srd?.powerStaff && actor.srdDrainedStaves?.has(action.sourceId)) return false
     // A previously queued action from the hidden sheet must not borrow the
@@ -113,7 +118,7 @@ export function srdAllowed(actor, action, withinSequence=false) {
     if (actor?.srdForm && !actor.actions.includes(action) &&
         actor.srdForm.original.actions.some(a=>a===action || a.id===action.id) &&
         !actor.actions.some(a=>a.id===action.id)) return false
-    if ((actor?.srd?.carriesShield || actor?.srdHold) && action?.tags?.includes("twoHanded")) return false
+    if ((actor?.srd?.carriesShield || actor?.srdHold && !actor.srd?.origins?.rules.trunk) && action?.tags?.includes("twoHanded")) return false
     if (actor?.srdDropped?.size && !action?.srd?.follow &&
         (actor.srdDropped.has(action?.sourceId) || actor.srdDropped.has(action?.srd?.mainHand))) return false
     if ((action?.srd?.teleport || action?.srd?.pulse && !withinSequence) && (action.actionSlot==="legendary" ?
@@ -187,7 +192,7 @@ export function react(ctx,actor,key,prefer) {
 }
 
 export function canReact(actor) {
-    if (!actor?.reactionAvailable || actor.srdOrder?.key==="aboleth-enslave" || has(actor,"surprised") || actor.srdGhostHost) return false
+    if (!actor?.reactionAvailable || actor.originShell || actor.srdOrder?.key==="aboleth-enslave" || has(actor,"surprised") || actor.srdGhostHost) return false
     let leader=actor.srdReactionLeader
     if (!leader) return true
     const seen=new Set([actor])
@@ -568,6 +573,10 @@ export function attach(ctx, target, extra = {}) {
     if (key === "sleep" || key==="sleep-breath" || key === "hypnotic-pattern" || key==="eyebite" && entry.condition==="unconscious")
         (state.srdWakeable ??= new Set()).add(entry)
     ;(target.srdEffects ??= []).push(entry)
+    if(key==="grapple"){
+        if(actor.srd?.origins?.rules["poison-skin"])touchPoison(ctx,actor,target,true)
+        if(target.srd?.origins?.rules["poison-skin"])touchPoison(ctx,target,actor,true)
+    }
     if (changesMovement(entry)) refreshMovement(target)
     if (entry.activeEffect) target.activeEffects.push({ kind: key, sourceId: id, ...entry.activeEffect })
     if (entry.zone) {

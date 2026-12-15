@@ -94,3 +94,18 @@ export function counterStrike(ctx,defender,t,trait,label,options={}){
         !sim.consumeAttackReaction(defender,strike.action,label) || !expend(defender,trait))return false
     return sim.resolveAttackDamage(state,defender,t,strike.action,roller,roundStats,strike.attack,null,{candidates:()=>[]})
 }
+
+function discharge(ctx,source){
+    const r=originRule(source,"contact-damage")
+    if(!r || !ctx.roller || !source.currentHP || ctx.actor.dead)return
+    const action=contactAction("Контактный разряд",r.key)
+    damage({...ctx,actor:source,action},ctx.actor,ctx.roller.roll(r.formula),r.damage)
+}
+export function contactTurn(ctx){
+    const {actor}=ctx
+    const first=actor.srdHold?.target,second=actor.srdSecondHold?.target
+    if(first)discharge(ctx,first)
+    if(second && first!==second)discharge(ctx,second)
+    if(actor.srdEffects?.length)for(const grip of actor.srdEffects)
+        if(grip.key==="grapple" && grip.actor!==first && grip.actor!==second)discharge(ctx,grip.actor)
+}

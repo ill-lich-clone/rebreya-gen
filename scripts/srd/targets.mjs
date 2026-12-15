@@ -200,7 +200,7 @@ function legalTarget(ctx, rule, key, target) {
         if (actor.srdPin || has(target,"restrained") || target.conditionImmunities.includes("grappled")) return false
         const held = target.conditions.some(c=>c.id==="grappled" && c.sourceCombatantId===actor.id)
         if (held) return !target.conditionImmunities.includes("restrained")
-        if (actor.srdHold || actor.srd?.handsFull || has(target,"grappled")) return false
+        if (actor.srdHold || actor.srd?.handsFull && !actor.srd?.origins?.rules.trunk || has(target,"grappled")) return false
         if (sizeRank(target)>sizeRank(actor)+1) return false
     }
     if (key === "one-with-shadows" && !["dark","dim","magicalDarkness"].includes(ctx.state.world?.illumination?.(actor))) return false

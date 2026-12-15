@@ -114,7 +114,7 @@ export function prepareRegions(snapshot) {
                         profile.ignored.has("all") || profile.ignored.has(b.magical ? "magical" : "nonmagical") ||
                         (b.types.length && b.types.every(type => profile.ignored.has(type) ||
                             type==="liquid" && profile.waterRing && action==="walk" ||
-                            clearPlants && !b.magical && type==="plants"))) continue
+                            (clearPlants || profile.ignored.has("natural-plants")) && !b.magical && type==="plants"))) continue
                     cost = Math.max(cost ?? 0, 2)
                     magical ||= b.magical
                     continue
