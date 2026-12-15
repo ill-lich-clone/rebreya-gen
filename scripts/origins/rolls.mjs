@@ -30,6 +30,7 @@ function skillApplies(actor,rule,skill){
 
 export function checkAdvantage(actor,ability,opts) {
     return !!(actor.originHunt && actor.originHunt.foe===opts.subject && actor.originHunt.ability===ability ||
+        actor.activeGem?.gem==="topaz" && opts.skill==="prc" && ability==="wis" ||
         ability==="str" && originRule(actor,"strength-advantage") ||
         opts.skill==="sur" && opts.activity==="track" && originRule(actor,"tracker") ||
         opts.skill==="itm" && originRule(actor,"fighter-resolve") ||

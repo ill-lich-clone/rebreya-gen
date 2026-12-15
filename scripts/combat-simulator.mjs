@@ -880,7 +880,7 @@ class EncounterSimulator {
         const visible=(keenSight || camouflage || sunlight) && canSee({sim:this,state:{world}},listener,source,true)
         const seen=keenSight && visible
         const penalty=distracted || (!heard && !smell && ((camouflage || sunlight) && visible || dimPenalty(world,listener,source)))
-        return base+(seen||heard||smell||enhanced ? 5 : 0)-(penalty?5:0)
+        return base+(seen||heard||smell||enhanced||listener.activeGem?.gem==="topaz" ? 5 : 0)-(penalty?5:0)
     }
 
     hideCheck(state,actor,roller,dc,penalty=0){
@@ -3850,7 +3850,7 @@ class EncounterSimulator {
         const frost=!ranged && frostArmor(target)
         const ward=target.srdEffects?.length && isWeaponAttackAction(action,attackPart) && (effect(target,"blade-ward") ||
             effect(target,"stone-ward") && !magicalAttack(action) && !hitDetails.magical)
-        const result = this.finalizeRolledTypedDamage(state, target, rolledParts,ward?{...mitigation,ward:true,action}:target.srd?.origins?.rules.absorb?{...mitigation,action}:mitigation)
+        const result = this.finalizeRolledTypedDamage(state, target, rolledParts,ward || target.srd?.origins?.rules.absorb || target.activeGem?{...mitigation,ward,action}:mitigation)
         if (result.immune && state.turn?.actor===actor && action.tags.includes("weaponAttack") && !action.tags.includes("spell") &&
             actor.srd?.poolKeys?.["action-surge"] && visible(state,actor,target)) {
             state.turn.blockedStrike={action,target}
@@ -4250,7 +4250,7 @@ class EncounterSimulator {
         if(!pure && !parts && damage>1 && target.srd?.origins?.rules.absorb)
             damage=absorbOne(target,action.damageType,action,damage)
         let adjustedDamage = !adjusted && state.options.useResistances
-            ? adjustDamageForTraits(damage, action.damageType, target, magicalAttack(action), attackMaterial(action))
+            ? adjustDamageForTraits(damage, action.damageType, target, magicalAttack(action), attackMaterial(action),false,action)
             : damage
         if (target.dead || target.srdBanished || actor!==target && (target.srdGlobe || actor.srdGlobe)) return
         const environmental=action.environmental===true
@@ -4645,6 +4645,10 @@ class EncounterSimulator {
     rollActiveSaveBonus(state, actor, ability, roller) {
         const activeBonus=rollActiveFormulaBonus(activeBonusFormulas(actor,"saveBonusFormula",ability),roller)
         if (state?.srdLeaders?.size) leadership({sim:this,state,actor,roller},activeBonus)
+        if(actor.activeGem?.gem==="diamond" && actor.activeGem.ability===ability){
+            activeBonus.total+=actor.proficiencyBonus
+            activeBonus.label+=" + "+actor.proficiencyBonus+" [Алмаз]"
+        }
         if(state?.banners && ability==="dex" && bannerBurden(state,actor)){
             activeBonus.total-=2
             activeBonus.label+=" - 2 [Знамя]"

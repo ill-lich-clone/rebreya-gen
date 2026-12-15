@@ -70,6 +70,10 @@ export function applyGrants(ctx,part,path,entry) {
         if(skills[id].value>0)skill("replace-"+id)
         else skills[id].value=1
     }
+    if(part.effects?.some(e=>e.key==="gem-eyes"))for(const id of part.skills??[]){
+        const roll=skills[id].roll??={}
+        roll.bonus=roll.bonus?roll.bonus+" + 1":"1"
+    }
     if(part.skillChoice)skill("skill",part.skillChoice.pool,part.skillChoice.count)
     if(part.ix===2246 && ctx.origin.effects.some(e=>e.key==="oath" && e.name==="law"))
         choose("law-skill","Глас закона",["ins","inv","per","itm"],skillLabels,1,id=>skills[id]?.value<2,id=>skills[id].value++)

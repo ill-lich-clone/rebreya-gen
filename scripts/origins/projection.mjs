@@ -1,3 +1,4 @@
+import {projectGems} from "./gem-eyes.mjs"
 import {reverseThrow} from "./momentum.mjs"
 import {armaments} from "./arms.mjs"
 import {addMetamagic} from "../srd/metamagic.mjs"
@@ -119,6 +120,8 @@ function adjustWeapon(actor,action,Action){
 
 export function projectOrigins(doc,hero,race,items,Action){
     applySheet(doc,hero,race,items)
+    const gem=originRule(hero,"gem-eyes")
+    if(gem)projectGems(doc,hero,gem)
     if(originRule(hero,"infection-control"))hero.movement.climb=Math.max(hero.movement.climb||0,hero.movement.walk)
     readDoses(hero,items)
     training(hero)

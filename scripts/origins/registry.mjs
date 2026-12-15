@@ -73,6 +73,8 @@ export function validOrigins(fighter) {
     const race=originById.get(origin.id)
     if(!race && !(origin.id==="main" && origin.source==="rebreya"))return false
     if(race && origin.source!==(race.book?"dndsu":"rebreya"))return false
+    if(origin.saveTraining!==undefined && (!Array.isArray(origin.saveTraining) || origin.saveTraining.length>6 ||
+        !origin.saveTraining.every(id=>attributes.has(id))))return false
     if(origin.expertise!==undefined && (!Array.isArray(origin.expertise) || origin.expertise.length>2 ||
         !origin.expertise.every(id=>typeof id==="string" && id.length<=64)))return false
     if(origin.armor!==undefined && !["light","medium","heavy"].includes(origin.armor))return false

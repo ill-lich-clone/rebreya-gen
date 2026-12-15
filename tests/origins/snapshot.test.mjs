@@ -912,3 +912,29 @@ run("Предел Мастера телекинеза доступен след�
     assert.equal(wis.system.abilities.int.value,20)
     assert.equal(wis.system.abilities.wis.max,22)
 })
+
+run("Самоцветные глаза. Все разновидности проходят генератор и импорт без накопления бонуса на листе",async()=>{
+    const id=featByHeading.get(1110).id
+    for(const mode of ["amethyst-arc-nat","emerald-dec-per","topaz","diamond","ruby","sapphire"]){
+        const a=await raw(race.id,{gmFeats:"yes","improvement-4":id,["improvement-4-"+id+"-gem"]:mode},"fighter",5)
+        const f=importHero(a)
+        const [gem,...skills]=mode.split("-")
+        assert.equal(originRule(f,"gem-eyes")?.gem,gem)
+        if(skills.length){
+            for(const skill of skills){
+                assert.ok(a.system.skills[skill].value)
+                assert.equal(a.system.skills[skill].roll.bonus,"1")
+                const row=f.srd.skills[skill]
+                assert.equal(row.total,f.abilityMods[row.ability]+f.proficiencyBonus*a.system.skills[skill].value+1)
+            }
+        }
+        if(gem==="topaz")assert.equal(f.senses.darkvision,90)
+        if(gem==="diamond")assert.ok(f.srd.origins.saveTraining.includes("str"))
+        if(gem==="sapphire" || gem==="emerald"){
+            const spell=a.items.find(i=>i.system.identifier===(gem==="sapphire"?"detect-thoughts":"identify"))
+            assert.ok(spell)
+            if(gem==="sapphire")assert.equal(Number(spell.system.uses.max),1)
+        }
+        assert.ok(readPreset(JSON.stringify({combatants:[f]}),true))
+    }
+})

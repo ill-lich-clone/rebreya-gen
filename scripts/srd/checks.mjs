@@ -26,7 +26,8 @@ function untrainedBonus(actor,ability) {
 export function importChecks(actor,system,originSkills=false) {
     const srd=actor.srd
     srd.skills={}
-    for (const [key,defaultAbility] of Object.entries({ath:"str",acr:"dex",inv:"int",prc:"wis",ste:"dex",med:"wis",...originSkills && {itm:"cha",ins:"wis",per:"cha",dec:"cha",arc:"int"}})) {
+    for (const [key,defaultAbility] of Object.entries({ath:"str",acr:"dex",inv:"int",prc:"wis",ste:"dex",med:"wis",...originSkills && {
+        itm:"cha",ins:"wis",per:"cha",dec:"cha",arc:"int",nat:"int",his:"int",prf:"cha",ani:"wis",sur:"wis",rel:"int",slt:"dex"}})) {
         const data=system.skills?.[key]
         const ability=data?.ability || defaultAbility
         const value=Number(data?.value) || 0

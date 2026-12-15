@@ -33,6 +33,25 @@ export const weaveSources=[
 ]
 const colors=[["acid","Кислота"],["fire","Огонь"],["lightning","Электричество"],["cold","Холод"],["poison","Яд"]]
 const physical=["piercing","bludgeoning","slashing"]
+const eyeNames={amethyst:"Аметист",ruby:"Рубин",sapphire:"Сапфир",topaz:"Топаз",emerald:"Изумруд",diamond:"Алмаз"}
+const awakened=gem=>({key:"gem-eyes",gem,uses:1,recovery:"sr"})
+const eye=(gem,fields={})=>f(gem,eyeNames[gem],{...fields,effects:[awakened(gem)]})
+const studied=(gem,names,spells)=>{
+    const all=Object.keys(names)
+    return all.map(exclude=>{
+        const skills=all.filter(x=>x!==exclude)
+        return f([gem,...skills].join("-"),eyeNames[gem]+" · "+skills.map(k=>names[k]).join(", "),
+            {skills,...spells && {spells},effects:[gem==="amethyst"?{...awakened(gem),skills}:{key:"gem-eyes",gem,skills}]})
+    })
+}
+const gems=choice("gem","Самоцветные глаза",[
+    eye("ruby"),eye("topaz",{senseBonus:{darkvision:30}}),
+    f("diamond",eyeNames.diamond,{effects:[{key:"absorb",amount:2},awakened("diamond")]}),
+    ...studied("amethyst",{arc:"Магия",nat:"Природа",his:"История"}),
+    f("sapphire",eyeNames.sapphire,{spells:[spell("detect-thoughts","choose",1,1,{recovery:"sr"})],
+        ...e("gem-eyes",{gem:"sapphire"}),note:"Обнаружение мыслей доступно во время пробуждения сапфира"}),
+    ...studied("emerald",{dec:"Обман",per:"Убеждение",prf:"Выступление"},[spell("identify","choose")])
+])
 const combined=[...emblems,["rally","Воодушевление"],["defend","Защита"],["resist","Сопротивление"]]
     .map(([mode,name])=>f(mode,name,e("advanced-banner",{mode,...mode==="rally"&&{uses:1,recovery:"sr"}})))
 export const generalRules={
@@ -67,7 +86,7 @@ export const generalRules={
         initiation("white","Белая луна",["comprehend-languages","detect-evil-and-good","protection-from-evil-and-good","shield"]),
         initiation("red","Красная луна",["color-spray","disguise-self","feather-fall","longstrider"]),
         initiation("black","Чёрная луна",["dissonant-whispers","false-life","hex","ray-of-sickness"])]),
-    1095:e("skulker"),1103:e("aim",{criticalRange:2}),1110:e("gem-eyes"),1137:e("special-ammo"),
+    1095:e("skulker"),1103:e("aim",{criticalRange:2}),1110:{choices:[gems]},1137:e("special-ammo"),
     1221:elementChoices("element","Стихийный адепт",elements,damage=>e("elemental-adept",{damage,min:3})),
     1228:e("swift-action",{cost:10}),1234:{spells:[spell("mage-hand","choose")],...e("telekinetic-push")},
     1242:e("dark-alchemy"),1251:e("hamstring"),1257:e("mage-slayer",one),1263:e("close-defense",{range:10,bonus:1}),
