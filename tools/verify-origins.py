@@ -1,0 +1,33 @@
+"""Serial checks for origins. Reads installed source packs. No connection to a world."""
+import argparse
+import os
+from pathlib import Path
+from combat_limits import limit_windows, node_run
+from party_progression import preflight
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--levels", type=int, nargs="+", choices=range(1, 21),
+                        help="Exercise these levels in the class and race matrix")
+    parser.add_argument("--rounds", type=int, default=3, choices=range(0, 101), metavar="0..100",
+                        help="Maximum rounds per fight, 0 only builds and reloads")
+    parser.add_argument("--json", action="store_true", help="Print the full catalogue with evidence paths")
+    args = parser.parse_args()
+    os.chdir(Path(__file__).resolve().parents[1])
+    os.environ.update(UV_THREADPOOL_SIZE="1", OMP_NUM_THREADS="1", OPENBLAS_NUM_THREADS="1")
+    check = preflight(limit_windows) if os.name == "nt" else lambda: None
+
+    def run(tool, *values):
+        preflight(check)
+        result = node_run([f"tools/origin-{tool}.mjs", *map(str, values)])
+        if result.returncode:
+            raise SystemExit(result.returncode)
+
+    run("audit", *(["--json"] if args.json else []))
+    for level in dict.fromkeys(args.levels or []):
+        run("trials", level, args.rounds)
+
+
+if __name__ == "__main__":
+    main()
