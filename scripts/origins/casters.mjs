@@ -1,7 +1,7 @@
 import {srdRule} from "../srd/rules.mjs"
 import {formulaValue} from "../combat/formula.mjs"
 import {canReact,canSee,counter,detach,effect,takeReaction} from "../srd/core.mjs"
-import {spellCheck} from "../srd/checks.mjs"
+import {check,spellCheck} from "../srd/checks.mjs"
 import {originRule} from "./rules.mjs"
 
 export function concentrationMode(ctx,target,source,mode){
@@ -83,4 +83,42 @@ export function battleSpell(ctx,t,weaponValue){
     if(action.type==="attack")sim.resolveAttackDamage(state,a,t,action,roller,roundStats,action.attacks?.[0]??action)
     else sim.resolveSaveDamage(state,a,t,action,roller,roundStats)
     return true
+}
+
+// A spell with an independent lasting area (e.g. Entangle) still takes
+// concentration when everyone passes. Only roll-gated effects can defer.
+export function mayDefer(actor,action,rule){
+    if(!actor.concentration || !originRule(actor,"defer-concentration"))return false
+    const key=action.srd.key
+    return rule.family==="condition" && rule.ability && !["entangle","eyebite"].includes(key) ||
+        ["earthbind","ray-of-enfeeblement","polymorph"].includes(key)
+}
+export function willingToReplace(actor,action,rule){
+    if(!mayDefer(actor,action,rule) || actor.concentration.actionName===action.name)return false
+    const id=actor.concentration.id
+    return actor.srdEffects?.some(e=>e.concentrationId===id && !e.removed && e.remaining<=1) ||
+        actor.activeEffects?.some(e=>e.concentrationId===id && e.remainingRounds<=1)
+}
+export function settleFocus(ctx){
+    const pending=ctx.pendingFocus
+    if(!pending || pending.id!==ctx.concentrationId || pending.used || pending.actor!==ctx.actor)return
+    pending.used=true
+    const {actor,sim,state}=ctx
+    if(actor.concentration)sim.endConcentration(state,actor,{reason:pending.actionName})
+    actor.concentration={id:pending.id,actionName:pending.actionName,level:pending.level}
+}
+
+export function hideOneComponent(ctx,action){
+    const {actor}=ctx
+    if(!ctx.roller || !originRule(actor,"hide-components"))return
+    const s=action.srd
+    if(!s || s.material || !!s.somatic===!!s.vocal)return
+    // Compare one check for the cast with each observer's passive score.
+    let result
+    return foe=>{
+        const skill=foe.srd?.skills?.inv
+        const dc=10+(skill?.total??foe.abilityMods.int??0)+(ctx.state.options.useAdvantage===false?0:5*Math.sign(skill?.mode??0))
+        result??=check(ctx,actor,"cha",dc,{skill:"dec",opponent:foe})
+        return result>=dc
+    }
 }

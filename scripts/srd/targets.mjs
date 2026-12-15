@@ -1,3 +1,4 @@
+import {willingToReplace} from "../origins/casters.mjs"
 import {resistsCondition} from "../origins/fear.mjs"
 import {gripSize} from "../origins/grip.mjs"
 import {hasHitDie} from "../origins/hit-dice.mjs"
@@ -710,7 +711,7 @@ export function srdActionScore(ctx, { rescueOnly=false } = {}) {
     if (action.srd.castTurns > 1 && ctx.state.options.maxRounds - ctx.state.round + 1 < action.srd.castTurns) return 0
     if (rule.concentration && !action.srd.noConcentration && actor.concentration && !action.srd.follow &&
         !(key==="bestow-curse" && ctx.sim.effectiveSlot(actor,action)>=5) &&
-        !(key==="major-image" && ctx.sim.effectiveSlot(actor,action)>=6)) return 0
+        !(key==="major-image" && ctx.sim.effectiveSlot(actor,action)>=6) && !willingToReplace(actor,action,rule)) return 0
     if (rule.family === "zone" && !action.srd.follow && ctx.state.srdZones?.some(e => e.actor === actor && key === e.key)) return 0
     if ((rule.repeat || rule.family==="scene") && !action.srd.follow && effect(actor,key)) return 0
     if (key==="produce-flame" && !action.srd.follow && effect(actor,key)) return 0

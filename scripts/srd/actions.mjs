@@ -1,3 +1,4 @@
+import {mayDefer} from "../origins/casters.mjs"
 import {takeSaveMargin} from "./core.mjs"
 import {doesNotBreathe} from "../scene/water.mjs"
 import {whisperSave,fleeWhispers,lifeChannel} from "../origins/moons.mjs"
@@ -633,9 +634,12 @@ function resolvePaidAction(ctx,candidates,placement) {
         return true
     }
     if (rule.concentration && !action.srd.noConcentration && !action.srd.follow && !(key==="bestow-curse" && slot>=5) && !(key==="major-image" && slot>=6)) {
-        if (actor.concentration) sim.endConcentration(state, actor, { reason: action.name })
+        const defer=mayDefer(actor,action,rule)
+        if (actor.concentration && !defer) sim.endConcentration(state, actor, { reason: action.name })
         ctx.concentrationId = actor.id + "-" + action.id + "-" + (state.srdSerial = (state.srdSerial || 0) + 1)
-        actor.concentration = { id: ctx.concentrationId, actionName: action.name, level: slot }
+        const focus={ id:ctx.concentrationId, actionName:action.name, level:slot }
+        if(defer)ctx.pendingFocus={...focus,actor}
+        else actor.concentration=focus
     }
     if (ctx.sizeObject) {
         changeObject(ctx,ctx.sizeObject)
@@ -667,7 +671,7 @@ function resolvePaidAction(ctx,candidates,placement) {
         })
     }
     if (!targets.length) {
-        if (ctx.concentrationId) sim.endConcentration(state,actor,{reason:action.name})
+        if (ctx.concentrationId && !ctx.pendingFocus) sim.endConcentration(state,actor,{reason:action.name})
         return true
     }
     if (state.world && ["thunderwave","shatter","fireball","knock"].includes(key)) {
@@ -821,6 +825,6 @@ function resolvePaidAction(ctx,candidates,placement) {
         default: throw new Error("Unknown SRD family " + rule.family)
     }
     finishDamage(ctx)
-    if (ctx.concentrationId && ![...(state.srdEffects || [])].some(e => e.concentrationId === ctx.concentrationId)) actor.concentration = null
+    if (ctx.concentrationId && actor.concentration?.id===ctx.concentrationId && ![...(state.srdEffects || [])].some(e => e.concentrationId === ctx.concentrationId)) actor.concentration = null
     return true
 }

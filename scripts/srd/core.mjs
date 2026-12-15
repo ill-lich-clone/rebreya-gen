@@ -1,3 +1,4 @@
+import {settleFocus,hideOneComponent} from "../origins/casters.mjs"
 import {heart} from "../origins/fear.mjs"
 import {redirectHealing} from "../origins/dying.mjs"
 import {exposeCover} from "../origins/oaths.mjs"
@@ -278,9 +279,12 @@ export function counter(ctx, action, level = action.spellLevel) {
 
 function interruptCast(ctx,action,level) {
     const {actor,state,sim}=ctx
+    const concealed=actor.srd?.origins && hideOneComponent(ctx,action)
     if ((action.srd?.componentless || action.srd?.metamagic === "subtle-spell" || action.srd?.archdruid || action.srd?.device) && !action.srd.material) return false
     for (const foe of state.combatants) {
         if(foe.engaged===false || foe.team===actor.team || foe.team==="neutral")continue
+        if(concealed && canReact(foe) && (foe.srd?.origins?.rules["mage-slayer"] || knows(foe,"counterspell")) &&
+            nearby(ctx,foe,actor,60) && canSee(ctx,foe,actor) && concealed(foe))continue
         if(state.mageSlayers && breakSpell(ctx,foe,action,level))return true
         if (!knows(foe, "counterspell") ||
             !nearby(ctx, foe, actor, 60) || !canSee(ctx, foe, actor)) continue
@@ -581,6 +585,7 @@ export const durationOwner=entry=>entry.expireOnTarget || entry.expireStartTarge
 export const needsNextSlot=e=>e.keepDeadline || e.remaining===1 && e.actor!==e.target && durationOwner(e)===e.actor
 
 export function attach(ctx, target, extra = {}) {
+    if(ctx.pendingFocus)settleFocus(ctx)
     const { actor, state, action } = ctx
     const key = extra.key ?? keyOf(action)
     const rule = srdRule(key)
