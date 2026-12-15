@@ -1,3 +1,5 @@
+import {expirePrecision} from "../origins/precision.mjs"
+import {weaponGifts} from "../origins/weapon-gifts.mjs"
 import {fade,heritageTurn,luckOnOne} from "../origins/heritage.mjs"
 import {ironWill} from "../origins/resolve.mjs"
 import {trainedSneak} from "../origins/training.mjs"
@@ -263,6 +265,7 @@ function hitParts(ctx, details) {
     if(actor.srd?.origins){
         surpriseDamage(ctx,target,add)
         hitTraits(ctx,details,tags,add)
+        if(isWeapon(action))weaponGifts(ctx,details,tags,add)
     }
     if (curseDamage(actor,target)) add("1d8","necrotic")
     const slayer=foeSlayer(ctx,target)
@@ -631,6 +634,7 @@ function boundary(ctx, phase) {
         }
     }
     if (state.world?.hasWater || actor.srdWhelm || actor.srdSmother || actor.srdBreath) breath(ctx,phase)
+    if(phase==="end" && (actor.originAim || actor.originWeak))expirePrecision(ctx)
     if(phase==="end" && actor.luckLent!=null && state.srdTurn!==actor.luckLent)delete actor.luckLent
     if (phase==="end" && actor.srdLured) repeatMelody(ctx,actor)
     if (phase === "end" && actor.srdCasting && actor.srdCasting.lastRound < state.round) detach(ctx, actor.srdCasting)

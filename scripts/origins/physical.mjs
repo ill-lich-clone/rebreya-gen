@@ -84,14 +84,15 @@ function natural(actor,r){
     }
     const count=jaws?1:maxStrikes(actor)
     const ability=part.ability || (unarmored && mod(actor,"dex")>mod(actor,"str")?"dex":"str")
-    const bonus=mod(actor,ability)
+    const empowered=part.vampire && originRule(actor,"dhampir-strike")
+    const bonus=mod(actor,ability)+(empowered?1:0)
     const reach=originRule(actor,"long-limbed")?.reach||0
     const name=jaws?"Голодная пасть":part.vampire?"Укус вампира":part.type==="slashing"?"Когти":
         part.type==="piercing"?"Укус или рога":"Безоружный удар"
     return {name,type:"attack",actionSlot:jaws?"bonus":"action",attackCount:count,
         damageFormula:"1d"+die+signed(bonus),attackBonus:actor.proficiencyBonus+bonus,
         damageType:part.type,range:5+reach,reach:5+reach,
-        tags:["weaponAttack","melee","mwak",ability,...part.vampire?[]:["unarmed"],...count>1?["extraAttack"]:[]],
+        tags:["weaponAttack","melee","mwak",ability,...part.vampire || originRule(actor,"natural-mastery")?["simple",...empowered?["magicWeapon"]:[]]:["unarmed"],...count>1?["extraAttack"]:[]],
         ...(reach && {srd:{turnReach:reach}})}
 }
 

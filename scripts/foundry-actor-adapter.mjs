@@ -2317,6 +2317,9 @@ function getWeaponPropertyTags(item,context={}) {
     ].map(value => normalizeText(value).replace(/\s+/g, "-"))
     const base=item.system?.type?.baseItem || item.system?.identifier || ""
     const tags = waterWeaponTags(base)
+    const category=item.system?.type?.value
+    if(context.originKeys?.size && /^(simple|martial)[MR]$/.test(category))
+        tags.push(category.slice(0,-1))
     const firearm=/firearm|pistol|musket/i.test(base) || rawProperties.includes("fir") ||
         item.system?.ammunition?.type==="firearmBullet"
     if(firearm)tags.push("firearm")

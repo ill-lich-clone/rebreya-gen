@@ -368,3 +368,17 @@ run("Высшие ступени Ци, два новых спасброска и
     assert.equal(g.pools[rules["reb-second-wind"][0].resource],6)
     assert.ok(readPreset(JSON.stringify({combatants:[g]}),true))
 })
+
+run("Воин-орк получает МУ 2 на оружии из пака и сохраняет параметры в пресете",async()=>{
+    const key=rebreyaRaces.find(r=>r.mainId==="орки").id
+    const f=importHero(await raw(key,{"improvement-4":featByHeading.get(2453).id}))
+    const saved=new CombatantModel(readPreset(JSON.stringify({combatants:[f]}),true).combatants[0])
+    const {actor,sim,state,target,roller,roundStats}=duel(saved)
+    const rule=originRule(actor,"orc-fury")
+    assert.equal(rule?.dice,2)
+    const attack=actor.actions.find(a=>a.tags.includes("martial") && a.tags.includes("mwak"))
+    assert.ok(attack)
+    sim.resolveAttackDamage(state,actor,target,attack,roller,roundStats)
+    assert.equal(actor.pools[rule.resource],2)
+    assert.equal(f.pools[rule.resource],3)
+})

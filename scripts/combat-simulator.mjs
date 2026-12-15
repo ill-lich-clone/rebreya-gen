@@ -1,3 +1,5 @@
+import {criticalRange,lethal,weaponMinimum,improveWeaponDice,maximumCritical} from "./origins/precision.mjs"
+import {orcReprisal,earnedStrike} from "./origins/weapon-gifts.mjs"
 import {ninthLife,secondChance,luckOnOne} from "./origins/heritage.mjs"
 import {spendReckless} from "./origins/training.mjs"
 import {prepareStrike} from "./origins/doses.mjs"
@@ -2273,7 +2275,12 @@ class EncounterSimulator {
     reactionAttack(state,actor,target,destination=null,weaponOnly=false) {
         if(target.mobileTargets && target.mobileTurn===(state.srdTurn??0) &&
             target.mobileTargets.get(actor)===target.id)return null
-        if (!canReact(actor) || !this.canAct(actor) || !canTargetUnderConditions(actor,target) ||
+        if (!canReact(actor))return null
+        return this.meleeStrike(state,actor,target,destination,weaponOnly)
+    }
+
+    meleeStrike(state,actor,target,destination=null,weaponOnly=false) {
+        if (!this.canAct(actor) || !canTargetUnderConditions(actor,target) ||
             !legal(state,actor,target)) return null
         const before=this.distance(state,actor,target)
         const after=destination ? this.distance(state,actor,destination) : Infinity
@@ -3404,6 +3411,8 @@ class EncounterSimulator {
         }
         if (actor.srd?.berserkerAxe) axeMode(ctx,action,rollMode)
         srdEvent(ctx,"attackMode",{target,action,attackPart,mode:rollMode,sight})
+        const noRoll=action.srd?.automaticTail && actor.srdHold?.target===target
+        const expansion=!noRoll && (actor.srd?.origins || actor.srdEffects?.length)?criticalRange(ctx,target,rollMode):0
         if(actor.srdEffects?.length)useControlAttack(ctx,target)
         // Keep the benefit on the first roll, including misses and reactions.
         if (actor.hidden || actor.sneaking) this.reveal(state,actor)
@@ -3421,7 +3430,6 @@ class EncounterSimulator {
             this.log(state, `[power-attack] ${actor.name} uses ${powerAttack.name}: ${powerAttack.attackPenalty} attack, +${powerAttack.damageBonus} damage`)
         }
 
-        const noRoll=action.srd?.automaticTail && actor.srdHold?.target===target
         let fixed
         if(actor.srd?.origins){
             mobileAttack(state,actor,target,ranged)
@@ -3438,8 +3446,8 @@ class EncounterSimulator {
         const activeAttackBonus = noRoll ? {total:0,label:""} : this.rollActiveAttackBonus(state, actor, roller)
         const baseBonus = attackBonus + activeAttackBonus.total + (!noRoll && actor.biteBonus ? takeBiteBonus(actor) : 0)
         const armor = getArmorClass(target,cover)
-        const threshold=state.options.useCriticalHits && actor.srd?.criticalThreshold<20 &&
-            isWeaponAttackAction(action,attackPart) ? actor.srd.criticalThreshold : 20
+        const threshold=state.options.useCriticalHits ? Math.max(2,
+            (actor.srd?.criticalThreshold<20 && isWeaponAttackAction(action,attackPart)?actor.srd.criticalThreshold:20)-expansion):20
         // Armor may downgrade a critical hit, but cannot turn it into a miss.
         const automatic = () => d20>=threshold
         const bonus = noRoll ? 0 : baseBonus + (srdEvent(ctx,"attackBonus",{target,action,d20,automatic:automatic(),margin:d20+baseBonus-armor}) || 0)
@@ -3502,7 +3510,9 @@ class EncounterSimulator {
         const damageSource = extraParts.length
             ? mergeDamageSourceWithRiders(attackPart, action, extraParts)
             : attackPart
-        const rolledParts = this.rollDamageParts(roller, damageSource, action, { actor, critical, firstPart, enchanted:hitDetails.magical })
+        const maximize=critical && actor.srd?.origins && maximumCritical(actor)
+        const rolledParts = this.rollDamageParts(roller, damageSource, action, { actor, critical, firstPart, maximize, enchanted:hitDetails.magical })
+        if(actor.srd?.origins && !maximize)improveWeaponDice(ctx,rolledParts[0],critical,firstPart)
         const fate=attackPart.vorpal && weapon.formula && d20===20 && vorpalFate(target)
         if (attackPart.vorpal && rolledParts[0]?.type==="slashing") rolledParts[0].ignoreResistance=true
         if (d20===20 && action.srd?.weaponEffect) {
@@ -3769,7 +3779,7 @@ class EncounterSimulator {
         return this.finalizeRolledTypedDamage(state, target, this.rollDamageParts(roller, source, fallback, { critical }), { multiplier }).total
     }
 
-    rollDamageParts(roller, source, fallback, { actor, critical = false, firstPart = null, enchanted = false } = {}) {
+    rollDamageParts(roller, source, fallback, { actor, critical = false, firstPart = null, maximize = null, enchanted = false } = {}) {
         const conditionOnly = Boolean(source?.conditionPayload || fallback?.conditionPayload || fallback?.srd?.gripStrike)
         const parts = normalizeDamageParts(source?.damageParts, {
             formula: source?.damageFormula || fallback?.damageFormula || (conditionOnly ? "" : "1d6"),
@@ -3779,13 +3789,14 @@ class EncounterSimulator {
         const magical = enchanted || !source?.suppressedWeapon && (magicalAttack(fallback) || magicalAttack(source))
         const material = attackMaterial(source) || attackMaterial(fallback)
         const spell=actor?.srd?.origins && fallback?.tags?.includes("spell")
+        const floor=actor?.srd?.origins && !spell?weaponMinimum(actor,fallback):0
         const rolled=parts.map((part,index) => ({
             type: part.type,
             formula: part.formula,
             magical:part.magical ?? magical, ...(part.material || material ? {material:part.material || material} : {}),
-            amount: Math.floor(!index && firstPart ? firstPart(part.formula, critical) : !index && fallback?.tags?.includes("rerollWeaponDice") ?
+            amount: Math.floor(maximize?maximize(part.formula):!index && firstPart ? firstPart(part.formula, critical) : !index && !floor && fallback?.tags?.includes("rerollWeaponDice") ?
                 equipmentDamageRoll(roller,part.formula,critical) : roller.roll(part.formula, { critical,
-                    minimum:spell?elementFloor(actor,part.type):0 }))
+                    minimum:spell?elementFloor(actor,part.type):!index?floor:0 }))
         }))
         return actor?.srd?.origins?damageRules(actor,rolled,spell):rolled
     }
@@ -3911,8 +3922,9 @@ class EncounterSimulator {
         const hpDamage = Math.max(0, remainder - tempAbsorbed)
 
         target.currentHP = Math.max(0, target.currentHP - hpDamage)
+        if(hpDamage>0 && !environmental && actor.srd?.origins)lethal(actor,action,target)
         if (!target.currentHP && hpBeforeDamage>0 && hpDamage<hpBeforeDamage+target.maxHP)
-            this.tryRelentlessEndurance(state,target,roller,roundStats)
+            this.tryRelentlessEndurance(state,target,roller,roundStats,ctx)
         if (applied>0 && target.srd?.monster && (target.srd.monster.troll || target.srd.monster.undeadFortitude || target.srd.monster.relentless))
             monsterDamage({...ctx,event:srdEvent,roller:roller ?? new DiceRoller(state.rng)},hit,applied,hpBeforeDamage)
         if (action.wounding && hpBeforeDamage>0) {
@@ -3984,10 +3996,11 @@ class EncounterSimulator {
         else if (target.srd?.split) splitOoze(ctx,target,parts,damage,action.damageType)
     }
 
-    tryRelentlessEndurance(state,target,roller,roundStats) {
+    tryRelentlessEndurance(state,target,roller,roundStats,ctx) {
         if(target.srd?.origins?.rules["nine-lives"] &&
             ninthLife({sim:this,state,roller,roundStats,event:srdEvent},target))return true
         if(target.srd?.origins && endure(state,target)){
+            if(ctx && target.srd.origins.rules["orc-fury"])orcReprisal(ctx,target)
             this.log(state,target.name+" — стойкость, осталось хитов "+target.currentHP)
             return true
         }
@@ -3999,7 +4012,7 @@ class EncounterSimulator {
 
     reduceToZero(ctx,target) {
         if (target.dead || target.currentHP<=0) return
-        if (!ctx.suffocation && this.tryRelentlessEndurance(ctx.state,target,ctx.roller,ctx.roundStats)) return
+        if (!ctx.suffocation && this.tryRelentlessEndurance(ctx.state,target,ctx.roller,ctx.roundStats,ctx)) return
         const before=target.currentHP
         target.currentHP=0
         this.log(ctx.state,ctx.actor.name+" — "+ctx.action.name+" → "+target.name+", 0 хитов")
@@ -4026,6 +4039,7 @@ class EncounterSimulator {
         }
 
         if (target.currentHP <= 0 && !wasAtZero && !target.dead) {
+            if(actor.srd?.origins && !ctx.environmental)earnedStrike({...ctx,action:action??ctx.action})
             if (!target.fellToZero) target.firstDropRound = state.round
             target.fellToZero = true
             if (state.srdCountercharms?.size) interruptCountercharm(state,target)
@@ -5265,7 +5279,8 @@ function getAttackRollMode(actor, target, action, attackPart, options = {}, sigh
         disadvantage=true
         reasons.push("Противник рядом")
     }
-    if (hasCondition(target,"prone")) {
+    if (hasCondition(target,"prone") && (isWithinFeet(actor,target,5) ||
+        !action.tags.includes("rwak") || !originRule(actor,"shoot-prone"))) {
         if (isWithinFeet(actor,target,5)) advantage=true
         else disadvantage=true
         reasons.push("Цель сбита с ног")

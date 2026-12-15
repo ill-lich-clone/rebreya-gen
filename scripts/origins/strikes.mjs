@@ -6,6 +6,7 @@ import {control,difficulty,signed} from "./active-common.mjs"
 const ranged=tags=>tags?.some(k=>k==="rwak" || k==="rsak" || k==="ranged")
 const spell=a=>a.tags?.includes("spell") || a.tags?.includes("spellAttack")
 export function normalDistance(actor,action,normal){
+    if(normal && actor.originAim && action.tags.includes("rwak"))normal*=2
     return normal && action.tags.includes("rwak") && (originRule(actor,"long-range") ||
         action.tags.includes("firearm") && originRule(actor,"firearm-training"))?0:normal
 }
