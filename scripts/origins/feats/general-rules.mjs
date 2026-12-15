@@ -90,7 +90,8 @@ export const generalRules={
     1221:elementChoices("element","Стихийный адепт",elements,damage=>e("elemental-adept",{damage,min:3})),
     1228:e("swift-action",{cost:10}),1234:{spells:[spell("mage-hand","choose")],...e("telekinetic-push")},
     1242:e("dark-alchemy"),1251:e("hamstring"),1257:e("mage-slayer",one),1263:e("close-defense",{range:10,bonus:1}),
-    1268:{saveChosenAbility:true},1273:e("mass-threat",{uses:"pb",ability:"class"}),1279:{tools:["cook"],...e("chef")},
+    1268:{saveChosenAbility:true},1273:e("mass-threat",{uses:"pb",ability:"class"}),1279:{upgradeTools:["cook"],...alternatives("treats","Сладости приготовлены в последние 8 часов",[
+        ["no","Без подготовки",{}],["yes","Раздать группе перед боем",e("chef",pb)]])},
     1286:{choices:anatomy},1294:e("flank-expert",{uses:"dex",recovery:"lr"}),1300:e("living-command",{distance:10,ability:"cha",cooldown:10}),
     1308:{implantBonus:1}
 }

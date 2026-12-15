@@ -1,3 +1,4 @@
+import {treats,serve} from "./chef.mjs"
 import {gemPowers} from "./gem-eyes.mjs"
 import {bannerPowers} from "./banner.mjs"
 import {leadershipPowers} from "./leadership.mjs"
@@ -44,11 +45,11 @@ import {physical} from "./physical.mjs"
 import {emitUse} from "./active-common.mjs"
 
 let handlers
-const powers=()=>handlers??={...physical,...gemPowers,...bannerPowers,...leadershipPowers,...reachPowers,...sweepPowers,...talents,...quickUse,...combatTricks,...agilityPowers,...intimidation,...rallyPowers,...supportPowers,...axePowers,...polePowers,...oathPowers,...sorceryPowers,...gripPowers,...gruumshPowers,...augmentationPowers,...orderPowers,...shovePowers,...huntPowers,...aidPowers,...giantPowers,...infusionPowers,...genasiPowers,...lineagePowers,...precisionPowers,...weaponPowers,...heritagePowers,...resolvePowers,...learnedPowers,...dosePowers,...growth,...senses,...shellActions,...songs,...forms,...influence,...movementPowers}
+const powers=()=>handlers??={...physical,...treats,...gemPowers,...bannerPowers,...leadershipPowers,...reachPowers,...sweepPowers,...talents,...quickUse,...combatTricks,...agilityPowers,...intimidation,...rallyPowers,...supportPowers,...axePowers,...polePowers,...oathPowers,...sorceryPowers,...gripPowers,...gruumshPowers,...augmentationPowers,...orderPowers,...shovePowers,...huntPowers,...aidPowers,...giantPowers,...infusionPowers,...genasiPowers,...lineagePowers,...precisionPowers,...weaponPowers,...heritagePowers,...resolvePowers,...learnedPowers,...dosePowers,...growth,...senses,...shellActions,...songs,...forms,...influence,...movementPowers}
 export const originPowerKeys=()=>Object.keys(powers())
 const variants=(p,r,actor)=>p.variants?.(r,actor)??[""]
 function entry(actor,key,index){
-    return originRules(actor,key)[index]
+    return key==="treat"?actor.treats?.[index]:originRules(actor,key)[index]
 }
 function dataFor(actor,power,r,index,variant){
     const payload=power.data(actor,r,variant)
@@ -77,10 +78,14 @@ export function originActions(actor,Action){
     }
 }
 
+export function giveTreats(ctx,Action){
+    serve(ctx,(t,r,index)=>t.actions.push(new Action(dataFor(t,treats.treat,r,index,""))))
+}
+
 export function validOriginAction(actor,a){
     const s=a.srd
     if(!s || s.originKey===undefined)return s?.key!=="origin"
-    if(!Object.hasOwn(powers(),s.originKey) || !Number.isInteger(s.originIndex))return false
+    if(s.originKey==="treat" || !Object.hasOwn(powers(),s.originKey) || !Number.isInteger(s.originIndex))return false
     const p=powers()[s.originKey],r=entry(actor,s.originKey,s.originIndex)
     if(!r || !variants(p,r,actor).includes(s.originVariant))return false
     const expected=dataFor(actor,p,r,s.originIndex,s.originVariant)

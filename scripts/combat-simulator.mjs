@@ -1,3 +1,4 @@
+import {giveTreats} from "./origins/actions.mjs"
 import {payloadHit,wildRound} from "./origins/payload.mjs"
 import {bannerBurden,intimidateBonus} from "./origins/banner.mjs"
 import {scare} from "./origins/fear.mjs"
@@ -738,11 +739,15 @@ class EncounterSimulator {
                 this.logSetup(state, `[initiative] ${combatant.name}: fixed 10 + ${bonus} = ${combatant.initiative}`)
             }
             const powers=combatant.srd?.origins?.rules
-            if(powers && (powers.commander || powers["field-command"] || powers["inspire-prep"]))(leaders??=[]).push(combatant)
+            if(powers && (powers.commander || powers["field-command"] || powers["inspire-prep"] || powers.chef))(leaders??=[]).push(combatant)
             if(combatant.srd?.origins?.rules["initiative-swap"] && state.options.useInitiative)(swappers??=[]).push(combatant)
             if(combatant.srd?.origins?.rules.revelation && state.options.useInitiative)(awakening??=[]).push(combatant)
         }
-        if(leaders)for(const actor of leaders)leadAtStart({sim:this,state,actor,roller})
+        if(leaders){
+            for(const actor of leaders)leadAtStart({sim:this,state,actor,roller})
+            for(const actor of leaders)if(actor.srd.origins.rules.chef && !actor.hidden && actor.engaged!==false &&
+                !actor.srdIsolated && this.canAct(actor))giveTreats({sim:this,state,actor,roller},CombatActionModel)
+        }
         if(swappers)initialSwap(this,state,swappers)
         if(awakening)for(const actor of awakening)revealAtInitiative({sim:this,state,actor,roller,event:srdEvent})
     }
