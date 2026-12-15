@@ -54,7 +54,7 @@ export const majorRules={
         ["base","Добавить базовые +2"],["replace","Использовать бонус щита вместо Ловкости"]])},1696:e("parry"),
     1701:{effects:[power("ranged"),{key:"long-range"},{key:"reduce-cover",steps:1}]},
     1707:e("multishot"),1713:{militaryImplant:1},1718:e("sidearm"),1724:e("precise-critical"),1729:e("readied"),
-    1736:e("courage"),1743:e("fire-stream"),1749:e("curse-eater"),1763:e("propaganda"),
+    1736:e("courage",pb),1743:e("fire-stream"),1749:e("curse-eater"),1763:e("propaganda"),
     1770:e("cornered",{bonus:1,uses:1,recovery:"10m"}),1773:e("sweep"),1782:e("bonus-limit",{uses:1,recovery:"10m"}),
     1787:e("reactive-shove",{uses:1,recovery:"sr"}),1796:e("rituals"),1802:{mana:[2,3,5,6,7,9,10,11,13],...e("expanded-source")},
     1817:e("demoralize",pb),1824:e("order-attack",{range:30,...pb}),1831:e("supporting-cry",{range:30,...pb}),

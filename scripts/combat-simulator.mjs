@@ -1,3 +1,5 @@
+import {markFear,resistsCondition,numericFear,facesFear} from "./origins/fear.mjs"
+import {tauntBonus} from "./origins/rally.mjs"
 import {fighting,canStayAwake,stayAwake,leaveDying,redirectHealing} from "./origins/dying.mjs"
 import {wideHit} from "./origins/axes.mjs"
 import {ambush,keepCover,useTrick} from "./origins/tricks.mjs"
@@ -3524,7 +3526,8 @@ class EncounterSimulator {
         })
         const baseAttackBonus = toNumber(attackPart.attackBonus, action.attackBonus) + (wand?.bonus ?? 0)
         const powerAttackPenalty = toNumber(powerAttack?.attackPenalty, 0)
-        const attackBonus = baseAttackBonus + powerAttackPenalty - penalty - fearPenalty(actor) +
+        const attackBonus = baseAttackBonus + powerAttackPenalty - penalty - fearPenalty(actor) -
+            (actor.conditions?.length?numericFear(ctx,actor):0) +
             (action.srd?.mastery?masteryBonus(ctx,target):0) +
             (!noRoll && actor.srd?.origins?.rules["quick-thrust"]?startThrust(ctx,target,attackPart):0) +
             (!ranged && actor.srd?.origins?.rules["oath-feature"]?sacredWeapon(ctx,attackPart):0)
@@ -3730,7 +3733,7 @@ class EncounterSimulator {
         if (actor.srdTimeStop && target!==actor) releaseTime(state)
         const payload = action?.conditionPayload
         if (!payload?.supported) return false
-        if (target.conditionImmunities.includes(payload.id) || freedomApplies(target,payload.id,action) || protectedFromControl({sim:this,state,actor},target,payload.id)) {
+        if (resistsCondition(actor,target,payload.id) || freedomApplies(target,payload.id,action) || protectedFromControl({sim:this,state,actor},target,payload.id)) {
             this.log(state, `[condition] ${target.name} is immune to ${payload.id}`)
             return false
         }
@@ -3743,6 +3746,7 @@ class EncounterSimulator {
             sourceCombatantId: actor.id,
             sourceActionId: action.id
         }
+        if(payload.id==="frightened")markFear({state,actor},target,action,condition)
         // Ordinary payloads refresh by source. Linked SRD effects are
         // removed independently when their own casting ends.
         target.conditions = [
@@ -5894,7 +5898,7 @@ function scoreActionBase(action, round, targets = [], options = {},decision) {
         score+=benefit
     }
     if (action.conditionPayload?.supported === true) {
-        const eligible = targetList.filter(target => !target.conditionImmunities?.includes(action.conditionPayload.id))
+        const eligible = targetList.filter(target => !resistsCondition(decision?.actor,target,action.conditionPayload.id))
         const impact = conditionTacticalValue(action.conditionPayload.id, action.conditionPayload.level)
         if (eligible.length) {
             const chance = action.type === "save"
@@ -6050,6 +6054,7 @@ function scoreTargetChoice(action, round, target, options = {}, actor = null, st
         readOpponent({actor,state,sim,decision},target) : null
     const priority=(1+.4*finish+skill*pressure)*(1+(intel?.threat||0))
     let score=base*priority
+    if(actor?.provoked && action.type==="attack")score*=Math.max(.2,1+tauntBonus(actor,target)/10)
     if (intel?.legendary && action.type==="save" && !action.tags.includes("saveHalf")) score*=.2
     let cap=Infinity
     const first=shots?.[0] ?? action?.attacks?.[0] ?? action
@@ -6347,7 +6352,7 @@ function expectedAttackDamageAgainstTargets(action, attack, targets = [], option
                 const success=saveSuccessChance({saveDC:check.dc,saveAbility:check.ability,damageParts:check.damageParts},target,options,check.condition)
                 if (check.damageParts.length) value+=averageDamageAgainstTargets(check,[target],options,1,action) *
                     (1-success*(check.half ? .5 : 1))
-                if (check.condition && !target.conditionImmunities?.includes(check.condition) && !hasCondition(target,check.condition))
+                if (check.condition && !resistsCondition(decision?.actor,target,check.condition) && !hasCondition(target,check.condition))
                     value+=conditionTacticalValue(check.condition)*(1-success)
             }
             const wand=decision?.aimState && spellAim(decision.aimState,decision.actor,action,attack)
@@ -7468,7 +7473,7 @@ function canTargetUnderConditions(actor, target) {
 function allowedFearStep(state,actor,position,from) {
     if (!hasCondition(actor,"frightened")) return true
     for (const source of state.combatants) {
-        if (!source.engaged || source.dead || !causedBy(actor,"frightened",source)) continue
+        if (!source.engaged || source.dead || !causedBy(actor,"frightened",source) || facesFear(actor,source)) continue
         const seen=visible(state,actor,source)
         const known=seen ? source : actor.memory?.get(source.id)
         if (!known?.position || !seen && state.world.canSee(actor,known)) continue
@@ -7485,7 +7490,7 @@ function keepsDistance(actor, target, nextPosition, origin) {
 }
 
 function canMoveCloserUnderConditions(actor, target, nextPosition, origin=actor?.position) {
-    return !origin || !target?.position || !nextPosition || !causedBy(actor,"frightened",target) ||
+    return !origin || !target?.position || !nextPosition || !causedBy(actor,"frightened",target) || facesFear(actor,target)>0 ||
         keepsDistance(actor,target,nextPosition,origin)
 }
 

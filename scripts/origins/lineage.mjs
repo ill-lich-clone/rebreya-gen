@@ -1,3 +1,4 @@
+import {resistsCondition} from "./fear.mjs"
 import {applyCondition,attach,effect,has,kind,nearby,save} from "../srd/core.mjs"
 import {originRule,originRules} from "./rules.mjs"
 import {difficulty,enemies} from "./active-common.mjs"
@@ -17,7 +18,7 @@ const renounce={
     score:()=>8,
     run(ctx,[t]){
         const safe=save(ctx,t,"wis")
-        const fear=safe || t.conditionImmunities.includes("frightened")?0:2
+        const fear=safe || resistsCondition(ctx.actor,t,"frightened")?0:2
         // Rebreya's Сдержанный halves speed. Its fear penalty changes rolls instead of granting disadvantage.
         attach(ctx,t,{key:"origin-renounce",remaining:10,repeatSave:"wis",fear})
     }

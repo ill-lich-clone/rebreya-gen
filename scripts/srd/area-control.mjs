@@ -1,3 +1,4 @@
+import {resistsCondition} from "../origins/fear.mjs"
 import {countercharmSave} from "./countercharm.mjs"
 import {carefulRecipients} from "./save-choice.mjs"
 import {d20Chance} from "../combat/roll-chance.mjs"
@@ -8,7 +9,7 @@ export const areaControl=key=>key==="hypnotic-pattern" || key==="fear" || key===
 export function canAffectControl(ctx,key,t) {
     if (key==="hypnotic-pattern") return !has(t,"blinded") && !t.conditionImmunities.includes("incapacitated") &&
         !t.conditionImmunities.includes("charmed") && !protectedFromControl(ctx,t,"charmed")
-    if (key==="fear") return !t.conditionImmunities.includes("frightened") && !protectedFromControl(ctx,t,"frightened")
+    if (key==="fear") return !resistsCondition(ctx.actor,t,"frightened") && !protectedFromControl(ctx,t,"frightened")
     return true
 }
 

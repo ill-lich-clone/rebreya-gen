@@ -1,3 +1,4 @@
+import {resistsCondition} from "./fear.mjs"
 import {active,applyCondition,attach,canRegainHP,canSee,healableHP,nearby,protectedFromControl,srdCanTarget} from "../srd/core.mjs"
 import {legal} from "../combat/scene-combat.mjs"
 import {originAmount} from "./rules.mjs"
@@ -31,7 +32,7 @@ export function hostile(ctx,t,range=ctx.action.range){
 export function enemies(ctx,ignore=false){return ctx.state.combatants.filter(t=>hostile(ctx,t,ignore?Infinity:ctx.action.range))}
 export function self(ctx){return [ctx.actor]}
 export function control(ctx,t,id,extra={}){
-    if(t.dead || t.conditionImmunities?.includes(id) || protectedFromControl(ctx,t,id) || !active(ctx,ctx.actor))return
+    if(t.dead || resistsCondition(ctx.actor,t,id) || protectedFromControl(ctx,t,id) || !active(ctx,ctx.actor))return
     if(applyCondition(ctx,t,id))return attach(ctx,t,{key:"origin-"+ctx.action.srd.originKey,remaining:1,condition:id,...extra})
 }
 export function emitUse(ctx,target){

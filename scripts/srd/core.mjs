@@ -1,3 +1,4 @@
+import {heart} from "../origins/fear.mjs"
 import {redirectHealing} from "../origins/dying.mjs"
 import {exposeCover} from "../origins/oaths.mjs"
 import {raiseShield} from "../origins/shields.mjs"
@@ -365,6 +366,7 @@ export function save(ctx, target, ability, dc = ctx.action?.saveDC, options = {}
     const roll = roller.d20(mode)
     if (options.result) options.result.total=roll+bonus
     const success = !mode.autoFail && (roll + bonus >= dc || event("saveFailed", { roll, bonus, result:options.result }))
+    if(target.srd?.origins?.rules.courage || target.encouraged)heart(ctx,target,success,options.repeatCondition)
     sim.log(state, target.name + " — " + ability + " " + roll + " + " + bonus + " / " + dc + (success ? " ✓" : " ×"))
     return success
 }
@@ -387,7 +389,7 @@ export function putToSleep(ctx,target,options) {
 
 export function applyCondition(ctx, target, id, action = ctx.action) {
     if (!id || target.dead) return false
-    if (!target.currentHP) {
+    if (!target.currentHP && !target.awakeAtZero) {
         const s=action?.srd
         const hold=(s?.constrictDC || s?.inBody==="water") && (id==="grappled" || id==="restrained")
         const venom=s?.centipedes && (id==="poisoned" || id==="paralyzed")

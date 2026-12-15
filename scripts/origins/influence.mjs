@@ -1,10 +1,10 @@
+import {resistsCondition} from "./fear.mjs"
 import {attach,canHear,canSee,canSpeakCommand,detach,effect,has,nearby,protectedFromControl,push,save} from "../srd/core.mjs"
 import {understands} from "../srd/monster-support.mjs"
 import {offerTemporaryHP} from "../combat/temporary-hp.mjs"
 import {originRule,expend} from "./rules.mjs"
 import {allied,control,difficulty,enemies,hostile,self} from "./active-common.mjs"
 
-const fresh=(t,id)=>!has(t,id) && !t.conditionImmunities.includes(id)
 const fear={
     variants:r=>r.reb?["bonus","attack"]:[""],
     resource:(a,r)=>r.key==="dragon-fear"?originRule(a,"breath")?.resource:r.resource,
@@ -20,7 +20,7 @@ const fear={
     targets(ctx,ignore,r){
         const {actor,state,action}=ctx
         return state.combatants.filter(t=>t.team!==actor.team && t.team!=="neutral" && t.engaged!==false && !t.dead && t.currentHP>0 &&
-            fresh(t,"frightened") && !protectedFromControl(ctx,t,"frightened") &&
+            !has(t,"frightened") && !resistsCondition(actor,t,"frightened") && !protectedFromControl(ctx,t,"frightened") &&
             canHear(ctx,t,actor,ignore?Infinity:action.range) && (r.key!=="dragon-fear" || canSee(ctx,t,actor)))
     },
     score:({action},ts)=>ts.length*(action.actionSlot==="bonus"?6:4),
@@ -118,11 +118,12 @@ export const influence={
 }
 export function controlAttackMode(ctx,t,mode){
     const {actor}=ctx
+    const help=effect(actor,"fey-help")
     const cry=effect(t,"origin-draconic-cry")
     const grovel=effect(t,"origin-grovel")
     const taunt=effect(actor,"kender-taunt")
     if(cry && actor.team===cry.actor.team || grovel && grovel.actor!==actor && actor.team===grovel.actor.team ||
-        effect(actor,"fey-help")?.foe===t)mode.advantage=true
+        help?.anyAttack || help?.foe===t)mode.advantage=true
     if(taunt && taunt.actor!==t || effect(actor,"fey-spite"))mode.disadvantage=true
 }
 export function breakHidden(ctx,actor){
@@ -135,7 +136,7 @@ export function useControlAttack(ctx,t){
     const spite=effect(actor,"fey-spite")
     if(spite)detach(ctx,spite)
     const help=effect(actor,"fey-help")
-    if(help?.foe===t){
+    if(help?.anyAttack || help?.foe===t){
         if(help.spite)actor.pendingSpite=help
         detach(ctx,help)
     }

@@ -1,3 +1,4 @@
+import {resistsCondition} from "../origins/fear.mjs"
 import {ethereal} from "../scene/space-guards.mjs"
 import {applyCondition,attach,canSee,detach,effect,has,kind,nearby,protectedFromControl,save,srdCanTarget} from "./core.mjs"
 
@@ -97,7 +98,7 @@ export function seeHags(ctx) {
             immune(state,actor,target) || !canSee(ctx,target,actor) || !srdCanTarget(actor,target,action)) continue
         const aware=target.srdSeenHags?.has(actor)
         ;(target.srdSeenHags??=new Set()).add(actor)
-        if (!nearby(ctx,target,actor,action.range) || target.conditionImmunities.includes("frightened") ||
+        if (!nearby(ctx,target,actor,action.range) || resistsCondition(actor,target,"frightened") ||
             target.srdEffects?.some(e=>e.key===horror && e.actor===actor)) continue
         const next={...ctx,actor,action}
         if (protectedFromControl(next,target,"frightened")) continue

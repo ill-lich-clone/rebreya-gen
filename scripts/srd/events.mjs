@@ -1,3 +1,6 @@
+import {demoralize,facesFear,encourage} from "../origins/fear.mjs"
+import {checkTaunt,tauntBonus} from "../origins/rally.mjs"
+import {cornered,commandLife} from "../origins/support.mjs"
 import {axePressure,returnAxes} from "../origins/axes.mjs"
 import {bruteTurn} from "../origins/tricks.mjs"
 import {masteryMode,bladeOpportunity,releaseChain} from "../origins/mastery.mjs"
@@ -278,6 +281,10 @@ function hitParts(ctx, details) {
     const add = (formula, type = attackPart.damageType || action.damageType) => result.push({ formula: String(formula), type })
     const tags = [...(action.tags || []), ...(attackPart.tags || [])]
     const ranged = tags.some(tag => ["ranged", "rwak"].includes(tag))
+    if(!ranged && actor.conditions?.length && isWeapon(action)){
+        const brave=facesFear(actor,target)
+        if(brave)add(brave)
+    }
     if (!ranged && tags.includes("mwak")) {
         const flame=effect(actor,"flame-trail")
         if(flame)add(flame.bonus)
@@ -291,6 +298,7 @@ function hitParts(ctx, details) {
     if(actor.originBeat?.damage && isWeapon(action))add(actor.originBeat.damage)
     const turn = state.srdTurn ?? 0
     if(actor.srd?.origins){
+        if(actor.srd.origins.rules.demoralize)demoralize(ctx,target)
         surpriseDamage(ctx,target,add)
         hitTraits(ctx,details,tags,add)
         if(actor.srd.origins.rules["hunter-mark"])hunterHit(ctx,details,add)
@@ -402,6 +410,7 @@ function afterDamage(ctx, { target, damage: value, action, parts }) {
     if(value>0 && !environmental && target.originDuel && target.originDuel.actor!==actor &&
         target.originDuel.actor.team===actor.team)detach(ctx,target.originDuel)
     if(value>0 && actor.srdEffects?.length)breakHidden(ctx,actor)
+    if(value>0 && target.srd?.origins?.rules.cornered)cornered(ctx,target)
     if(value>0 && target.srd?.origins?.rules["fade-away"])fade(ctx,target)
     if (target.srdFeyCharm) feyHarm(ctx,target,true)
     if (value>0 && target.srdLured && (environmental || actor!==target.srdLured.actor)) repeatMelody(ctx,target)
@@ -462,6 +471,7 @@ function savingThrow(ctx, phase, details) {
     const { actor, roller } = ctx
     if (phase === "save") {
         let value = ctx.state.originSongs?.size ? -deathSong(ctx) : 0
+        if(actor.cornered)value+=actor.cornered.bonus
         if(ability==="dex" && actor.srd?.origins)value+=shieldBonus(ctx,actor)
         if (effect(actor, "bane")) value -= roller.die(4)
         if ((actor.awakeAtZero || effect(actor, "slow")) && ability === "dex") value -= 2
@@ -490,6 +500,16 @@ function savingThrow(ctx, phase, details) {
         missing -= roller.die(10)
         if (details.result) details.result.total=dc-missing
         if (missing<=0) return true
+    }
+    if(ctx.state.encouragers?.size){
+        missing-=encourage(ctx,details,missing)
+        if(details.result && Number.isFinite(missing))details.result.total=dc-missing
+        if(missing<=0)return true
+    }
+    if(ctx.state.liveCommanders?.size){
+        missing-=commandLife(ctx,actor,missing)
+        if(details.result && Number.isFinite(missing))details.result.total=dc-missing
+        if(missing<=0)return true
     }
     if(ctx.state.inventors?.size){
         missing-=flash(ctx,actor,missing)
@@ -856,6 +876,7 @@ export function srdEvent(ctx, phase, details = {}) {
         return adjacentReaction(ctx,target,action,false,details.attackPart)
     }
     if (phase === "start" || phase === "end" || phase === "move") {
+        if(phase==="start" && actor.provoked)checkTaunt(ctx)
         if(actor.chainHold)releaseChain(ctx,actor.chainHold)
         if(actor.chainTether)releaseChain(ctx,actor.chainTether)
         if(phase!=="move" && strideTurn(actor,phase))checkFlight({...ctx,event:srdEvent},actor)
@@ -906,6 +927,9 @@ export function srdEvent(ctx, phase, details = {}) {
     }
     if (phase === "attackBonus") {
         let bonus = effect(actor, "bane") ? -roller.die(4) : 0
+        if(actor.provoked)bonus+=tauntBonus(actor,target)
+        if(actor.cornered)bonus+=actor.cornered.bonus
+        if(actor.roseVoice)bonus+=roller.die(4)
         if(actor.gruumsh?.blessing===1)bonus+=2
         if(actor.srd?.origins?.rules["firearm-master"] && action.tags?.includes("firearm") && isWeapon(action)){
             const rounds=actor.preparedShots??=new Map()

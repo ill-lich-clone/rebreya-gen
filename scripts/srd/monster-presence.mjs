@@ -1,3 +1,4 @@
+import {resistsCondition} from "../origins/fear.mjs"
 import {applyCondition,attach,canSee,nearby,protectedFromControl,save,srdCanTarget} from "./core.mjs"
 
 const key="frightful-presence"
@@ -15,7 +16,7 @@ export function presenceTargets(ctx) {
     const immune=state.srdPresenceImmunity?.get(actor)
     return state.combatants.filter(t=>t.team!==actor.team && t.team!=="neutral" && t.engaged!==false &&
         !t.dead && !t.excluded && t.currentHP>0 && !t.hidden && !t.srdUncontrolled &&
-        !(immune?.get(t)>state.round) && !t.conditionImmunities.includes("frightened") &&
+        !(immune?.get(t)>state.round) && !resistsCondition(actor,t,"frightened") &&
         !t.srdEffects?.some(e=>e.key===key && e.actor===actor) &&
         srdCanTarget(actor,t,action) && !protectedFromControl(ctx,t,"frightened") &&
         nearby(ctx,actor,t,action.range) && aware(ctx,actor,t) && aware(ctx,t,actor))

@@ -29,6 +29,7 @@ export function importChecks(actor,system) {
         const total=Number.isFinite(data?.total) ? data.total+(srd.itemScores?.[ability]?.delta || 0) : mod(actor,ability)+prof
         srd.skills[key]={ability,total,proficient:value>=1,min:Number(data?.roll?.min)||0,mode:Number(data?.roll?.mode)||0}
     }
+    srd.constitution=srd.itemScores?.con?.value || Number(system.abilities?.con?.value) || 10+2*mod(actor,"con")
     srd.strength=srd.itemScores?.str?.value || Number(system.abilities?.str?.value) || 10+2*mod(actor,"str")
     updateSkillBonuses(srd)
 }
@@ -65,7 +66,7 @@ export function formChecks(actor,original,bodyMods,retainsFeatures) {
 export function visibleFearSource(state,sim,actor) {
     if (!state || !sim) return true
     return actor.conditions.some(c=>{
-        if (c.calmId || (c.id ?? c.condition ?? c)!=="frightened") return false
+        if (c.calmId || c.fearValue || (c.id ?? c.condition ?? c)!=="frightened") return false
         const source=state.combatants.find(t=>t.id===c.sourceCombatantId)
         return !source || canSee({state,sim},actor,source)
     })
@@ -106,6 +107,7 @@ function rollCheck(ctx,actor,ability,opts) {
         bonus+=checkExtra(ctx,actor,ability,opts,mode)
         beforeRoll(ctx.state,actor,mode)
     }
+    if(actor.roseVoice)bonus+=ctx.roller.die(4)
     bonus-=fearPenalty(actor)
     let die=ctx.roller.d20(luckOnOne(ctx,actor,mode))
     if (skill?.min) die=Math.max(die,skill.min)

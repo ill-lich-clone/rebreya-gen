@@ -1,3 +1,4 @@
+import {resistsCondition} from "../origins/fear.mjs"
 import {gripSize} from "../origins/grip.mjs"
 import {hasHitDie} from "../origins/hit-dice.mjs"
 import {crownVictim} from "../origins/compulsion.mjs"
@@ -254,7 +255,7 @@ function legalTarget(ctx, rule, key, target) {
     }
     if (areaControl(key) && !canAffectControl(ctx,key,target)) return false
     if (freedomApplies(target,rule.condition,ctx.action) && key!=="entangle") return false
-    if (rule.condition && key!=="banishment" && (key!=="modify-memory" && has(target, rule.condition) || target.conditionImmunities.includes(rule.condition))) {
+    if (rule.condition && key!=="banishment" && (key!=="modify-memory" && has(target, rule.condition) || resistsCondition(actor,target,rule.condition))) {
         if (key!=="blindness-deafness" || has(target,"deafened") || target.conditionImmunities.includes("deafened")) return false
     }
     const prior=effect(target,key)

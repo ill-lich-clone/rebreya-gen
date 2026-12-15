@@ -1,3 +1,4 @@
+import {resistsCondition} from "../origins/fear.mjs"
 import {active,canHear,canSee,canSpeakCommand,has,keyOf,knows,protectedFromControl} from "./core.mjs"
 import {srdRule} from "./rules.mjs"
 
@@ -26,8 +27,8 @@ export function countercharmSave(ctx,ally,action,repeatCondition) {
     return false
 }
 
-function benefits(ally,id) {
-    return relevant(id) && !ally.conditionImmunities.includes(id) &&
+function benefits(ally,id,source) {
+    return relevant(id) && !resistsCondition(source,ally,id) &&
         !(id==="charmed" ? knows(ally,"fey-ancestry") : knows(ally,"brave") || knows(ally,"steel-will"))
 }
 
@@ -50,7 +51,7 @@ export function worthPerforming(ctx,targetsFor) {
             // incoming ability. Generic condition payloads use normal reach.
             const threat={sim,state,actor:t,action:a}
             const targets=srdRule(keyOf(a))?.family ? targetsFor(threat) : null
-            return audience.some(ally=>benefits(ally,id) && !protectedFromControl(threat,ally,id) &&
+            return audience.some(ally=>benefits(ally,id,t) && !protectedFromControl(threat,ally,id) &&
                 (targets ? targets.includes(ally) : sim.canTarget(state,t,ally,a)))
         }))
 }

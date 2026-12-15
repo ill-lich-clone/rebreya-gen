@@ -1,3 +1,4 @@
+import {resistsCondition} from "./fear.mjs"
 import {pureDamage} from "./aid.mjs"
 import {originRule} from "./rules.mjs"
 import {moveLinkedZones} from "../srd/enchantments.mjs"
@@ -66,7 +67,7 @@ const demon={
     },
     targets(ctx,ignore){
         const v=variant(ctx)
-        if(v==="roar")return enemies(ctx,ignore).filter(t=>!t.conditionImmunities.includes("frightened"))
+        if(v==="roar")return enemies(ctx,ignore).filter(t=>!resistsCondition(ctx.actor,t,"frightened"))
         if(v==="leave")return self(ctx)
         const ts=chooseFirst(ctx,ignore)
         return ts.length?ts:v==="enter"?self(ctx):[]

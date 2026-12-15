@@ -1,3 +1,4 @@
+import {resistsCondition} from "../origins/fear.mjs"
 import { applyCondition, attach, putToSleep, canSee, detach, effect, has, nearby, protectedFromControl, save } from "./core.mjs"
 
 // Derived bonuses already contain proficiency and any Foundry effects. Apply
@@ -55,7 +56,7 @@ export function foresee(ctx,entry) {
     }
 }
 
-const eligible=(ctx,target,id)=>!target.conditionImmunities.includes(id) && !protectedFromControl(ctx,target,id)
+const eligible=(ctx,target,id)=>!resistsCondition(ctx.actor,target,id) && !protectedFromControl(ctx,target,id)
 
 export function presenceEligible(ctx,target) {
     return !(target.srdPresenceImmunity?.get(ctx.actor.id)>ctx.state.round) &&
