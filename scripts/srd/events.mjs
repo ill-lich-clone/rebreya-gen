@@ -17,6 +17,7 @@ import {poleEntry,poleStart} from "../origins/pole.mjs"
 import {holyShield,oathStart,vengeance} from "../origins/oaths.mjs"
 import {whiteWard} from "../origins/moons.mjs"
 import {commandLive} from "../origins/summoner.mjs"
+import {windDice,sweepDefense} from "../origins/momentum.mjs"
 import {heatBoundary} from "../origins/heat.mjs"
 import {diveHit} from "../origins/dive.mjs"
 import {gripTurn} from "../origins/grip.mjs"
@@ -305,6 +306,7 @@ function hitParts(ctx, details) {
     const add = (formula, type = attackPart.damageType || action.damageType) => result.push({ formula: String(formula), type })
     const tags = [...(action.tags || []), ...(attackPart.tags || [])]
     const ranged = tags.some(tag => ["ranged", "rwak"].includes(tag))
+    if(ctx.wind || action.srd?.reverse)windDice(ctx,attackPart,add)
     if(ctx.scatter)add(ctx.scatter)
     if(attackPart.bulkyDice)add(attackPart.bulkyDice)
     if(ctx.vineBonus)add(ctx.vineBonus)
@@ -407,6 +409,7 @@ function beforeDamage(ctx, details) {
         const {multiplier,reduction}=mitigate(ctx,details)
         value=Math.floor((value-reduction)*multiplier)
     }
+    if(value>0 && target.guardDice)value=sweepDefense(ctx,target,value)
     if(target.srd?.origins)value=originReduction(ctx,details,value)
     if(value>0 && action?.type==="attack" && ctx.state.originInterceptors?.size)value=intercept(ctx,target,value)
     if(value>0 && ctx.state.whiteMages?.size)value=whiteWard(ctx,target,value)
@@ -765,6 +768,9 @@ function boundary(ctx, phase) {
         for(const t of state.stoppedByGuard)delete t.originGrounded
         state.stoppedByGuard.clear()
     }
+    if(phase==="end" && actor.reverseWeapon)delete actor.reverseWeapon
+    if(phase==="start" && actor.whirlEscape)delete actor.whirlEscape
+    if(phase==="start" && actor.guardDice && actor.guardDice.until<=state.round)delete actor.guardDice
     if(phase==="end" && actor.coveringFire)delete actor.coveringFire
     if(phase==="end" && actor.originSidearm)delete actor.originSidearm
     if(phase==="end" && (actor.originAim || actor.originWeak))expirePrecision(ctx)

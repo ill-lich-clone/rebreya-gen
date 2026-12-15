@@ -1,3 +1,4 @@
+import {mainMelee} from "./origins/momentum.mjs"
 import {takesPayload,payloadFor,isVolley,bindMagazines} from "./origins/arsenal.mjs"
 import {chompSource} from "./combat/swallow-origin.mjs"
 import {glarePower,mummySequence} from "./combat/mummy-origin.mjs"
@@ -1292,6 +1293,7 @@ function mapItemActions(item, actor, context) {
         const data=primary ? ordinaryWeaponActivity(profile.effect,activity) : activity
         const action=mapActivityAction(data,item,actor,primary && profile.staffBase ? {...context,staffBase:true} : context)
         if (!action) continue
+        if(mainGear)mainMelee(item,action)
         if(mainGear && action.type==="save" && isVolley(activity))action.srd={...action.srd,volley:true}
         if (actor?.type==="npc") linkMonsterDrain(actor,item,activity,action)
         if (linked && action.type==="attack") action.hitSave=linked.check
@@ -1329,7 +1331,10 @@ function mapItemActions(item, actor, context) {
     if (activityActions.length || skipLegacy || dragon || profile?.primary) return activityActions
 
     const legacyAction = mapLegacyItemAction(item, actor, context)
-    if (legacyAction) return [legacyAction]
+    if (legacyAction) {
+        if(mainGear)mainMelee(item,legacyAction)
+        return [legacyAction]
+    }
 
     const utilitySpell = mapUnsupportedPreparedSpellAction(item, activities[0], actor, context)
     return utilitySpell ? [utilitySpell] : []

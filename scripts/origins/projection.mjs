@@ -1,3 +1,4 @@
+import {reverseThrow} from "./momentum.mjs"
 import {armaments} from "./arms.mjs"
 import {addMetamagic} from "../srd/metamagic.mjs"
 import {spellModifiers} from "./spellcraft.mjs"
@@ -155,6 +156,7 @@ export function projectOrigins(doc,hero,race,items,Action){
             a.srd={...a.srd,arrows:true}
     }
     armaments(hero,items,Action)
+    if(originRule(hero,"backswing"))reverseThrow(hero,Action)
     if(originRule(hero,"spell-sniper"))hero.actions=hero.actions.map(a=>{
         if(!a.tags.includes("spell") || a.isAoE || a.range<=5 || a.srd?.selfOnly || a.tags.includes("self"))return a
         return new Action({...a,range:a.range*2,attacks:a.attacks.map(p=>({...p,range:p.range*2}))})

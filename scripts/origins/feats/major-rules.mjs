@@ -40,10 +40,11 @@ export const majorRules={
     ]},
     1490:styles("Мечи","blade-master",[["finesse","Фехтовальное"],["riposte","Ответ после повышения КД"]],
         [["opportunity","Провоцированные атаки"],["step","Инициатива и шаг"]],e("blade-master",{mode:"cut"})),
-    1501:e("whirlwind"),1511:e("hunter-master"),1517:{attunementBonus:1},
+    1501:styles("Круговые атаки","whirlwind",[["careful","Аккуратные атаки"],["single","Одиночный удар"]],
+        [["wide","Широкий круговой удар"],["mobile","Мобильный круговой удар"]],e("whirlwind",{mode:"confined"})),1511:e("hunter-master"),1517:{attunementBonus:1},
     1520:styles("Молоты","hammer-master",[["graze","Урон при промахе"],["stagger","Замешательство"]],
         [["push","Передвинуть на 5 футов"],["crush","Сокрушающий удар"]]),
-    1532:e("force-strike"),1538:alternatives("necromancy","Маг смерти",[
+    1532:twoOf("Силовые атаки","force-strike",[["strong","Сильный удар"],["terrain","Крошить-ломать"],["disarm","Выбивание"]]),1538:alternatives("necromancy","Маг смерти",[
         ["attack","Атаки заклинаниями",e("spell-attack",{bonus:1})],
         ["dc","Сложность некромантии",e("school-dc",{school:"nec",bonus:1})]]),
     1548:e("summon-master",{physical:4,flat:20}),1554:e("natural-mastery"),1560:e("rare-poison"),
@@ -55,7 +56,8 @@ export const majorRules={
     1701:{effects:[power("ranged"),{key:"long-range"},{key:"reduce-cover",steps:1}]},
     1707:e("multishot"),1713:{militaryImplant:1},1718:e("sidearm"),1724:e("precise-critical"),1729:e("readied"),
     1736:e("courage",pb),1743:e("fire-stream"),1749:e("curse-eater"),1763:e("propaganda"),
-    1770:e("cornered",{bonus:1,uses:1,recovery:"10m"}),1773:e("sweep"),1782:e("bonus-limit",{uses:1,recovery:"10m"}),
+    1770:e("cornered",{bonus:1,uses:1,recovery:"10m"}),1773:twoOf("Размах","sweep",[["flexible","Гибкий размах"],["guard","Защитный вихрь"],
+        ["repeat","Широчайший размах"],["whirl","Круговой вихрь"]]),1782:e("bonus-limit",{uses:1,recovery:"10m"}),
     1787:e("reactive-shove",{uses:1,recovery:"sr"}),1796:e("rituals"),1802:{mana:[2,3,5,6,7,9,10,11,13],...e("expanded-source")},
     1817:e("demoralize",pb),1824:e("order-attack",{range:30,...pb}),1831:e("supporting-cry",{range:30,...pb}),
     1838:e("burn-body"),1869:e("sentinel"),1875:e("choke"),1882:e("fear-master"),1889:{effects:[

@@ -26,6 +26,8 @@ import {challenge,exposeCover,oath,sacredWeapon,weavePayment} from "./origins/oa
 import {balance} from "./origins/moons.mjs"
 import {returnSummon} from "./origins/summoner.mjs"
 import {extendMagic,strongSlot} from "./origins/spellcraft.mjs"
+import {swingTarget,whirlOthers,whirlSpeed} from "./origins/sweep.mjs"
+import {windup,windResult} from "./origins/momentum.mjs"
 import {flameRoll,afterFlame} from "./origins/heat.mjs"
 import {arrows,bulkyStrike,scatter,volley} from "./origins/salvo.mjs"
 import {canRepeat,gunReady,magazineTurn,shotFired} from "./origins/reload.mjs"
@@ -2452,7 +2454,7 @@ class EncounterSimulator {
         let attacks,known
         for (const enemy of enemies) {
             const sentinel=state.sentries && originRule(enemy,"sentinel")
-            if((avoids || ownTurn && movingActor.diveEscape===enemy) && !sentinel)continue
+            if((avoids || ownTurn && (movingActor.diveEscape===enemy || movingActor.whirlEscape===enemy)) && !sentinel)continue
             const attack=this.reactionAttack(state,enemy,before,after)
             if (!attack) continue
             attacks??=new Map()
@@ -3426,6 +3428,8 @@ class EncounterSimulator {
                     target = targets[index % Math.max(1, targets.length)]
                 }
                 if (!target) break
+                if(index && action.srd?.meleeStyle?.swing)
+                    target=swingTarget({sim:this,state,actor,action},target,attack)
                 if(actor.originAim && actor.srd?.origins?.rules.multishot &&
                     arrows({sim:this,state,actor,action,roller,roundStats},target,attack,index+1===attacks.length))continue
                 this.resolveAttackDamage(state, actor, target, action, roller, roundStats, attack, null, null, index+1===attacks.length)
@@ -3661,6 +3665,7 @@ class EncounterSimulator {
         const powerAttackPenalty = toNumber(powerAttack?.attackPenalty, 0)
         const attackBonus = baseAttackBonus + powerAttackPenalty - penalty - (actor.originGuard||0) - fearPenalty(actor) -
             (actor.conditions?.length?numericFear(ctx,actor):0) +
+            (action.srd?.meleeStyle && !ranged?windup(ctx,target,attackPart,getArmorClass(target,cover)):0) +
             (action.srd?.mastery?masteryBonus(ctx,target):0) +
             (!noRoll && actor.srd?.origins?.rules["quick-thrust"]?startThrust(ctx,target,attackPart):0) +
             (!ranged && actor.srd?.origins?.rules["oath-feature"]?sacredWeapon(ctx,attackPart):0)
@@ -3743,12 +3748,15 @@ class EncounterSimulator {
         const attackBonusLabel = describeAttackBonus(baseAttackBonus, powerAttackPenalty, activeAttackBonus.label)
         this.log(state, `[attack] ${actor.name} -> ${target.name} (${attackPart.name ?? action.name}): d20 ${d20Label} ${attackBonusLabel} = ${attackTotal} vs AC ${getArmorClass(target,cover)} => ${critical ? "crit" : hit ? "hit" : "miss"}${rollModeLabel}`)
 
+        if(ctx.circle)whirlOthers(ctx,attackPart,d20,attackTotal,threshold)
         if(action.srd?.magazine!=null && action.tags.includes("scatter"))scatter(ctx,target,attackPart,d20,attackTotal,threshold)
         if(action.srd?.mastery==="axe" && !ranged)wideHit(ctx,target,attackPart,attackTotal,d20,threshold)
         if (!hit) {
             if(target.fireBrand)consumeMark(ctx,target,"fireBrand")
             if(quietHit && !quietMiss)this.reveal(state,actor)
             srdEvent(ctx,"miss",{target,action,attackPart,attackTotal})
+            if(ctx.circle)whirlSpeed(ctx,target)
+            if(ctx.wind)windResult(ctx,false,attackTotal)
             if(action.srd?.mastery)masteryMiss(ctx,target,attackPart)
             if(target.srd?.origins?.rules["blade-master"] && !noRoll && d20!==1 && attackTotal>=armor &&
                 attackTotal<getArmorClass(target,cover))riposte(ctx,target)
@@ -3825,6 +3833,7 @@ class EncounterSimulator {
         if (weapon?.key==="wounding") woundHit(ctx,target,hitAction)
         const mitigation=srdEvent(ctx,"attackMitigation",{target,action:hitAction,attackPart,parts:rolledParts})
         if(ctx.rollAway)mitigation.multiplier*=.5
+        if(ctx.circle && !ctx.circle.single)mitigation.multiplier*=.5
         const frost=!ranged && frostArmor(target)
         const ward=target.srdEffects?.length && isWeaponAttackAction(action,attackPart) && (effect(target,"blade-ward") ||
             effect(target,"stone-ward") && !magicalAttack(action) && !hitDetails.magical)
@@ -3865,6 +3874,8 @@ class EncounterSimulator {
         if(target.srd?.origins)contactStrike(ctx,target,attackPart,ranged,true)
         if (charge) finishCharge(ctx,target,charge)
         if(actor.srd?.origins?.rules.brawler && state.turn?.actor===actor)attemptedGrip(actor,target,action,attackPart,true)
+        if(ctx.circle)whirlSpeed(ctx,target,result.total)
+        if(ctx.wind)windResult(ctx,true,attackTotal)
         if(action.srd?.mastery)masteryHit(ctx,target,attackPart,critical,result.total,lastInAction,attackTotal)
         if (!ranged && actor.srd?.origins) rushOnHit(ctx,target,attackPart,lastInAction)
         if(ctx.rollAway)finishRoll(ctx,target)
@@ -6592,6 +6603,7 @@ function actionAvailable(action, options, actor = null, familiarOrder = false, c
     if (action?.srd?.ammunition && shotsLeft(actor,action)<1) return false
     if (!component && limitedActions(actor) && actor.turnSpellCast && (actor.bonusSpent || !hasActionAvailable(actor))) return false
     if (action?.actionSlot==="bonus" && (actor?.bonusSpent || actor?.originBonuses && repeatedBonus(actor,action))) return false
+    if(action.srd?.reverse && (actor?.reverseWeapon!==action.sourceId || !originRule(actor,"backswing")))return false
     if(action.srd?.haftBonus && (actor?.poleAttack!==action.sourceId ||
         !actor?.srd?.origins?.rules["polearm-master"]?.some(r=>r.mode==="butt")))return false
     if(action.srd?.crossbowBonus && (!actor?.originOneHand || !originRule(actor,"crossbow-expert")))return false
