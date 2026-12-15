@@ -351,7 +351,7 @@ export function travelStep(sim,state,actor,step,roller,stats,left,destination,vo
     const previousSecond=second?.position
     const secondPoint=second && followGrip(sim,state,actor,next,actor.srdSecondHold,carried,point)
     if (second && !secondPoint) return false
-    if (!step.teleport && !actor.disengaged && sim.resolveOpportunityAttacks(state,actor,origin,next,roller,stats,voluntary)===false) return false
+    if (!step.teleport && (!actor.disengaged || state.sentries) && sim.resolveOpportunityAttacks(state,actor,origin,next,roller,stats,voluntary)===false) return false
     if (!sim.canTravel(state,actor) || sim.getWinner(state) || actor.position!==origin || step.cost>left(step)+EPS) return false
     if (step.climb) {
         if (!spiderShoes(actor) && !effect(actor,"spider-climb")) return false

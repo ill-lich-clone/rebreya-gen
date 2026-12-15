@@ -1,3 +1,4 @@
+import {guardOthers,halt} from "./origins/sentinel.mjs"
 import {raiseShield} from "./origins/shields.mjs"
 import {beforeCast,concentrationMode,battleSpell} from "./origins/casters.mjs"
 import {bastion} from "./origins/giants.mjs"
@@ -2279,7 +2280,7 @@ class EncounterSimulator {
 
     reactionAttack(state,actor,target,destination=null,weaponOnly=false) {
         if(target.mobileTargets && target.mobileTurn===(state.srdTurn??0) &&
-            target.mobileTargets.get(actor)===target.id)return null
+            target.mobileTargets.get(actor)===target.id && !originRule(actor,"sentinel"))return null
         if (!canReact(actor))return null
         return this.meleeStrike(state,actor,target,destination,weaponOnly)
     }
@@ -2311,8 +2312,10 @@ class EncounterSimulator {
 
     getReachThreats(state, actor, attacks) {
         const threats=[]
-        if (actor.flying && actor.srd?.monster?.flyby) return threats
+        const flyby=actor.flying && actor.srd?.monster?.flyby
+        if (flyby && !state.sentries) return threats
         for(const enemy of this.aliveTeam(state,opposingTeam(actor.team))) {
+            if(flyby && !originRule(enemy,"sentinel"))continue
             const pair=this.reactionAttack(state,enemy,actor)
             if(!pair || !legal(state,actor,enemy)) continue
             attacks?.set(enemy,pair)
@@ -2330,7 +2333,8 @@ class EncounterSimulator {
 
     resolveOpportunityAttacks(state, movingActor, oldPosition, newPosition, roller, roundStats, voluntary) {
         const ownTurn=!state.turn?.actor || state.turn.actor===movingActor
-        if (ownTurn && movingActor.disengaged || movingActor.flying && movingActor.srd?.monster?.flyby) return
+        const avoids=ownTurn && movingActor.disengaged || movingActor.flying && movingActor.srd?.monster?.flyby
+        if (avoids && !state.sentries) return
         const enemies = this.aliveTeam(state, opposingTeam(movingActor.team))
         const before=movingActor.position===oldPosition?movingActor:{...movingActor,position:oldPosition}
         const after=movingActor.position===newPosition?movingActor:{...movingActor,position:newPosition}
@@ -2338,17 +2342,20 @@ class EncounterSimulator {
         // get a free hit just because a lethal reach was enumerated last.
         let attacks,known
         for (const enemy of enemies) {
+            const sentinel=state.sentries && originRule(enemy,"sentinel")
+            if(avoids && !sentinel)continue
             const attack=this.reactionAttack(state,enemy,before,after)
             if (!attack) continue
             attacks??=new Map()
             attacks.set(enemy,attack)
-            if (ownTurn && voluntary!==false && canSee({sim:this,state},movingActor,enemy)) (known??=[]).push(enemy)
+            if (!sentinel && ownTurn && voluntary!==false && canSee({sim:this,state},movingActor,enemy)) (known??=[]).push(enemy)
         }
         if (!attacks) return
         if (known && (this.bonusMovement(movingActor,true) || voluntary && hasActionAvailable(movingActor) &&
             this.shouldDisengage(state,movingActor,known,attacks) && this.useDisengageAction(movingActor))) {
             this.emit(state,"disengage",movingActor)
-            return
+            if(!state.sentries)return
+            for(const enemy of attacks.keys())if(!originRule(enemy,"sentinel"))attacks.delete(enemy)
         }
         let reacted=false
         for (const [enemy,planned] of attacks) {
@@ -2359,7 +2366,9 @@ class EncounterSimulator {
                 !battleSpell({sim:this,actor:enemy,state,roller,roundStats,srdTargets,resolveSrdAction},movingActor,attackDamageAverage(attack.attack))){
                 if (!this.consumeAttackReaction(enemy,attack.action,"Opportunity: "+attack.action.name)) continue
                 this.log(state, `[opportunity] ${enemy.name} attacks ${movingActor.name} (${attack.action.name})`)
-                this.resolveAttackDamage(state, enemy, movingActor, attack.action, roller, roundStats, {...attack.attack,opportunity:true})
+                const hit=this.resolveAttackDamage(state, enemy, movingActor, attack.action, roller, roundStats, {...attack.attack,opportunity:true})
+                if(hit && state.sentries && originRule(enemy,"sentinel"))
+                    halt({sim:this,state,actor:enemy,roller,roundStats,event:srdEvent},movingActor)
             }
             reacted=true
             if (!this.canTravel(state,movingActor) || this.getWinner(state) || !getMovementCells(movingActor,true) || movingActor.position !== oldPosition) return false
@@ -3385,8 +3394,9 @@ class EncounterSimulator {
             if (aim && chosen!==target) aim.intercepted=target
             target=chosen
         }
+        if(state.sentries)guardOthers(ctx,target)
         const penalty=state.originDefenders ? solidarity(ctx,target) : 0
-        if (state.originDefenders && (!this.canAct(actor) || target.dead)) return false
+        if ((state.sentries || state.originDefenders) && (!this.canAct(actor) || target.dead)) return false
         const obstacle=effectiveCover(actor,action,attackPart,attackCover(coverBetween(state,aim?.origin || actor,target),wand))
         if (!Number.isFinite(obstacle)) return false
         const sworn=ranged && action.srd?.weaponEffect?.key==="oathbow" && oathTarget(state,actor,action,target)
@@ -7349,7 +7359,7 @@ function spendMovement(actor, start) {
 }
 
 function getMovementCells(actor, full = false, position, standing=false,approachBonus=0) {
-    if (actor.originWhip && !actor.originWhip.moving && (actor.turnActionSpent || actor.bonusSpent) || actor.originShell && !standing || actor.srdGlobe || actor.srdSwallowed && !actor.srdSwallowed.actor.dead) return 0
+    if (actor.originGrounded || actor.originWhip && !actor.originWhip.moving && (actor.turnActionSpent || actor.bonusSpent) || actor.originShell && !standing || actor.srdGlobe || actor.srdSwallowed && !actor.srdSwallowed.actor.dead) return 0
     const exhaustion = getExhaustionLevel(actor)
     if (exhaustion >= 5 || hasCondition(actor, "grappled") || hasCondition(actor, "restrained") || hasCondition(actor, "stunned") || hasCondition(actor, "paralyzed") || hasCondition(actor, "petrified") || hasCondition(actor, "unconscious")) return 0
     let base = Math.max(0, toNumber(waterSpeed(actor,position), 0) / 5)

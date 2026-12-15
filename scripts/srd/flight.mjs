@@ -108,7 +108,7 @@ export function flyForAction(ctx,action,range,movement,border=false) {
     if (!point) return false
     const distance=Math.abs(point.elevation-current), cost=border?2*distance:distance, origin=actor.position
     if (actor.originDuel && !duelMove(ctx,point))return false
-    if (!actor.disengaged && sim.resolveOpportunityAttacks(state,actor,origin,point,roller,roundStats,movement.voluntary)===false) return false
+    if ((!actor.disengaged || state.sentries) && sim.resolveOpportunityAttacks(state,actor,origin,point,roller,roundStats,movement.voluntary)===false) return false
     if (!sim.canAct(actor) || sim.getWinner(state) || actor.position!==origin || !(border?effect(actor,"etherealness"):actor.movement.fly) || movement.left()<cost) return false
     actor.position=point
     actor.movementSpent=(actor.movementSpent || 0)+cost

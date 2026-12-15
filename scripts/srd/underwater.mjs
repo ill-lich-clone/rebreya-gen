@@ -66,7 +66,7 @@ export function swimForAction(ctx,action,range,movement) {
         (p.elevation===water.surface || state.world.waterAt(actor,p)))
     if (!point) return false
     const origin=actor.position
-    if (!actor.disengaged && sim.resolveOpportunityAttacks(state,actor,origin,point,roller,roundStats,movement.voluntary)===false) return false
+    if ((!actor.disengaged || state.sentries) && sim.resolveOpportunityAttacks(state,actor,origin,point,roller,roundStats,movement.voluntary)===false) return false
     const distance=Math.abs(point.elevation-z)
     if (!sim.canAct(actor) || sim.getWinner(state) || actor.position!==origin || movement.left()<rate*distance) return false
     actor.position=point

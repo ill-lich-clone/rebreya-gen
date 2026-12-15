@@ -121,7 +121,7 @@ export function floatForAction(ctx,action,range) {
     const position=verticalPosition(state,actor,current+Math.max(-budget,Math.min(budget,desired-current)))
     if (!position) return false
     const origin=actor.position
-    if (!actor.disengaged && sim.resolveOpportunityAttacks(state,actor,origin,position,roller,roundStats)===false) return false
+    if ((!actor.disengaged || state.sentries) && sim.resolveOpportunityAttacks(state,actor,origin,position,roller,roundStats)===false) return false
     if (entry.removed || actor.position!==origin || !sim.canAct(actor)) return false
     entry.adjusted=state.srdTurn
     update(ctx,actor,position,Math.abs(position.elevation-current))

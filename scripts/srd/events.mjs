@@ -655,6 +655,10 @@ function boundary(ctx, phase) {
         }
     }
     if (state.world?.hasWater || actor.srdWhelm || actor.srdSmother || actor.srdBreath) breath(ctx,phase)
+    if(phase==="end" && state.stoppedByGuard?.size){
+        for(const t of state.stoppedByGuard)delete t.originGrounded
+        state.stoppedByGuard.clear()
+    }
     if(phase==="end" && (actor.originAim || actor.originWeak))expirePrecision(ctx)
     if(phase==="end" && actor.luckLent!=null && state.srdTurn!==actor.luckLent)delete actor.luckLent
     if (phase==="end" && actor.srdLured) repeatMelody(ctx,actor)
