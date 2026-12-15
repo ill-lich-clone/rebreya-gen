@@ -105,6 +105,8 @@ export function attackPosture({actor:a,state,action,sim},mode,part,ranged){
 }
 export function clearPosture(actor,phase){
     if(phase==="move")return
+    if(actor.diving)delete actor.diving
+    if(actor.diveEscape)delete actor.diveEscape
     if(actor.originStepped)delete actor.originStepped
     if(actor.originStep)delete actor.originStep
     if(actor.originLunge)delete actor.originLunge

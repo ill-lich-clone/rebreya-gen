@@ -26,6 +26,7 @@ import {challenge,exposeCover,oath,sacredWeapon,weavePayment} from "./origins/oa
 import {balance} from "./origins/moons.mjs"
 import {returnSummon} from "./origins/summoner.mjs"
 import {extendMagic,strongSlot} from "./origins/spellcraft.mjs"
+import {diveRoll} from "./origins/dive.mjs"
 import {attemptedGrip,vineReach,vineStrike} from "./origins/grip.mjs"
 import {gruumshTurn} from "./origins/gruumsh.mjs"
 import {applyOrder,initialSwap,swiftBlow} from "./origins/order.mjs"
@@ -1683,6 +1684,7 @@ class EncounterSimulator {
                     const speed=movement.full(step)
                     return speed ? Math.max(0,speed+(actor.movementBonusFeet||0)-(actor.movementSpent??0)) : 0
                 },
+                dive: () => !betweenTarget && !forced && spendTurnAction(actor),
                 dash: (step,target,rushAllowed=true) => {
                     if (betweenTarget || !hasActionAvailable(actor)) return false
                     if(actor.srd?.origins && feline(actor)){
@@ -2422,7 +2424,7 @@ class EncounterSimulator {
         let attacks,known
         for (const enemy of enemies) {
             const sentinel=state.sentries && originRule(enemy,"sentinel")
-            if(avoids && !sentinel)continue
+            if((avoids || ownTurn && movingActor.diveEscape===enemy) && !sentinel)continue
             const attack=this.reactionAttack(state,enemy,before,after)
             if (!attack) continue
             attacks??=new Map()
@@ -3586,6 +3588,7 @@ class EncounterSimulator {
                 !action.tags.includes("twoHanded") && !action.tags.includes("spell"))actor.originOneHand=true
         }
         if (actor.srd?.berserkerAxe) axeMode(ctx,action,rollMode)
+        if(actor.diving && !ranged && !attackPart.opportunity)diveRoll(ctx,target,rollMode)
         srdEvent(ctx,"attackMode",{target,action,attackPart,mode:rollMode,sight})
         const noRoll=action.srd?.automaticTail && actor.srdHold?.target===target
         if(attackPart.swiftCritical)rollMode.criticalOnHit=true
@@ -3609,7 +3612,7 @@ class EncounterSimulator {
         }
         if(!ranged && !noRoll && actor.srd?.origins?.rules["vine-precision"])
             ctx.vineBonus=vineStrike(ctx,target,getAttackReachFeet(action,attackPart)+poisedReach(actor))
-        const baseAttackBonus = toNumber(attackPart.attackBonus, action.attackBonus) + (wand?.bonus ?? 0) + (ctx.vineBonus||0)
+        const baseAttackBonus = toNumber(attackPart.attackBonus, action.attackBonus) + (wand?.bonus ?? 0) + (ctx.vineBonus||0) + (ctx.diving===1?2:0)
             - (quiet || ctx.cut && !ctx.tradeSneak?actor.proficiencyBonus:0)
         const powerAttackPenalty = toNumber(powerAttack?.attackPenalty, 0)
         const attackBonus = baseAttackBonus + powerAttackPenalty - penalty - (actor.originGuard||0) - fearPenalty(actor) -

@@ -73,7 +73,7 @@ export const racialRules={
         feature("universal-shield","Универсальный щит",e("universal-shield")),
         feature("embedded-arm","Встроенное оружие",e("embedded-arm"))
     ])]},2534:{tools:["painter","calligrapher"],toolChoice:{count:1,group:"music"}},
-    2540:elemental(element=>e("element-burst",{element,...pb,...element==="fire"&&{uses:2}})),2551:elemental(heritage),2570:{tools:["cartographer"],...e("adventurous")},2577:e("dive",{altitude:20}),
+    2540:elemental(element=>e("element-burst",{element,...pb,...element==="fire"&&{uses:2}})),2551:elemental(heritage),2570:{tools:["cartographer"],...e("adventurous")},2577:e("dive",{altitude:20,uses:2,recovery:"lr"}),
     2582:e("reptile-regeneration",{formula:"1d4",bonus:"pb",...one}),
     2587:elementChoices("ancestor","Предок кобольда",ancestors,id=>{
         const damage=ancestors.find(row=>row[0]===id)[2]

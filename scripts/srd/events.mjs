@@ -17,6 +17,7 @@ import {poleEntry,poleStart} from "../origins/pole.mjs"
 import {holyShield,oathStart,vengeance} from "../origins/oaths.mjs"
 import {whiteWard} from "../origins/moons.mjs"
 import {commandLive} from "../origins/summoner.mjs"
+import {diveHit} from "../origins/dive.mjs"
 import {gripTurn} from "../origins/grip.mjs"
 import {gruumshBoundary,gruumshMiss} from "../origins/gruumsh.mjs"
 import {swiftStart} from "../origins/order.mjs"
@@ -304,6 +305,7 @@ function hitParts(ctx, details) {
     const tags = [...(action.tags || []), ...(attackPart.tags || [])]
     const ranged = tags.some(tag => ["ranged", "rwak"].includes(tag))
     if(ctx.vineBonus)add(ctx.vineBonus)
+    if(ctx.diving)diveHit(ctx,target,attackPart,add)
     if(actor.bloodGift && target.team!==actor.team){
         detach(ctx,actor.bloodGift)
         add(2*actor.level,"necrotic")

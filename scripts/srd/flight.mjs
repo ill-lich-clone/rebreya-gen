@@ -1,3 +1,4 @@
+import {diveForAction} from "../origins/dive.mjs"
 import {duelMove} from "../origins/compulsion.mjs"
 import {spiderGrip,spiderShoes} from "./movement-effects.mjs"
 import { attach, detach, effect, has } from "./core.mjs"
@@ -91,6 +92,7 @@ export function flyForAction(ctx,action,range,movement,border=false) {
     const budget=border ? movement.left()/2 :
         Math.min(movement.left(),Math.max(0,actor.movement.fly+(actor.movementBonusFeet || 0)-(actor.movementSpent || 0)))
     if (budget<1) return false
+    if(!border && actor.srd?.origins?.rules.dive && diveForAction(ctx,target,action,range,floor,movement,budget))return true
     const ranged=range>=20 && !action.tags.includes("melee")
     let desired
     if (Math.abs(goal-current)>range) desired=goal-Math.sign(goal-current)*range
