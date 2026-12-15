@@ -1,3 +1,4 @@
+import {startRide,leaveRide,mountMoved,mountedMode,shieldPassenger,ownHealth,rideArea,deferArea,previousLoss} from "./origins/mount.mjs"
 import {livingShield,collateral} from "./origins/gladiator.mjs"
 import {share} from "./origins/rounding.mjs"
 import {tamedBy,endTaming} from "./origins/animals.mjs"
@@ -732,6 +733,7 @@ class EncounterSimulator {
         state.initiativeOrder=null
         let awakening,swappers,leaders
         for (const combatant of state.combatants) {
+            if(combatant.srd?.ride)startRide({state,sim:this},combatant)
             const bonus = toNumber(combatant.initiativeBonus, 0)
             if (state.options.useInitiative) {
                 const chance=originRule(combatant,"second-chance")
@@ -981,6 +983,7 @@ class EncounterSimulator {
     }
 
     moved(state,actor,roller,roundStats,movedFeet,jump=false,quiet=false,previous=null) {
+        if(actor.passenger || actor.riding)mountMoved({state,sim:this,roller,roundStats},actor)
         if (actor.srdLocatedBy) actor.srdLocatedBy=undefined
         if(actor.originWhip && state.turn?.actor===actor && actor.movementSpent>0)commitWhipMovement(actor)
         if (actor.srdTight) expandBody(state,actor)
@@ -3400,6 +3403,8 @@ class EncounterSimulator {
     }
 
     resolveOffenseEffects(state, actor, action, roller, roundStats, aimed=null) {
+        if(state.hasRideHealth && action.isAoE && state.rideArea?.action!==action)
+            return rideArea(state,actor,action,()=>this.resolveOffenseEffects(state,actor,action,roller,roundStats,aimed))
         if (action.components?.length) {
             if (action.srd?.presenceId) beforeMultiattack({sim:this,state,actor,roller,roundStats,event:srdEvent},action)
             if (action.srd?.nimbusFirst) emitNimbus({sim:this,state,actor,roller,roundStats,event:srdEvent})
@@ -3655,6 +3660,7 @@ class EncounterSimulator {
             rollMode.disadvantage=true
             rollMode.reasons.push("Под водой")
         }
+        if(actor.riding && !ranged && state.options.useAdvantage)mountedMode(actor,target,rollMode)
         if(actor.originStep || actor.srd?.origins?.rules["defensive-stance"])attackPosture(ctx,rollMode,attackPart,ranged)
         if(actor.srd?.origins && state.turn?.actor===actor && isWeaponAttackAction(action,attackPart)){
             actor.originWeaponTurn=state.srdTurn??0
@@ -4272,7 +4278,10 @@ class EncounterSimulator {
     }
 
     applyDamage(state, actor, target, action, damage, roundStats,
-        {adjusted=false,pure=false,roller=null,critical=false,saveMargin=0,parts=null,mitigated=false,aim=null,physicalHit=false,immune=false}={}) {
+        {adjusted=false,pure=false,roller=null,critical=false,saveMargin=0,parts=null,mitigated=false,aim=null,physicalHit=false,immune=false,rideCredit}={}) {
+        if(state.rideArea && !rideCredit && target.rideHealth &&
+            deferArea({state,actor},target,action,credit=>this.applyDamage(state,actor,target,action,damage,roundStats,
+                {adjusted,pure,roller,critical,saveMargin,parts,mitigated,aim,physicalHit,immune,rideCredit:credit})))return
         if(!adjusted && !pure && damage>0){
             if(target.inventedWeakness)for(const rule of target.inventedWeakness.values())
                 if(action.damageType===rule.type)damage+=rule.value
@@ -4302,7 +4311,8 @@ class EncounterSimulator {
             revealedDamage(ctx,target,action):0
         const demon=!pure && adjustedDamage>0 && actor.originGrowth?demonicDamage(ctx,target):0
         const hit = { target, action, damage: adjustedDamage+fury+reveal+demon, critical, formDamage: 0, mitigated, parts }
-        const remainder = pure?adjustedDamage:Math.max(0, srdEvent(ctx, "beforeDamage", hit) ?? adjustedDamage)
+        let remainder = pure?adjustedDamage:Math.max(0, srdEvent(ctx, "beforeDamage", hit) ?? adjustedDamage)
+        if(!pure && target.riding && remainder>0)remainder=shieldPassenger(ctx,target,remainder)
         parts=hit.parts
         // Only overflow hits the restored body. The concentration check uses the whole hit.
         const applied = remainder + hit.formDamage
@@ -4317,7 +4327,9 @@ class EncounterSimulator {
         const tempBeforeDamage = target.tempHP
         const tempAbsorbed = Math.min(target.tempHP, remainder)
         target.tempHP = Math.max(0, target.tempHP - tempAbsorbed)
-        const hpDamage = Math.max(0, remainder - tempAbsorbed)
+        const loss = Math.max(0, remainder - tempAbsorbed)
+        const shared=rideCredit?previousLoss(rideCredit,loss):0
+        const hpDamage=loss-shared
 
         target.currentHP = Math.max(0, target.currentHP - hpDamage)
         if(hpDamage>0 && !environmental && actor.srd?.origins)lethal(actor,action,target)
@@ -4336,7 +4348,7 @@ class EncounterSimulator {
         // hits, but do not award the attacker damage against already empty HP.
         const counted=wasAtZero && !state.options.useDeathSaves && !target.srdRegenerating &&
             !action.srd?.drain && !action.srd?.clayDC && originalTeam(target)==="party"
-            ? tempAbsorbed+hit.formDamage : applied
+            ? tempAbsorbed+hit.formDamage : applied-shared
         target.damageTaken += counted
         if (!environmental) {
             actor.damageDealt += counted
@@ -4442,6 +4454,7 @@ class EncounterSimulator {
         }
 
         if (target.currentHP <= 0 && !wasAtZero && !target.dead) {
+            if(target.riding || target.passenger)leaveRide(ctx,target)
             if(state.flanks && !awake)flankBoundary({...ctx,actor:target},"inactive")
             if(actor.srd?.origins && !ctx.environmental)earnedStrike({...ctx,action:action??ctx.action})
             if (!target.fellToZero) target.firstDropRound = state.round
@@ -7515,6 +7528,7 @@ function mapCombatantResult(combatant) {
         initialHP: combatant.initialHP ?? combatant.maxHP,
         currentHP: Math.max(0, combatant.currentHP),
         minHP: combatant.currentHP,
+        ...(combatant.rideHealth && ownHealth(combatant)),
         survived: !combatant.dead && ["active", "stable"].includes(combatant.lifeState),
         fellToZero: combatant.fellToZero,
         dead: combatant.dead,
@@ -7828,7 +7842,7 @@ function spendMovement(actor, start,pace) {
 }
 
 function getMovementCells(actor, full = false, position, standing=false,approachBonus=0) {
-    if (actor.glued || !full && actor.originStepped || actor.originPin || actor.originGrounded || actor.originWhip && !actor.originWhip.moving && (actor.turnActionSpent || actor.bonusSpent) || actor.originShell && !standing || actor.srdGlobe || actor.srdSwallowed && !actor.srdSwallowed.actor.dead) return 0
+    if (actor.riding || actor.glued || !full && actor.originStepped || actor.originPin || actor.originGrounded || actor.originWhip && !actor.originWhip.moving && (actor.turnActionSpent || actor.bonusSpent) || actor.originShell && !standing || actor.srdGlobe || actor.srdSwallowed && !actor.srdSwallowed.actor.dead) return 0
     const exhaustion = getExhaustionLevel(actor)
     if (exhaustion >= 5 || hasCondition(actor, "grappled") || hasCondition(actor, "restrained") || hasCondition(actor, "stunned") || hasCondition(actor, "paralyzed") || hasCondition(actor, "petrified") || hasCondition(actor, "unconscious")) return 0
     let base = Math.max(0, toNumber(waterSpeed(actor,position), 0) / 5)

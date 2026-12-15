@@ -28,7 +28,7 @@ const classes=["barbarian","bard","cleric","druid","fighter","monk","paladin","r
 function simulate(payload){
     const result=new EncounterSimulator(payload).runOnce(0)
     assert.ok(result.winner && result.rounds>0)
-    return [result.winner,result.rounds,...[...result.party,...result.enemies].map(t=>[t.hp,t.actionUses])]
+    return [result.winner,result.rounds,...[...result.party,...result.enemies].map(t=>[t.currentHP,t.maxHP,t.actionUses,t.resourceUses,t.damageDealt,t.healingDone,t.lifeState])]
 }
 async function replay(row,classId,extra={},level=6){
     const doc=await raw(row.id,{...row.mythic&&{mythic:"yes"},...extra},classId,level)

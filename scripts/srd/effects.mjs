@@ -1,3 +1,4 @@
+import {rideArea} from "../origins/mount.mjs"
 import {readHitDice} from "../origins/hit-dice.mjs"
 import {grantedSpell} from "../origins/additional-spells.mjs"
 import {demonType} from "../combat/pulse-origin.mjs"
@@ -373,6 +374,8 @@ export function applySrdFeatures(combatant, actor, options = {}) {
 }
 
 export function resolveSrdAction(ctx) {
+    if(ctx.state?.hasRideHealth && ctx.action.isAoE)
+        return rideArea(ctx.state,ctx.actor,ctx.action,()=>runSrdAction(ctx,srdEvent))
     return runSrdAction(ctx, srdEvent)
 }
 

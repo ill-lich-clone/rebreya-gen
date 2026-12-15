@@ -1132,3 +1132,19 @@ test("Способ сотворения ritual не даёт использов�
     assert.ok(ids.includes("ordinary"))
     assert.ok(!ids.includes("ritual"))
 })
+
+run("Мифический кентавр получает настоящую прибавку к скорости и ограниченные применения защиты всадника",async()=>{
+    const id=rebreyaRaces.find(r=>r.mainId==="кентавры").id
+    const a=await raw(id,{mythic:"yes"},"fighter",6)
+    const b=await raw(id,{mythic:"yes","minor-6":featByHeading.get(2658).id},"fighter",6)
+    const base=importHero(a),gift=importHero(b)
+    assert.equal(gift.movement.walk,base.movement.walk+5)
+    assert.equal(gift.pools[originRule(gift,"mount-size").resource],3)
+    const ally=await raw(race.id,{"background-feat":featByHeading.get(1362).id})
+    ally.flags["rebreya-gen"].ride={tokenId:"horse",shareHP:true}
+    const h=importHero(ally)
+    assert.deepEqual(h.srd.ride,{tokenId:"horse",shareHP:true})
+    assert.ok(readPreset(JSON.stringify({combatants:[h]}),true))
+    h.srd.ride.shareHP=1
+    assert.throws(()=>readPreset(JSON.stringify({combatants:[h]}),true))
+})

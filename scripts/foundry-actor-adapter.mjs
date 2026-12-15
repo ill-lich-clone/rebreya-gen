@@ -1,3 +1,4 @@
+import {validRide} from "./origins/mount.mjs"
 import {classBook,setAside} from "./origins/memory.mjs"
 import {mainMelee} from "./origins/momentum.mjs"
 import {takesPayload,payloadFor,isVolley,bindMagazines} from "./origins/arsenal.mjs"
@@ -91,6 +92,7 @@ class FoundryActorAdapter {
             quantity: 1,
             source: {
                 img: getTokenImage(token, document),
+                ride: document?.flags?.["rebreya-gen"]?.ride,
                 position,
                 size,
                 warnings: grid.warning ? [grid.warning] : []
@@ -208,6 +210,8 @@ class FoundryActorAdapter {
             proficiency:item=>getItemProficiencyBonus(item,actor,context),
             monsterSave:(item,id)=>readMonsterSave(item,actor,context,id),
             resolveCost:(formula,item,activity)=>resolveFormulaReferences(formula,actor,context,item,activity)})
+        const ride=source.ride??actor.flags?.["rebreya-gen"]?.ride
+        if(ride && validRide(ride))(fighter.srd??={}).ride={tokenId:ride.tokenId,shareHP:ride.shareHP===true}
         const rank=actor.flags?.["rebreya-main"]?.rank ?? actor.flags?.["rebreya-gen"]?.rank
         if(fighter.srd && Number.isSafeInteger(rank) && rank>=0)fighter.srd.rank=rank
         if(origins)prepareOrigins(actor,fighter,items,CombatActionModel,origins)

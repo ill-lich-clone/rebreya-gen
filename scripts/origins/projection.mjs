@@ -27,7 +27,13 @@ function applySheet(doc,hero,race,items){
         const dex=ac?.clamped?.dex??ac?.dex??(ac?.value==null?armor.system.armor?.dex:undefined)
         if(ac?.calc==="default" && dex===2 && hero.abilityMods.dex>=mastery.maxDex)hero.AC+=mastery.maxDex-dex
     }
-    if(!flag(race))return
+    if(!flag(race)){
+        if(originRule(hero,"mount-size") && !doc._source && !doc.system?._source){
+            hero.movement.walk+=5
+            hero.speed=Math.max(hero.speed,hero.movement.walk)
+        }
+        return
+    }
     const body=race.system
     // Always trust prepared document fields. An unprepared export may contain
     // only species speeds and the source values of the armor and initiative.

@@ -937,7 +937,7 @@ export function createSceneRuntime(snapshot) {
         for (const t of occupants) {
             // A corpse can still be targeted. It no longer seals a corridor.
             // Allies at zero HP, including unstable ones, still occupy space.
-            if (!t.position || t.excluded || t.dead || t.srdIsolated || phase!==ethereal(t) || t === actor || (t.id && t.id === actor.id) ||
+            if (!t.position || t.excluded || t.dead || t.srdIsolated || phase!==ethereal(t) || actor.passenger===t || t === actor || (t.id && t.id === actor.id) ||
                 (t.tokenId && t.tokenId === actor.tokenId)) continue
             const p=footprint(t)
             // Only a swarm shares space in both directions. Neither case
