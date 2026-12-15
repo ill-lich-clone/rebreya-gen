@@ -225,10 +225,10 @@ function legalTarget(ctx, rule, key, target) {
     if (key==="contagion" && !susceptible(target)) return false
     if (key === "calm-emotions" && !has(target, "charmed") && !has(target, "frightened")) return false
     if (drowning(target) && (rule.family==="heal" || key==="healers-kit" || key==="spare-the-dying")) return false
-    if (key==="healers-kit") return target.lifeState==="unstable" && target.currentHP===0
+    if (key==="healers-kit") return !target.awakeAtZero && target.lifeState==="unstable" && target.currentHP===0
     if (key==="antitoxin") return !["construct","undead"].includes(type) && !effect(actor,key)
     const machine=type==="construct" && !!target.srd?.origins?.rules?.["healing-machine"]?.length
-    if (key === "spare-the-dying") return target.lifeState === "unstable" && (machine || !["construct","undead"].includes(type))
+    if (key === "spare-the-dying") return !target.awakeAtZero && target.lifeState === "unstable" && (machine || !["construct","undead"].includes(type))
     if (rule.family === "heal") {
         if (key==="mending")return machine && hasHitDie(target) && canRegainHP(target) && healableHP(target)>0
         if (["construct", "undead"].includes(type) && !["aid","false-life"].includes(key) &&
@@ -239,7 +239,7 @@ function legalTarget(ctx, rule, key, target) {
         if (["lay-on-hands","heal","mass-heal"].includes(key) && availableCure(ctx,target,key)) return true
         return target.currentHP < target.maxHP && canRegainHP(target)
     }
-    if (target.currentHP <= 0 && !canStopRegeneration(target,rule.damage,ctx.state.options,key)) return false
+    if (target.currentHP <= 0 && !target.awakeAtZero && !canStopRegeneration(target,rule.damage,ctx.state.options,key)) return false
     if (key === "pact-of-the-chain") return Boolean(familiarAttack(ctx, target))
     if (key === "occupy") return type === "humanoid" && !actor.srdSoul?.immune.has(target.id) &&
         !warded(target)

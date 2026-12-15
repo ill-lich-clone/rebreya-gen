@@ -8,6 +8,7 @@ export function mageArmorClass(actor) {
 
 export function getArmorClass(actor,cover=0,temporary=actor.tempACBonus) {
     let base=actor.AC, minimum=0
+    if(actor.awakeAtZero && !actor.srdEffects?.some(e=>e.key==="slow"))base-=2
     if(actor.dualStance==="defense")base+=pairedArmor(actor)
     if (actor.srdEffects?.length) for (const {key} of actor.srdEffects) {
         if (key==="barkskin") minimum=16

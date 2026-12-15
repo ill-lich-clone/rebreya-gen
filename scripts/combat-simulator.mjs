@@ -1,3 +1,4 @@
+import {fighting,canStayAwake,stayAwake,leaveDying,redirectHealing} from "./origins/dying.mjs"
 import {wideHit} from "./origins/axes.mjs"
 import {ambush,keepCover,useTrick} from "./origins/tricks.mjs"
 import {startThrust,rollThrust,thrustDamage} from "./origins/thrust.mjs"
@@ -1035,7 +1036,7 @@ class EncounterSimulator {
             this.rollDeathSave(state,combatant,roller)
         // A lost action is still a turn. Recover the shared resources once,
         // even when a condition is about to prevent a choice of action.
-        if (combatant.currentHP>0 && !combatant.dead && combatant.lifeState==="active" && combatant.engaged!==false) {
+        if (fighting(combatant) && !combatant.dead && (combatant.lifeState==="active" || combatant.awakeAtZero) && combatant.engaged!==false) {
             combatant.legendaryActionsRemaining = combatant.legendaryActionsMax ?? getLegendaryActionBudget(combatant)
             this.rollRecharges(combatant, roller, state.options, state)
         }
@@ -1761,14 +1762,14 @@ class EncounterSimulator {
         }
         const team=opposingTeam(actor.team)
         return state.combatants.filter(t=>t.engaged!==false && t.team===team && !t.dead &&
-            (t.currentHP>0 || canStopRegeneration(t,action?.damageType,state.options)))
+            (fighting(t) || canStopRegeneration(t,action?.damageType,state.options)))
     }
 
     canActionAffectAnyTarget(state, actor, action) {
         if (action?.components?.length) return action.components.some(component=>{
             const part=liveComponent(actor,component)
             return part && this.isActionAvailable(part,state.options,actor) &&
-                state.combatants.some(t=>t.team===opposingTeam(actor.team) && !t.dead && (t.currentHP>0 || canStopRegeneration(t,part.damageType,state.options)) && this.canTarget(state,actor,t,part))
+                state.combatants.some(t=>t.team===opposingTeam(actor.team) && !t.dead && (fighting(t) || canStopRegeneration(t,part.damageType,state.options)) && this.canTarget(state,actor,t,part))
         })
         if (action?.type === "srd") {
             const ctx={sim:this,state,actor,action}
@@ -1798,7 +1799,7 @@ class EncounterSimulator {
             if (action.type==="effect" && ["ally","allies"].includes(getEffectTargetMode(action,action.effect))) {
                 return targets.find(t=>t.team===actor.team && !hasActiveEffect(t,action.effect.kind))
             }
-            const enemies = targets.filter(t=>t.team!==actor.team && (t.currentHP>0 || canStopRegeneration(t,action.damageType,state.options)) &&
+            const enemies = targets.filter(t=>t.team!==actor.team && (fighting(t) || canStopRegeneration(t,action.damageType,state.options)) &&
                 canTargetUnderConditions(actor,t) && srdCanTarget(actor,t,action))
             if (enemies.length < 2) return enemies[0] ?? null
 
@@ -2462,7 +2463,7 @@ class EncounterSimulator {
     }
 
     canAct(combatant) {
-        return !combatant.srdFrozen && !hasCondition(combatant,"surprised") && combatant.currentHP > 0 && combatant.lifeState === "active" && combatant.dead !== true &&
+        return !combatant.srdFrozen && !hasCondition(combatant,"surprised") && fighting(combatant) && (combatant.lifeState === "active" || !!combatant.awakeAtZero) && combatant.dead !== true &&
             !combatant.activeEffects?.some(e=>e.kind==="skip-turn") &&
             (!combatant.srdIsolated || combatant.srdSwallowed && !combatant.srdSuppressed || combatant.srdEffects?.some(e=>e.key==="maze")) && !hasCondition(combatant, "incapacitated") && !hasCondition(combatant, "stunned") && !hasCondition(combatant, "paralyzed") && !hasCondition(combatant, "petrified") && !hasCondition(combatant, "unconscious")
     }
@@ -3120,6 +3121,7 @@ class EncounterSimulator {
             if (!canRegainHP(target)) continue
             const healing = roller.roll(action.healingFormula || "1d6")
             const applied = Math.max(0, Math.min(healing, healableHP(target)))
+            if(target.awakeAtZero && redirectHealing({sim:this,state,actor},target,applied))continue
             target.currentHP += applied
             if (applied > 0 && target.lifeState !== "active") {
                 activateCombatant(target)
@@ -3326,7 +3328,7 @@ class EncounterSimulator {
             const attacks = getEffectiveAttacks(actor, action)
             if(actor.swiftAttack)swiftBlow(this,state,actor,action,attacks)
             // Reactions, movement and noise can invalidate a shot before release.
-            let targets = aimed && aimed.team===opposingTeam(actor.team) && !aimed.dead && aimed.currentHP>0 &&
+            let targets = aimed && aimed.team===opposingTeam(actor.team) && !aimed.dead && fighting(aimed) &&
                 state.combatants.includes(aimed) && this.canTarget(state,actor,aimed,action) ?
                 [aimed] : this.chooseTargets(state, actor, action)
             for (let index = 0; index < attacks.length; index += 1) {
@@ -3339,7 +3341,7 @@ class EncounterSimulator {
                 }
                 const attack = attacks[index]
                 let target = targets[index % Math.max(1, targets.length)]
-                if (!target || target.dead || target.currentHP<=0 && !canStopRegeneration(target,action.damageType,state.options)) {
+                if (!target || target.dead || !fighting(target) && !canStopRegeneration(target,action.damageType,state.options)) {
                     targets = this.chooseTargets(state, actor, action)
                     if (!targets.length && index>0 && this.closeBetweenAttacks(state,actor,action,roller,roundStats,true))
                         targets=this.chooseTargets(state,actor,action)
@@ -4134,11 +4136,11 @@ class EncounterSimulator {
         if (applied>0 && target.srd?.berserkerAxe && target.currentHP>0)
             axeDamage({...ctx,event:srdEvent,roller:roller ?? new DiceRoller(state.rng)},target)
         if (applied > 0) this.tryRageOnDamageReaction(state, target)
-        if (applied > 0 && target.currentHP>0) this.rollConcentration(state, target, applied, roller,environmental?null:actor,action?.disruptWeave)
+        if (applied > 0 && fighting(target)) this.rollConcentration(state, target, applied, roller,environmental?null:actor,action?.disruptWeave)
 
         if (target.dead) return
         const massive=drained || state.options.useDeathSaves && hpDamage>=hpBeforeDamage+target.maxHP
-        if (wasAtZero && !target.srdRegenerating && !massive && applied > 0 && state.options.useDeathSaves && originalTeam(target) === "party") {
+        if (wasAtZero && !target.srdRegenerating && !massive && remainder > 0 && state.options.useDeathSaves && originalTeam(target) === "party") {
             target.lifeState = "unstable"
             const previous=target.deathFailures
             target.deathFailures = Math.min(3, previous + (critical ? 2 : 1))
@@ -4146,6 +4148,7 @@ class EncounterSimulator {
                 added:target.deathFailures-previous,failures:target.deathFailures,critical
             })
             if (target.deathFailures >= 3) {
+                if(target.awakeAtZero)leaveDying(ctx,target,true)
                 target.dead = true
                 target.lifeState = "dead"
                 target.deathRound = state.round
@@ -4189,7 +4192,8 @@ class EncounterSimulator {
         const {actor,state,roundStats,roller}=ctx
         const team=originalTeam(target)
         const wasAtZero=hpBeforeDamage<=0
-        if (!target.dead) {
+        const awake=canStayAwake(ctx,target,massive,team)
+        if (!target.dead && !awake) {
             target.conditions = [
                 ...target.conditions.filter(condition => condition.id !== "unconscious"),
                 { id: "unconscious", level: 1, sourceCombatantId: "", sourceActionId: "", remainingRounds: 0, endSave: null, supported: true }
@@ -4208,10 +4212,12 @@ class EncounterSimulator {
             if(actor.srd?.origins && !ctx.environmental)earnedStrike({...ctx,action:action??ctx.action})
             if (!target.fellToZero) target.firstDropRound = state.round
             target.fellToZero = true
-            if (state.srdCountercharms?.size) interruptCountercharm(state,target)
-            if (target.concentration) this.endConcentration(state, target, { reason: "incapacitated" })
-            removeActiveEffectsOnIncapacitated(target)
-            if (target.srdRaging || target.srdFrenzy || target.srdRageControl) this.leaveRage(state,target)
+            if (!awake){
+                if (state.srdCountercharms?.size) interruptCountercharm(state,target)
+                if (target.concentration) this.endConcentration(state, target, { reason: "incapacitated" })
+                removeActiveEffectsOnIncapacitated(target)
+                if (target.srdRaging || target.srdFrenzy || target.srdRageControl) this.leaveRage(state,target)
+            }
             target.lifeState = team === "enemy" || target.summonedById || target.srdFamiliarOf || target.srdBoundUndeadOf ? "dead" : "unstable"
             if (team === "party") target.currentHP = 0
             if (team === "party" && !target.summonedById && !target.srdFamiliarOf && !target.srdBoundUndeadOf && !state.firstPartyDropRound) {
@@ -4220,6 +4226,12 @@ class EncounterSimulator {
             }
         }
 
+        if(awake && target.lifeState==="unstable" && target.currentHP<=0){
+            stayAwake(ctx,target)
+            if(!wasAtZero && ctx.concentrationDamage>0 && target.concentration)
+                this.rollConcentration(state,target,ctx.concentrationDamage,roller,ctx.environmental?null:actor)
+            return
+        }
         if (target.currentHP<=0 && !target.dead && target.srd?.monster?.troll) {
             target.lifeState="stable"
             target.srdRegenerating??={sourceId:ctx.environmental ? null : actor.id}
@@ -4239,6 +4251,7 @@ class EncounterSimulator {
 
     finishDeath(ctx,target,massive=false,instant=false) {
         const {state,actor}=ctx
+        if(target.awakeAtZero)leaveDying(ctx,target,true)
         target.dead=true
         target.lifeState="dead"
         if (state.srdCountercharms?.size) interruptCountercharm(state,target)
@@ -4718,6 +4731,7 @@ class EncounterSimulator {
         const passed=roll===20 || (roll!==1 && roll+bonus>=10) || srdEvent(ctx,"saveFailed",result)
         roll=result.reroll ?? roll
         if (roll===20 && canRegainHP(combatant)) {
+            if(combatant.awakeAtZero)leaveDying(ctx,combatant)
             combatant.currentHP=1
             activateCombatant(combatant)
             combatant.conditions=combatant.conditions.filter(c=>c.id!=="unconscious")
@@ -4733,6 +4747,11 @@ class EncounterSimulator {
             roll,bonus,success:Boolean(passed),successes:Math.min(3,combatant.deathSuccesses),
             failures:Math.min(3,combatant.deathFailures),stabilized
         })
+        if(combatant.awakeAtZero && (combatant.deathFailures>=3 || stabilized)){
+            leaveDying(ctx,combatant,true)
+            removeActiveEffectsOnIncapacitated(combatant)
+            if(stabilized)srdEvent(ctx,"drop")
+        }
         if (combatant.deathFailures>=3) {
             combatant.deathFailures=3
             combatant.dead=true
@@ -4859,7 +4878,7 @@ class EncounterSimulator {
     }
 
     aliveTeam(state, team, getTeam=null) {
-        return state.combatants.filter(combatant => combatant.engaged !== false && (getTeam ? getTeam(combatant) : combatant.team) === team && combatant.currentHP > 0 && !combatant.dead)
+        return state.combatants.filter(combatant => combatant.engaged !== false && (getTeam ? getTeam(combatant) : combatant.team) === team && fighting(combatant) && !combatant.dead)
     }
 
     getWinner(state) {
@@ -4874,7 +4893,7 @@ class EncounterSimulator {
         for (const c of state.combatants) {
             if (c.dead || c.srdFamiliarOf) continue
             const team=originalTeam(c)
-            const active=c.engaged!==false && (c.currentHP>0 || c.srdRegenerating)
+            const active=c.engaged!==false && (fighting(c) || c.srdRegenerating)
             if (team==="party" && (!c.summonedById || c.summonSource==="ooze-split") && !c.srdBoundUndeadOf) {
                 if (active) partyAlive=true
                 if (!c.srdBanished) {
@@ -6682,7 +6701,7 @@ function chooseHealingTargets(state, actor, action) {
 }
 
 function getHealingTargetCandidates(state, actor, action) {
-    if (action?.targetMode==="self") return actor.currentHP>0 && actor.currentHP<actor.maxHP &&
+    if (action?.targetMode==="self") return fighting(actor) && actor.currentHP<actor.maxHP &&
         canRegainHP(actor) && srdCanTarget(actor,actor,action) ? [actor] : []
     const fallen = (state?.combatants ?? [])
         .filter(target => target.engaged !== false && target.team === actor.team && target.currentHP <= 0 && canRegainHP(target) && srdCanTarget(actor,target,action) && legal(state,actor,target,action))

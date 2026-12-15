@@ -68,7 +68,7 @@ export function blockReactions(entry) {
         if (key==="slow") target.AC+=2
         if (key==="fetid-poison") delete target.srdFetid
         if ((key==="slow" || key==="slowing-breath" || key==="stone-golem-slow") &&
-            !effect(target,"slow") && !effect(target,"slowing-breath") && !effect(target,"stone-golem-slow"))
+            !target.awakeAtZero && !effect(target,"slow") && !effect(target,"slowing-breath") && !effect(target,"stone-golem-slow"))
             delete target.srdSlowed
         if (target.srdEffects?.some(e => e.blocksReactions)) return
         target.reactionAvailable = target.srdSavedReaction

@@ -1,3 +1,4 @@
+import {redirectHealing} from "../origins/dying.mjs"
 import {exposeCover} from "../origins/oaths.mjs"
 import {raiseShield} from "../origins/shields.mjs"
 import {breakSpell} from "../origins/casters.mjs"
@@ -300,7 +301,7 @@ export const canRegainHP=target=>!target.dead && !target.srdMummyRot && (!target
 export function heal(ctx, target, value) {
     if (!canRegainHP(target)) return
     const applied = Math.max(0, Math.min(healableHP(target), Math.floor(value)))
-    if (!applied) return
+    if (!applied || target.awakeAtZero && redirectHealing(ctx,target,applied)) return
     target.currentHP += applied
     if (target.srdBerserk && target.srd?.monster?.berserk && target.currentHP===target.maxHP) delete target.srdBerserk
     if (target.lifeState !== "active") {

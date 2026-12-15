@@ -464,7 +464,7 @@ function savingThrow(ctx, phase, details) {
         let value = ctx.state.originSongs?.size ? -deathSong(ctx) : 0
         if(ability==="dex" && actor.srd?.origins)value+=shieldBonus(ctx,actor)
         if (effect(actor, "bane")) value -= roller.die(4)
-        if (effect(actor, "slow") && ability === "dex") value -= 2
+        if ((actor.awakeAtZero || effect(actor, "slow")) && ability === "dex") value -= 2
         return value
     }
     if (mode?.autoFail) return legendarySave(ctx)
