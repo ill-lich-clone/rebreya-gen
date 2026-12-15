@@ -77,6 +77,24 @@ function generated(doc,items,raceDoc,level) {
     return {race,source:stamp.source,rows}
 }
 
+function acquisition(item,row,level,owners,fighter){
+    const min=row.requires?.level??1
+    const valid=n=>Number.isInteger(n) && n>=min && n<=level
+    const declared=item.flags?.["rebreya-main"]?.level
+    if(valid(declared))return declared
+    const scaled=row.effects?.some(e=>e.interval) || row.choices?.some(c=>c.options.some(o=>o.after))
+    if(!scaled)return min
+    const ref=item.flags?.dnd5e?.advancementOrigin
+    if(typeof ref==="string"){
+        const [owner,key]=ref.split(".")
+        const steps=owners().get(owner)?.system?.advancement
+        const step=steps?.get?.(key)??steps?.[key]
+        if(valid(step?.level))return step.level
+    }
+    note(fighter,row.name+" · неизвестен уровень получения, применён базовый вариант без роста.")
+    return level
+}
+
 function fromMain(items,raceDoc,level,fighter){
     const race=mainSource(raceDoc??{})?.row
     const stamp=raceDoc?.flags?.["rebreya-main"]
@@ -90,6 +108,8 @@ function fromMain(items,raceDoc,level,fighter){
             for(const key of ["element","tribe"])if(flag.choices?.[key])inherited[key]=flag.choices[key]
     }
     const found=new Map()
+    let byId
+    const owners=()=>byId??=new Map(items.map(i=>[id(i),i]))
     for(const item of items){
         if(item.type!=="feat" || item.disabled===true)continue
         const source=mainSource(item)
@@ -105,6 +125,7 @@ function fromMain(items,raceDoc,level,fighter){
         if((found.get(row)??0)>=(row.limit??1))continue
         found.set(row,(found.get(row)??0)+1)
         const parts=[row]
+        const at=kind==="feat"?acquisition(item,row,level,owners,fighter):1
         // Missing choices on older sheets never select the first option implicitly.
         const choice=item.flags?.["rebreya-main"]?.choices
         const taken=new Set()
@@ -114,16 +135,16 @@ function fromMain(items,raceDoc,level,fighter){
             if(c.mainOnly && !choice?.[c.id])continue
             const p=c.options.find(p=>p.id===(c.inherited?inherited:choice)?.[c.id] &&
                 (!c.distinctFrom || p.id!==choice?.[c.distinctFrom]))
-            if(p && (p.at??1)<=level && !(p.minPB>proficiency(level)) && !(p.after>level-(item.flags?.["rebreya-main"]?.level??level)) && !(c.distinct && taken.has(p.id))){
+            if(p && (p.at??1)<=level && !(p.minPB>proficiency(level)) && !(p.after>level-at) && !(c.distinct && taken.has(p.id))){
                 taken.add(p.id)
                 parts.push(...resolveParts(p,p.id,null,level,{replay:choice??{},inherited}))
             }
             else if(!c.options.every(o=>o.packId))note(fighter,row.name+" · нужен выбор варианта на листе")
         }
-        rows.push({root:kind==="raceFeature"?mainRaces.get(row.raceId):row,item,parts,
+        rows.push({root:kind==="raceFeature"?mainRaces.get(row.raceId):row,item,parts,taken:at,
             attribute:item.flags?.["rebreya-main"]?.ability})
     }
-    return rows.length?{race,source:"rebreya",rows}:null
+    return rows.length?{race,source:"rebreya",rows,raceId}:null
 }
 
 function remaining(item,maximum,activity) {
@@ -178,6 +199,7 @@ export function prepareOrigins(doc,fighter,items=imported(doc.items),Action,scan
     const srd=fighter.srd??={features:{},poolKeys:{},classes:{},choices:{}}
     const rules={}
     srd.origins={id:race?.id??"main",source,rules}
+    if(!race && result.raceId==="дампир")srd.origins.unlistedRace="дампир"
     for(const name of Object.keys(srd.choices??{}))
         if(!workerChoices.has(name))delete srd.choices[name]
     for(const [n,{item,parts,root,taken=1,attribute}] of rows.entries()){

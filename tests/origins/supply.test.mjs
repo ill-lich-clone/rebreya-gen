@@ -275,3 +275,14 @@ test("Заточка ремесленника расходуется на 20 о�
         assert.equal(a.pools["quantity:quiver"],0)
     }
 })
+
+test("В пресет нельзя подмешать заточенные стрелы без соответствующей черты и расхода партии",()=>{
+    const c=special("frost")
+    for(const field of ["sharpened","artisanEdge"]){
+        const hero=JSON.parse(JSON.stringify(c.actor))
+        const a=hero.actions.find(a=>a.id===c.w.id)
+        a.srd.ammunition[0][field]=1
+        a.srd.preparedAmmo=true
+        assert.throws(()=>readPreset(JSON.stringify({combatants:[hero]}),true),/Некорректные данные/)
+    }
+})

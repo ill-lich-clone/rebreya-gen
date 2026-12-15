@@ -1,6 +1,6 @@
 import {validTattoo} from "./spell-tattoos.mjs"
 import {validGem} from "./spell-gem.mjs"
-import {originById} from "./selection.mjs"
+import {originById,proficiency} from "./selection.mjs"
 import {featById} from "./feats.mjs"
 import {rebreyaFeatures,rebreyaRaces} from "./rebreya.mjs"
 
@@ -38,21 +38,24 @@ export function mainSource(item) {
 }
 
 const byNode=new WeakMap(),byRef=new Map()
-function index(p,root,path){
+function index(p,root,path,level=1,parent){
+    level=Math.max(level,p.at??1)
+    if(p.raceId)parent=p.raceId
     const refs=[]
     for(const [i,rule] of (p.effects??[]).entries()){
         const ref=path+"#"+i
         refs.push(ref)
-        byRef.set(ref,{rule,root,node:p})
+        byRef.set(ref,{rule,root,node:p,level,parent})
     }
     if(refs.length){
         if(!byNode.has(p))byNode.set(p,new Map())
         byNode.get(p).set(root,refs)
     }
-    for(const child of p.features??[])index(child,root,path+"/"+child.id)
+    for(const child of p.features??[])index(child,root,path+"/"+child.id,level,parent)
     for(const c of p.choices??[]){
-        for(const o of c.options)index(o,root,path+"/"+c.id+"/"+o.id)
-        for(const o of c.enhanced??[])index(o,root,path+"/"+c.id+"/enhanced/"+o.id)
+        const at=Math.max(level,c.at??1)
+        for(const o of c.options)index(o,root,path+"/"+c.id+"/"+o.id,at,parent)
+        for(const o of c.enhanced??[])index(o,root,path+"/"+c.id+"/enhanced/"+o.id,at,parent)
     }
 }
 for(const p of originById.values())index(p,p,p.id)
@@ -98,7 +101,9 @@ export function validOrigins(fighter) {
     if(origin.fishingWeapon!==undefined && (!origin.rules.fishing || typeof origin.fishingWeapon!=="string" ||
         !origin.fishingWeapon || !fighter.actions.some(a=>a.sourceId===origin.fishingWeapon && a.type==="attack")))return false
     if(origin.armor!==undefined && !["light","medium","heavy"].includes(origin.armor))return false
-    const seen=new Set()
+    if(origin.unlistedRace!==undefined && (race || origin.unlistedRace!=="дампир"))return false
+    const level=Math.max(1,fighter.level||1)
+    const seen=new Set(),counts=new Map()
     for(const [key,entries] of Object.entries(origin.rules)){
         if(!Array.isArray(entries) || !entries.length)return false
         for(const row of entries){
@@ -108,9 +113,14 @@ export function validOrigins(fighter) {
             const stamp=row.owner+":"+row.ref
             if(seen.has(stamp))return false
             seen.add(stamp)
+            const count=(counts.get(row.ref)??0)+1
+            if(count>(info.root.limit??1))return false
+            counts.set(row.ref,count)
             if(info.root.section?origin.source!=="rebreya":info.root!==race &&
-                !(origin.id==="main" && info.node.raceId && info.node.raceId===info.root.mainId))return false
-            if(!Number.isInteger(row.taken)||row.taken<1 || row.taken>20)return false
+                !(origin.id==="main" && info.parent && info.parent===info.root.mainId))return false
+            if(info.root.requires?.races && !info.root.requires.races.includes(race?.mainId??origin.unlistedRace))return false
+            if(!Number.isInteger(row.taken) || row.taken<(info.root.requires?.level??1) || row.taken>Math.min(20,level) ||
+                info.level>level || info.node.after>level-row.taken || info.node.minPB>proficiency(level))return false
             if(row.attribute!==undefined && !attributes.has(row.attribute))return false
             if(row.resource!==undefined){
                 if(typeof row.resource!=="string" || !/^origin:[a-zA-Z0-9_-]{1,64}(:[a-zA-Z0-9_-]+)?$/.test(row.resource))return false

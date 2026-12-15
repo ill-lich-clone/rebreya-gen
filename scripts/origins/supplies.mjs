@@ -30,11 +30,12 @@ export function ammoEffect(item,row){
     return {...row,payload,...spells.has(payload) && {magic:true,bonus:Math.max(bonus,row.bonus??0)}}
 }
 
-export function validAmmo(action){
+export function validAmmo(action,actor){
+    const rules=actor?.srd?.origins?.rules
     const stack=action.srd?.ammunition
     if(stack==null)return true
     return Array.isArray(stack) && stack.every(r=>r && typeof r==="object" &&
         (r.payload===undefined || typeof r.payload==="string" && Object.hasOwn(ammoNames,r.payload)) &&
-        (r.sharpened===undefined || Number.isInteger(r.sharpened) && r.sharpened>=0 && r.sharpened<=20) &&
-        (r.artisanEdge===undefined || Number.isInteger(r.artisanEdge) && r.artisanEdge>=0 && r.artisanEdge<=20))
+        (r.sharpened===undefined || rules?.improvise && action.srd.preparedAmmo===true && Number.isInteger(r.sharpened) && r.sharpened>=0 && r.sharpened<=20 && r.sharpened<=r.remaining) &&
+        (r.artisanEdge===undefined || rules?.["artisan-edge"] && action.srd.preparedAmmo===true && Number.isInteger(r.artisanEdge) && r.artisanEdge>=0 && r.artisanEdge<=20 && r.artisanEdge<=r.remaining))
 }
