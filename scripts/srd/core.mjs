@@ -304,6 +304,7 @@ export function heal(ctx, target, value) {
     const applied = Math.max(0, Math.min(healableHP(target), Math.floor(value)))
     if (!applied || target.awakeAtZero && redirectHealing(ctx,target,applied)) return
     target.currentHP += applied
+    if(target.tendonWound)detach(ctx,target.tendonWound)
     if (target.srdBerserk && target.srd?.monster?.berserk && target.currentHP===target.maxHP) delete target.srdBerserk
     if (target.lifeState !== "active") {
         target.lifeState = "active"

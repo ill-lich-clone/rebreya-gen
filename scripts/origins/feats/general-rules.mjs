@@ -44,7 +44,7 @@ export const generalRules={
     774:e("telekinetic-reprisal",{range:10,save:"str",damage:"force",formula:"2d8",distance:10,...pb}),
     779:{...elementChoices("color","Цветная инфузия",colors,damage=>e("chromatic-infusion",{damage,formula:"1d4",...one,pool:"infusion",activity:"genChromaticInf1",title:"Цветная инфузия",slot:"bonus"})),
         ...e("chromatic-reaction",{types:colors.map(([key])=>key),...pb})},
-    784:e("savage-attacker"),787:e("wild-brawler"),795:e("gladiator"),802:e("turrets"),
+    784:e("savage-attacker"),787:e("wild-brawler",pb),795:e("gladiator"),802:e("turrets"),
     810:e("crime-leader"),819:{effects:[{key:"stabilize-heal",amount:1},{key:"battle-medicine"}]},
     825:{spells:[spell("hunters-mark","wis",1,1,{slots:true})],effects:[{key:"tracker"}]},832:e("fast-reload"),
     839:elementChoices("element","Избранный урон",[...elements,["radiant","Излучение"],["necrotic","Некротическая энергия"],

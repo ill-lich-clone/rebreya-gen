@@ -1,3 +1,4 @@
+import {brawlBoundary} from "../origins/maneuvers.mjs"
 import {flankBoundary} from "../origins/flanking.mjs"
 import {clearPosture} from "../origins/stride.mjs"
 import {testAdjustment} from "../origins/acrobatics.mjs"
@@ -259,6 +260,18 @@ function weaponRiders(ctx,target,tags,ranged,advantage,disadvantage,preview,add)
         add("divine-strike",level(actor,"cleric")>=14 ? 2 : 1,8,"radiant")
 }
 
+export function tradeSneak(ctx,t,part,mode){
+    const {actor,action}=ctx
+    if(!knows(actor,"sneak-attack"))return false
+    let eligible=false
+    const tags=[...action.tags,...part.tags??[]]
+    weaponRiders(ctx,t,tags,tags.includes("rwak") || tags.includes("ranged"),
+        mode.advantage && !mode.disadvantage,mode.disadvantage && !mode.advantage,true,(key,dice)=>{
+            if(key==="sneak-attack" && dice>=2)eligible=true
+        })
+    return eligible
+}
+
 // Only the first attack may earn this value, even for a multi-attack action.
 export function expectedWeaponRiders(ctx,target,action,part,mode) {
     const {actor,state}=ctx
@@ -320,7 +333,8 @@ function hitParts(ctx, details) {
     if (actor.srd?.monster?.tactic) tacticDamage(ctx,details,add)
     weaponRiders(ctx,target,tags,ranged,advantage,disadvantage,false,(key,dice,sides,type)=>{
         actor.turnRiderUses[key]="srd-"+turn
-        add(dice+"d"+sides,type)
+        if(key==="sneak-attack" && ctx.tradeSneak)dice-=2
+        if(dice>0)add(dice+"d"+sides,type)
     })
     const extraDice=critical && actor.srd?.origins ? criticalDice(actor):0
     if (critical && (extraDice || !ranged && (knows(actor,"brutal-critical") || knows(actor,"savage-attacks")))) {
@@ -883,6 +897,7 @@ export function srdEvent(ctx, phase, details = {}) {
     }
     if (phase === "start" || phase === "end" || phase === "move") {
         if(phase==="start" && actor.provoked)checkTaunt(ctx)
+        if(phase==="start" && actor.brawling && actor.brawling.remaining>1)brawlBoundary(ctx,actor,true)
         if(actor.chainHold)releaseChain(ctx,actor.chainHold)
         if(actor.chainTether)releaseChain(ctx,actor.chainTether)
         if(phase!=="move" && strideTurn(actor,phase))checkFlight({...ctx,event:srdEvent},actor)

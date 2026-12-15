@@ -1,4 +1,6 @@
-import {beginRoll,finishRoll,poisedReach,prepareReach,attackPosture} from "./origins/stride.mjs"
+import {tradeSneak} from "./srd/events.mjs"
+import {brawlBoundary,canCut,tendonHit,treatWound,wildStrike} from "./origins/maneuvers.mjs"
+import {beginRoll,finishRoll,poisedReach,prepareReach,attackPosture,stepAfterAttack} from "./origins/stride.mjs"
 import {recoverBalance} from "./origins/acrobatics.mjs"
 import {markFear,resistsCondition,numericFear,facesFear} from "./origins/fear.mjs"
 import {tauntBonus} from "./origins/rally.mjs"
@@ -1079,6 +1081,8 @@ class EncounterSimulator {
         if((combatant.originCrowned || combatant.originCrown) && hasActionAvailable(combatant))
             crownTurn({sim:this,state,actor:combatant,roller,roundStats},spendTurnAction)
         const directive=directiveFor(combatant)
+        if(state.tendonWounds?.size && hasActionAvailable(combatant) && !directive &&
+            treatWound({sim:this,state,actor:combatant,roller,roundStats}))spendTurnAction(combatant)
         if (combatant.srdEffects?.length && hasActionAvailable(combatant) &&
             (!directive || directive.directive==="retreat") && (!state.turn?.delayed || combatant.srdIsolated)) {
             const escaped=srdEvent({sim:this,state,actor:combatant,roller,roundStats},"escape")
@@ -3140,6 +3144,7 @@ class EncounterSimulator {
             const applied = Math.max(0, Math.min(healing, healableHP(target)))
             if(target.awakeAtZero && redirectHealing({sim:this,state,actor},target,applied))continue
             target.currentHP += applied
+            if(applied>0 && target.tendonWound)detach({sim:this,state,actor},target.tendonWound)
             if (applied > 0 && target.lifeState !== "active") {
                 activateCombatant(target)
                 target.conditions = target.conditions.filter(condition => condition.id !== "unconscious")
@@ -3542,7 +3547,12 @@ class EncounterSimulator {
             options: state.options,
             extraParts: effectParts
         })
+        if(!noRoll && actor.srd?.origins?.rules.hamstring && canCut(target,action,attackPart)){
+            ctx.cut=true
+            ctx.tradeSneak=tradeSneak(ctx,target,attackPart,rollMode)
+        }
         const baseAttackBonus = toNumber(attackPart.attackBonus, action.attackBonus) + (wand?.bonus ?? 0)
+            - (ctx.cut && !ctx.tradeSneak?actor.proficiencyBonus:0)
         const powerAttackPenalty = toNumber(powerAttack?.attackPenalty, 0)
         const attackBonus = baseAttackBonus + powerAttackPenalty - penalty - (actor.originGuard||0) - fearPenalty(actor) -
             (actor.conditions?.length?numericFear(ctx,actor):0) +
@@ -3638,6 +3648,7 @@ class EncounterSimulator {
             if(actor.originCharger)spendCharge(state,actor,target,action,attackPart)
             if(target.srd?.origins)contactStrike(ctx,target,attackPart,ranged,false)
             if(ctx.rollAway)finishRoll(ctx,target)
+            if(actor.srd?.origins?.rules.hamstring || action.srd?.mastery==="sword")stepAfterAttack(ctx,target,lastInAction)
             this.log(state, `${actor.name} промахивается по ${target.name} (${attackPart.name ?? action.name})`)
             return false
         }
@@ -3715,6 +3726,7 @@ class EncounterSimulator {
         if (state.world && ranged && result.total>0 && action.tags.includes("rwak") &&
             !action.tags.includes("spell") && !action.consumesSpellSlot && !aim?.origin)
             incomingShot(state,actor,target)
+        if(ctx.cut)tendonHit(ctx,target)
         if(ctx.smite)finishSmite(ctx,target,result.adjustedParts[damageSource.damageParts.length-extraParts.length+ctx.smite.index])
         if(action.srd?.originKey)naturalHit(ctx,target,action,result,rolledParts)
         if (struckBody && struckBody===target.abilityMods && !target.dead) drainStrength(ctx,target)
@@ -3741,6 +3753,7 @@ class EncounterSimulator {
         if(action.srd?.mastery)masteryHit(ctx,target,attackPart,critical,result.total,lastInAction,attackTotal)
         if (!ranged && actor.srd?.origins) rushOnHit(ctx,target,attackPart,lastInAction)
         if(ctx.rollAway)finishRoll(ctx,target)
+        if(actor.srd?.origins?.rules.hamstring || action.srd?.mastery==="sword")stepAfterAttack(ctx,target,lastInAction)
         return true
     }
 
@@ -3783,6 +3796,7 @@ class EncounterSimulator {
             condition
         ]
         syncExhaustionState(target)
+        if(target.brawling)brawlBoundary({sim:this,state,actor:target},target)
         if ((target.concentration || target.srdSong || state.srdCountercharms?.has(target)) &&
             ["incapacitated","stunned","unconscious","paralyzed","petrified"].includes(payload.id) && hasCondition(target,payload.id)) {
             if (state.srdCountercharms?.size) interruptCountercharm(state,target)
@@ -5641,7 +5655,8 @@ function getSaveRollMode(actor, ability, options = {}) {
 }
 
 function chooseGreatWeaponMaster(actor, target, action, attackPart, { advantage = false, disadvantage = false, options = {}, extraParts = [] } = {}) {
-    const custom=actor?.srd?.origins?.rules["power-attack"] && originPowerAttack(actor,action,attackPart)
+    const custom=actor?.brawling && wildStrike(actor,action,attackPart) ||
+        actor?.srd?.origins?.rules["power-attack"] && originPowerAttack(actor,action,attackPart)
     const passive = custom || normalizePassiveEffects(actor?.passiveEffects).find(effect => effect.kind === "great-weapon-master")
     if (!passive) return null
     if (!custom && !isGreatWeaponMasterEligibleAttack(action, attackPart, passive)) return null

@@ -113,3 +113,18 @@ export function clearPosture(actor,phase){
         if(actor.originOpen)delete actor.originOpen
     }
 }
+
+export function stepAfterAttack(ctx,t,last){
+    const {sim,state,actor:a,action}=ctx
+    if(!last || state.turn?.actor!==a || action.actionSlot!=="action" || sim.distance(state,a,t)>5 || t.dead)return
+    const turn=state.srdTurn??0
+    const sword=action.srd?.mastery==="sword" && a.swordStep!==turn &&
+        a.srd.origins.rules["blade-master"]?.some(r=>r.mode==="step")
+    const dance=originRule(a,"hamstring") && sim.fullMovement(a)>sim.fullMovement(t)
+    if(!sword && !dance)return
+    const path=route(ctx,a,t,5,true)
+    if(!path || !walk(ctx,a,path,true))return
+    if(sword)a.swordStep=turn
+    a.originStep=originRule(a,"border-step")?.reach
+    sim.emit(state,"origin",a,{name:sword?"Мастер клинков · Шаг":"Боевой танец",amount:5})
+}
