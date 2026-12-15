@@ -1318,3 +1318,14 @@ run("Подготовленные кольцо, сапоги и палочка �
         assert.throws(()=>readPreset(JSON.stringify({combatants:[a]}),true))
     }
 })
+
+run("Выживальщик получает Сигнал тревоги без ячейки с восстановлением после отдыха, Коренная магия — мешочки",async()=>{
+    const minor=i=>featByHeading.get(i).id
+    const sheet=await raw(race.id,{"minor-3":minor(151),"minor-6":minor(301)},"fighter",11)
+    const found=sheet.items.find(i=>i.type==="spell" && i.system.identifier==="alarm")
+    assert.ok(found)
+    assert.equal(found.system.uses.max,1)
+    assert.equal(found.system.uses.recovery[0].period,"lr")
+    const f=importHero(sheet)
+    assert.equal(f.pools[originRule(f,"root-magic").resource],2)
+})

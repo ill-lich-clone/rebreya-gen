@@ -40,9 +40,10 @@ export const minorRules={
     64:{tools:["alchemist"]},
     71:benefits("Преимущества титула",titles.map(([id,...args])=>["aristokratichnost-"+id,...args]),6),
     83:e("skill-advantage",incognito),88:e("rise-safe",{cost:5}),95:e("hide-components"),
-    100:e("grappler"),111:e("grapple-size",{steps:2}),117:e("quick-prepare",{uses:1,recovery:"sr"}),
+    100:e("grappler"),106:e("vocabulary"),111:e("grapple-size",{steps:2}),117:e("quick-prepare",{uses:1,recovery:"sr"}),
     123:{walkBonus:5},126:e("crawl"),129:e("passive",{skills:["prc","inv"],bonus:"pb"}),
     134:trained("ani",{vehicleChoice:1}),139:{...e("perceptive"),note:"Подсказка после провала остаётся за мастером"},
+    151:{spells:[spell("alarm","wis",1,1)],note:"Сбор припасов и знание карт решает мастер"},
     163:{tools:["cook"]},187:skills("per"),
     193:{effects:[{key:"natural-attack",die:4,type:"bludgeoning",brawl:true},{key:"brawler"}],weapons:["improvised"]},
     200:trained("ani",e("command-beast")),206:e("steady-athlete"),212:{modificationPoints:"pb"},
@@ -52,7 +53,7 @@ export const minorRules={
         ["none","Без знамени",{}],...emblems.flatMap(([mode,title])=>[false,true].map(hand=>
             [mode+(hand?"-hand":"-back"),title+(hand?" · в руке":" · за спиной"),e("banner",{mode,hand})]))]),271:e("initiative-swap",{distance:3}),
     277:e("dungeon"),284:e("perform"),290:e("historic-help"),295:e("book-check",{bonus:2}),
-    306:e("combat-hardening",{amount:"cond4",...one}),313:e("steal"),317:e("lunge",{reach:5}),
+    301:e("root-magic",one),306:e("combat-hardening",{amount:"cond4",...one}),313:e("steal"),317:e("lunge",{reach:5}),
     321:{tools:["disg"]},330:{weaponChoice:4},334:e("round-up"),337:e("rest-medic"),
     371:alternatives("materials","Баррикада · подручные материалы",[
         ["absent","Наличие не подтверждено",{}],["available","Хватит на одну баррикаду",e("barricade",{uses:1,recovery:"manual"})]]),388:benefits("Воинское звание",command,4),399:{craftIncome:1},416:{trainingMultiplier:1.5},

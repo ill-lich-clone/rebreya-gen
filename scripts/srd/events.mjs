@@ -1,3 +1,4 @@
+import {usePouch} from "../origins/preparation.mjs"
 import {endTaming} from "../origins/animals.mjs"
 import {protectFriend} from "../origins/persuasion.mjs"
 import {bannerRoll} from "../origins/banner.mjs"
@@ -584,6 +585,11 @@ function savingThrow(ctx, phase, details) {
     }
     if(actor.summonBond){
         missing-=commandLive(ctx,actor,missing)
+        if(details.result && Number.isFinite(missing))details.result.total=dc-missing
+        if(missing<=0)return true
+    }
+    if(actor.rootPouch){
+        missing-=usePouch(ctx,actor,missing)
         if(details.result && Number.isFinite(missing))details.result.total=dc-missing
         if(missing<=0)return true
     }

@@ -232,6 +232,8 @@ export function applySrdFeatures(combatant, actor, options = {}) {
         coverage, classes, ability, mod, closeRanged, monster, features: Object.fromEntries([...known.keys()].map(k => [k, true])),
         languages: languages ? entries(languages.value).map(String) : null,
         identifier:actor.system?.identifier,
+        ...((options.gear?.int?.value??actor.system?.abilities?.int?.value)!=null &&
+            {intScore:options.gear?.int?.value??actor.system.abilities.int.value}),
         planarDestination:knownDestination(actor.flags?.["rebreya-gen"]?.planarDestination),
         homePlane:String(actor.flags?.["rebreya-gen"]?.homePlane || "").trim().toLowerCase(),
         otherLanguages: Boolean(languages?.custom),

@@ -16,6 +16,7 @@ export function countGrants(effects){
 }
 export function trainedCapacity(rule,level,counts){
     switch(rule.key){
+        case "root-magic": return level>=11?2:1
         case "turrets": return counts?.has("scout-drone") ? 1+Math.floor((level-1)/4) :
             counts?.has("turret-master") || counts?.has("drone") ? undefined :
             Math.min(2+Math.floor((level-1)/4),counts?.get("paidStock")??0)

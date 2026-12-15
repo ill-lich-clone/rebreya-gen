@@ -1,3 +1,4 @@
+import {adviceBonus,vocabulary} from "../origins/preparation.mjs"
 import {share} from "../origins/rounding.mjs"
 import {charmCheck} from "../origins/persuasion.mjs"
 import {intimidateBonus} from "../origins/banner.mjs"
@@ -135,6 +136,8 @@ function rollCheck(ctx,actor,ability,opts,dc) {
         bonus+=checkExtra(ctx,actor,ability,opts,mode)
         beforeRoll(ctx.state,actor,mode)
     }
+    if(actor.historyAdvice)bonus+=adviceBonus(ctx,actor)
+    if(ability==="cha" && actor.srd?.origins?.rules.vocabulary)bonus+=vocabulary(actor,opts)
     if(actor.showDie)bonus+=useShow(ctx,actor)
     if(actor.roseVoice)bonus+=ctx.roller.die(4)
     if(actor.originSwipe || actor.originTwist)bonus+=testAdjustment(ctx,actor,true)
@@ -288,8 +291,8 @@ export function objectContest(ctx,obj,target,{escape=false,shove=false}={}) {
     return escape ? contest(ctx,other,hand) : contest(ctx,hand,other)
 }
 export function contest(ctx,left,right,result) {
-    if(left.actor.readThoughts)left={...left,opponent:right.actor}
-    if(right.actor.readThoughts)right={...right,opponent:left.actor}
+    if(left.actor.readThoughts || left.ability==="cha" && left.actor.srd?.origins?.rules.vocabulary)left={...left,opponent:right.actor}
+    if(right.actor.readThoughts || right.ability==="cha" && right.actor.srd?.origins?.rules.vocabulary)right={...right,opponent:left.actor}
     const a=rollCheck(ctx,left.actor,left.ability,left)
     const b=rollCheck(ctx,right.actor,right.ability,right)
     // A tie maintains the status quo. Each side can improve only once.

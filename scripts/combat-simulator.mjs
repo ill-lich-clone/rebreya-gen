@@ -1,3 +1,4 @@
+import {distributePouches} from "./origins/preparation.mjs"
 import {jointPlan,cooperate,supportSpell,endJoint} from "./origins/cooperation.mjs"
 import {placeServant} from "./origins/servant.mjs"
 import {deviceReaction,deviceHit} from "./origins/infusion-powers.mjs"
@@ -753,6 +754,7 @@ class EncounterSimulator {
                 this.logSetup(state, `[initiative] ${combatant.name}: fixed 10 + ${bonus} = ${combatant.initiative}`)
             }
             const powers=combatant.srd?.origins?.rules
+            if(powers?.["root-magic"])distributePouches({sim:this,state,actor:combatant,roller})
             if(powers && (powers.commander || powers["field-command"] || powers["inspire-prep"] || powers.chef))(leaders??=[]).push(combatant)
             if(combatant.srd?.origins?.rules["initiative-swap"] && state.options.useInitiative)(swappers??=[]).push(combatant)
             if(combatant.srd?.origins?.rules.revelation && state.options.useInitiative)(awakening??=[]).push(combatant)
