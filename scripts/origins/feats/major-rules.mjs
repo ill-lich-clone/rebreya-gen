@@ -17,7 +17,7 @@ export const majorRules={
     1453:{effects:[power("heavy"),{key:"great-weapon-bonus"}]},1458:e("bulky-weapon"),1464:e("brute-weapon"),
     1472:master("Два оружия","dual-wielder",[["attack","Атакующий"],["defense","Защитный"]]),
     1480:master("Древковое оружие","polearm-master",[["butt","Дополнительная атака"],["guard","Контроль досягаемости"]]),
-    1490:e("blade-master"),1501:e("whirlwind"),1511:e("hunter-master"),1517:e("attunement"),1520:e("hammer-master"),
+    1490:e("blade-master"),1501:e("whirlwind"),1511:e("hunter-master"),1517:{attunementBonus:1},1520:e("hammer-master"),
     1532:e("force-strike"),1538:alternatives("necromancy","Маг смерти",[
         ["attack","Атаки заклинаниями",e("spell-attack",{bonus:1})],
         ["dc","Сложность некромантии",e("school-dc",{school:"nec",bonus:1})]]),

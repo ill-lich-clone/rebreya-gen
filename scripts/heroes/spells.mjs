@@ -298,4 +298,15 @@ export function prepareSpells(ctx) {
     const book = chooseKnown(ctx, pool, known);
     if (classId === "wizard") prepareList(ctx, book);
   }
+  const secrets = ctx.state?.feats.find(f => f.ix === 2000)?.parts[0].secrets;
+  if (secrets) {
+    const {actor, cls, pickItem, add, sourceId} = ctx;
+    const taken = new Set(actor.items.filter(i => i.type === "spell").map(sourceId));
+    const choices = [...catalog.spells.values()].filter(i => i.system.level <= maxSpell(classId, level)).sort(byRank);
+    for (let n = 0; n < secrets; n++) {
+      const spell = pickItem("secret-feat-" + n, "Тайны магии · " + (n + 1), choices.filter(i => !taken.has(sourceId(i))));
+      taken.add(sourceId(spell));
+      configure(add(spell), cls, "spell", 2);
+    }
+  }
 }

@@ -1,3 +1,5 @@
+import {flash} from "../origins/intervention.mjs"
+import {guidanceRoll} from "../origins/sorcery.mjs"
 import {balance} from "../origins/moons.mjs"
 import {dimPenalty} from "../origins/shade.mjs"
 import {fearPenalty} from "../origins/lineage.mjs"
@@ -142,6 +144,8 @@ function improve(ctx,result,dc) {
         result.total+=ctx.roller.die(sides)
     }
     if(result.total<dc && actor.srd?.origins)result.total+=improveRoll(ctx,actor,dc-result.total,"check",result.ability,result.skill)
+    if(result.total<dc && ctx.state.inventors?.size)result.total+=flash(ctx,actor,dc-result.total)
+    if(result.total<dc && actor.srd?.origins?.rules["magical-guidance"])guidanceRoll(ctx,result,dc)
 }
 
 // Team, range, hearing and reaction availability can all change between checks.

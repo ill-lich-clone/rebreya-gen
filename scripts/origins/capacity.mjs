@@ -6,6 +6,7 @@ export function countGrants(effects){
         counts.set(e.key,(counts.get(e.key)??0)+1)
         if(e.key==="blood-limit" && e.max===8)counts.set("demonFrenzy",2)
         if(e.key==="hunter-mark-plus")counts.set("hunterMax",Math.max(counts.get("hunterMax")??0,e.max))
+        if(e.key==="metamagic")counts.set("metaMax",Math.max(counts.get("metaMax")??0,e.points))
         if(e.key==="ki")counts.set("kiMax",Math.max(counts.get("kiMax")??0,e.points))
     }
     return counts
@@ -16,6 +17,7 @@ export function trainedCapacity(rule,level,counts){
         case "reckless-attack": return recklessLimit(level)
         case "bardic-inspiration": return 1+Math.min(2,counts?.get("inspiration-plus")??0)
         case "hunter-mark": return counts?.get("hunterMax")??1
+        case "metamagic":return counts?.get("metaMax")??rule.points
         case "ki": return counts?.get("kiMax")??rule.points
         case "reb-second-wind": return counts?.has("steel-heart")?6:4
     }

@@ -11,6 +11,7 @@ export function rememberDefenders(state,a,distance){
         state.shieldDistance??=distance
     }
     if(r?.sentinel)(state.sentries??=new Set()).add(a)
+    if(r?.["flash-of-genius"])(state.inventors??=new Set()).add(a)
     if(r?.["white-moon"])(state.whiteMages??=new Set()).add(a)
     if(r?.["mage-slayer"])state.mageSlayers=true
     if(r?.solidarity)(state.originDefenders??=new Set()).add(a)
@@ -136,4 +137,17 @@ export function intercept(ctx,t,value){
         return value-reduction
     }
     return value
+}
+
+export function flash(ctx,target,missing){
+    if(!(missing>0))return 0
+    for(const a of ctx.state.inventors){
+        const value=a.abilityMods.int
+        if(!(value>=missing) || a.team!==target.team || !canReact(a) || !active(ctx,a) ||
+            a!==target && (!nearby(ctx,a,target,30) || !canSee(ctx,a,target)))continue
+        if(!expend(a,originRule(a,"flash-of-genius")) || !takeReaction(a))continue
+        ctx.sim.emit(ctx.state,"origin",a,{name:"Проблеск гениальности",targetId:target.id,amount:value})
+        return value
+    }
+    return 0
 }

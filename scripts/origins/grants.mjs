@@ -72,7 +72,16 @@ export function applyGrants(ctx,part,path,entry) {
     for(const id of part.upgradeSkills??[])if(skills[id])skills[id].value=bonus(skills[id],1)
     if(part.upgradeOne)choose("upgrade","Улучшение",part.upgradeOne,skillLabels,1,id=>skills[id]?.value<2,
         id=>skills[id].value=bonus(skills[id],1))
-    if(part.expertiseChoice)skill("expert",null,part.expertiseChoice,true)
+    if(part.ix===2271){
+        let usedSkill=false
+        const keys=tools.thief?.value===1?[...skillKeys,"thief"]:skillKeys
+        choose("expert","Компетентность",keys,{...skillLabels,thief:toolNames.thief},
+            part.expertiseChoice+Number(ctx.level>=part.extraExpertiseAt),
+            id=>id==="thief"?tools.thief.value===1 && !usedSkill:skills[id].value===1,
+            id=>{if(id==="thief")tools.thief.value=2;else skills[id].value=2;usedSkill=true})
+    }else if(part.expertiseChoice)skill("expert",null,part.expertiseChoice+Number(ctx.level>=part.extraExpertiseAt),true)
+    if(part.expertTools)choose("expert-tool","Компетентность в инструменте",Object.keys(tools),toolNames,
+        part.expertTools,id=>tools[id].value===1,id=>tools[id].value=2)
     const grantTool=(id,upgrade=false)=>{
         const tool=tools[id]??={ability:globalThis.CONFIG?.DND5E?.tools?.[id]?.ability??"int",value:0}
         tool.value=upgrade?bonus(tool,1):Math.max(tool.value,1)

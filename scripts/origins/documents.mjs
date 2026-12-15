@@ -56,6 +56,10 @@ function merge(ctx,parts,path,entry) {
         if(p.naturalAC)origin.naturalAC=p.naturalAC
         origin.acBonus+=p.acBonus??0
         if(p.caps)for(const [k,v] of Object.entries(p.caps))ctx.actor.system.abilities[k].max=v
+        if(p.attunementBonus){
+            const limit=ctx.actor.system.attributes.attunement??={max:3}
+            limit.max=(limit.max??3)+p.attunementBonus
+        }
         if(p.extendedSpells)for(const id of p.extendedSpells)origin.extended.add(id)
         if(p.removeEffects)for(const k of p.removeEffects)origin.removed.add(k)
         for(const e of p.effects??[])origin.effects.push(e)

@@ -4534,6 +4534,12 @@ class EncounterSimulator {
         return this.payActionResources(actor,action)
     }
 
+    spendSlot(actor,minimum) {
+        const n=consumeSpellSlot(actor,minimum)
+        if(n)recordResourceUse(actor,`Ячейка ${n} ур.`)
+        return n
+    }
+
     defenseSlot(actor,damage,modifier) {
         let level=0
         for(let n=1;n<=9;n++)if(actor.spellSlots?.[n]?.value>0){

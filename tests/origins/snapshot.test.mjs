@@ -687,3 +687,91 @@ run("Высшее Чародейство даёт заговор и два ра�
         if(color==="black")assert.equal(f.actions.filter(a=>a.srd?.key==="dissonant-whispers").length,2)
     }
 })
+
+run("Оба пути компетентности добавляют второй независимый выбор на уровне 10, Тайны магии дают ещё два всегда подготовленных заклинания",async()=>{
+    const feat=n=>featByHeading.get(n).id
+    for(const [first,second] of [[1984,1989],[2267,2271]])for(const level of [8,10]){
+        const d=await raw(race.id,{"improvement-4":feat(first),"improvement-8":feat(second)},"sorcerer",level)
+        const ids=Object.entries(d.flags["rebreya-gen"].hero.choices).filter(([k])=>k.startsWith("improvement-8-"+feat(second)) && k.includes("-expert-")).map(([,v])=>v)
+        assert.equal(ids.length,level>=10?2:1,second+" / "+level)
+        assert.equal(new Set(ids).size,ids.length)
+        assert.ok(ids.every(id=>d.system.skills[id].value===2))
+    }
+    const d=await raw(race.id,{"improvement-4":feat(1984),"improvement-8":feat(1989),
+        "improvement-12":feat(1995),"improvement-16":feat(2000)},"sorcerer",16)
+    const ids=Object.entries(d.flags["rebreya-gen"].hero.choices).filter(([k])=>k.startsWith("secret-feat-")).map(([,v])=>v)
+    assert.equal(new Set(ids).size,2)
+    for(const id of ids){
+        const rows=d.items.filter(i=>i._stats?.compendiumSource===id)
+        assert.equal(rows.length,1)
+        assert.equal(rows[0].system.prepared,2)
+        assert.ok(rows[0].system.level<=8)
+    }
+})
+run("Два разных варианта Метамагии занимают один запас. Дальнее и ускоренное заклинание доступны без класса чародея",async()=>{
+    const key=featByHeading.get(2288).id
+    const prefix="improvement-4-"+key
+    for(const level of [4,8]){
+        const d=await raw(race.id,{"improvement-4":key,"improvement-8":featByHeading.get(2293).id,
+            [prefix+"-meta1"]:"quickened-spell",[prefix+"-meta2"]:"distant-spell"},"bard",level)
+        const src=d.items.find(i=>i.flags?.["rebreya-gen"]?.origin?.featId===key)
+        assert.equal(src.system.uses.max,level===4?2:4)
+        assert.equal(src.system.uses.recovery[0].period,"lr")
+        const f=importHero(d)
+        assert.ok(!f.srd.classes.sorcerer)
+        const pool=f.srd.origins.rules.metamagic.find(r=>r.resource).resource
+        assert.equal(f.pools[pool],level===4?2:4)
+        const q=f.actions.find(a=>a.srd?.metamagic==="quickened-spell" && a.srd?.key==="vicious-mockery")
+        const normal=f.actions.find(a=>a.sourceId===q.sourceId && !a.srd?.metamagic)
+        const far=f.actions.find(a=>a.sourceId===q.sourceId && a.srd?.metamagic==="distant-spell")
+        assert.equal(q.actionSlot,"bonus")
+        assert.equal(far.range,2*normal.range)
+        assert.equal(f.actions.find(a=>a.srd?.metamagic==="distant-spell" && a.srd?.key==="light").range,30)
+        assert.equal(q.costs.at(-1).key,pool)
+        assert.equal(q.costs.at(-1).cost,2)
+        const {actor,sim,state}=duel(f)
+        sim.consumeAction(actor,actor.actions.find(a=>a.id===q.id))
+        assert.equal(actor.pools[pool],level===4?0:2)
+        assert.equal(sim.isActionAvailable(far,state.options,actor),level===8)
+        assert.ok(readPreset(JSON.stringify({combatants:[f]}),true))
+    }
+    const d=await raw(race.id,{"improvement-4":key,[prefix+"-meta1"]:"distant-spell",[prefix+"-meta2"]:"distant-spell"},"bard",4)
+    const choices=d.flags["rebreya-gen"].hero.choices
+    assert.notEqual(choices[prefix+"-meta1"],choices[prefix+"-meta2"])
+})
+
+run("Чародей с Адептом метамагии может оплатить одну технику двумя пулами, без дублей и подмены классового резерва",async()=>{
+    const key=featByHeading.get(2288).id
+    const f=importHero(await raw(race.id,{"improvement-4":key,"improvement-8":featByHeading.get(2293).id},"sorcerer",8))
+    assert.equal(new Set(f.actions.map(a=>a.id)).size,f.actions.length)
+    const {sim,state,actor}=duel(f)
+    const own=actor.srd.poolKeys["font-of-magic"],extra=actor.srd.origins.rules.metamagic[0].resource
+    assert.notEqual(own,extra)
+    const q=actor.actions.find(a=>a.srd?.metamagic==="quickened-spell" && a.srd.key==="fire-bolt")
+    assert.ok(q)
+    actor.pools[own]=1
+    actor.pools[extra]=1
+    assert.ok(sim.isActionAvailable(q,state.options,actor))
+    sim.consumeAction(actor,q)
+    assert.deepEqual([actor.pools[own],actor.pools[extra]],[0,0])
+    assert.equal(actor.resourcesUsed,2)
+    assert.ok(!sim.isActionAvailable(q,state.options,actor))
+    assert.ok(readPreset(JSON.stringify({combatants:[f]}),true))
+})
+
+run("Порядок предметов в сохранённом листе не меняет доступ к Метамагии",async()=>{
+    const d=await raw(race.id,{"improvement-4":featByHeading.get(2288).id,
+        "improvement-8":featByHeading.get(2293).id},"bard",8)
+    d.items.reverse()
+    const f=importHero(d)
+    assert.ok(f.actions.find(a=>a.srd?.metamagic==="quickened-spell"))
+})
+run("Дополнительная настройка изменяет штатное поле D&D и суммируется с последней ступенью изобретателя",async()=>{
+    const feat=n=>featByHeading.get(n).id
+    const d=await raw(race.id,{"improvement-4":feat(2165),"improvement-8":feat(2170),"improvement-12":feat(2176),
+        "improvement-16":feat(2179),"improvement-19":feat(1517)},"wizard",20)
+    assert.equal(d.system.attributes.attunement.max,6)
+    const f=importHero(d)
+    const r=f.srd.origins.rules["flash-of-genius"][0]
+    assert.equal(f.pools[r.resource],Math.max(1,f.abilityMods.int))
+})

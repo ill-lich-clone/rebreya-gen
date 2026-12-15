@@ -1,3 +1,4 @@
+import {addMetamagic} from "../srd/metamagic.mjs"
 import {spellModifiers} from "./spellcraft.mjs"
 import {training} from "./training.mjs"
 import {readDoses} from "./doses.mjs"
@@ -166,6 +167,19 @@ export function projectOrigins(doc,hero,race,items,Action){
             hero.actions.push(makeAction(Action,a,[part],{id:a.id+"-crossbow",name:a.sourceName+" · Эксперт в арбалетах",
                 tags:a.tags.filter(t=>t!=="extraAttack"),actionSlot:"bonus",srd:{...a.srd,crossbowBonus:true}}))
         }
+    }
+    const meta=originRules(hero,"metamagic").find(r=>r.resource)
+    if(meta?.resource){
+        const variants=new Set(originRules(hero,"metamagic-option").map(e=>e.mode))
+        for(const k of variants)hero.srd.features[k]=true
+        hero.srd.poolKeys["font-of-magic"]??=meta.resource
+        const grants=items.filter(item=>item.type==="spell").map(item=>({item}))
+        const pool={key:meta.resource,label:"Метамагия",remaining:hero.pools[meta.resource]}
+        const ids=new Set(hero.actions.map(a=>a.id))
+        const first=hero.actions.length
+        addMetamagic(hero,grants,variants,pool,Action)
+        const added=hero.actions.splice(first)
+        for(const a of added)if(!ids.has(a.id))hero.actions.push(a)
     }
     originActions(hero,Action)
 }

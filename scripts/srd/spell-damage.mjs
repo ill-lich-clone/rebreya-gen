@@ -1,3 +1,4 @@
+import {empowerPool} from "../origins/sorcery.mjs"
 import {elementFloor,damageRules} from "../origins/damage.mjs"
 import { reduceSpellRoll } from "./checks.mjs"
 import { formulaValue } from "../combat/formula.mjs"
@@ -89,7 +90,7 @@ export function rollSpellDamage(ctx,parts,critical=false) {
         }})
         return {...p,amount}
     })
-    if (low.length && usePool(actor,cast.empower)) {
+    if (low.length && usePool(actor,empowerPool(actor,cast.empower))) {
         cast.empower=null
         low.sort((a,b)=>b.gain-a.gain)
         for (const {i,sides,value} of low.slice(0,Math.max(1,mod(actor,"cha")))) rolled[i].amount+=Math.max(elementFloor(actor,rolled[i].type),roller.die(sides))-value

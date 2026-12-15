@@ -96,3 +96,64 @@ test("Волшебное оружие повышается до +2 или +3 т�
         assert.equal(effect(c.actor,"magic-weapon").bonus,level>=5?3:level>=3?2:1)
     }
 })
+
+import {battle} from "./battle.mjs"
+import {check} from "../../scripts/srd/checks.mjs"
+import {DiceRoller} from "../../scripts/combat-simulator.mjs"
+test("Магическое направление перебрасывает провал к20 один раз, второй результат обязателен",()=>{
+    for(const [first,second,total,cost] of [[.5,.1,4,1],[.3,.9,20,1],[.95,.1,21,0]]){
+        const c=battle(rule("metamagic",{uses:4,points:4}),rule("magical-guidance"))
+        const rolls=[first,second]
+        c.roller=new DiceRoller(()=>rolls.shift())
+        assert.equal(check(c,c.actor,"str",14),total)
+        assert.equal(c.actor.pools["origin:metamagic"],4-cost)
+    }
+})
+test("Метамагия обменивает подходящую ячейку на восстановление только потраченных очков черты",()=>{
+    const c=battle(rule("metamagic",{uses:2,points:2}))
+    const r=c.get("metamagic")
+    assert.equal(r.actionSlot,"bonus")
+    assert.ok(!c.resolve("metamagic"))
+    c.actor.pools["origin:metamagic"]=0
+    for(let n=4;n<=9;n++)c.actor.spellSlots[n].value=0
+    c.actor.spellSlots[3].value=0
+    assert.ok(!c.resolve("metamagic"))
+    c.actor.spellSlots[3].value=1
+    assert.ok(c.resolve("metamagic"))
+    assert.equal(c.actor.pools["origin:metamagic"],2)
+    assert.equal(c.actor.spellSlots[3].value,0)
+    assert.equal(c.actor.spellSlots[2].value,2)
+    assert.equal(c.actor.actionSlotsRemaining,1)
+    assert.ok(c.actor.bonusSpent)
+})
+
+import {rememberDefenders} from "../../scripts/origins/intervention.mjs"
+import {applyGrants} from "../../scripts/origins/grants.mjs"
+test("Проблеск гениальности срабатывает на проверке или спасброске союзника, только в пределах 30 футов с расходом реакции и запаса",()=>{
+    for(const kind of ["save","check"])for(const [n,d,ok] of [[4,30,true],[5,30,false],[1,35,false]]){
+        const c=battle()
+        const t=c.ally("inventor",{position:{x:1+d/5,y:1}})
+        add(t,rule("flash-of-genius",{uses:2}))
+        t.abilityMods.int=4
+        c.roll(.5)
+        rememberDefenders(c.state,t)
+        const result={total:12}
+        const total=kind==="save"?c.event(c,"saveFailed",{ability:"str",roll:11,bonus:1,dc:12+n,mode:{},result})?
+            result.total:12:check(c,c.actor,"str",12+n)
+        assert.equal(total,ok?16:12)
+        assert.equal(t.reactionAvailable,!ok)
+        assert.equal(t.pools["origin:flash-of-genius"],ok?1:2)
+    }
+})
+test("Подготовка плута разрешает взять воровские инструменты вместо первого навыка, обучение изобретателя выбирает только освоенные",()=>{
+    for(const ix of [2170,2271]){
+        const tools={thief:{value:1},herb:{value:1},dice:{value:0}}
+        const ctx={actor:{system:{skills:{acr:{value:1}},abilities:{},traits:{languages:{value:[]}},tools}},skillLabels:{acr:"Акробатика"},level:10,
+            origin:{notes:new Set()},pick:(k,n,p)=>p.find(i=>i.id==="thief")?.id??p.at(-1).id}
+        applyGrants(ctx,ix===2170?{ix,expertTools:2}:{ix,expertiseChoice:1,extraExpertiseAt:10},"test",{ix})
+        assert.equal(tools.thief.value,2)
+        assert.equal(tools.herb.value,ix===2170?2:1)
+        assert.equal(tools.dice.value,0)
+        assert.equal(ctx.actor.system.skills.acr.value,ix===2170?1:2)
+    }
+})

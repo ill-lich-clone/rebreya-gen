@@ -1,5 +1,12 @@
 import {effect as e,alternatives,choose} from "./helpers.mjs"
 
+const metaOptions=[
+    ["quickened","Ускоренное"],["distant","Далёкое"],["heightened","Непреодолимое"],["careful","Аккуратное"],
+    ["empowered","Усиленное"],["extended","Продлённое"],["subtle","Неуловимое"],["twinned","Удвоенное"]
+]
+const metaChoice=n=>({...alternatives("meta"+n,"Метамагия · "+n,
+    metaOptions.map(([key,name])=>[key+"-spell",name+" заклинание",e("metamagic-option",{mode:key+"-spell"})])).choices[0],
+    ...n===2&&{distinctFrom:"meta1"}})
 const grant=(...keys)=>({effects:keys.map(key=>({key}))})
 const magic=(id,ability,...levels)=>({spellChoices:levels.map(level=>({classes:[id],level,ability}))})
 const ki=(points,...keys)=>({effects:[{key:"ki",points},...grant(...keys).effects]})
@@ -32,7 +39,8 @@ export const multiclassRules={
     2081:{effects:[hunt(4),{key:"respite",uses:1,recovery:"lr"}]},
     2087:e("domain-spells"),2093:magic("cleric","wis",0),2097:e("cleric-domain",{stage:1}),
     2102:e("cleric-domain",{stage:6}),2106:e("channel-divinity",{uses:1,recovery:"sr"}),
-    2165:e("infusions"),2170:e("artificer-training"),2176:e("flash-of-genius"),2179:{attunementBonus:2},
+    2165:e("infusions"),2170:{expertTools:2,...e("artificer-training")},
+    2176:e("flash-of-genius",{uses:"int",recovery:"lr"}),2179:{attunementBonus:2},
     2183:e("invocation"),2190:{effects:[{key:"ki",points:2,uses:2,recovery:"sr"}]},2194:ki(3,"martial-arts","monk-defense"),
     2200:ki(4,"deflect-missiles","slow-fall"),2207:ki(5,"ki-empowered-strikes","evasion"),
     2212:{saveChoice:2,...ki(6,"monk-movement")},2220:e("divine-smite"),2225:e("divine-sense"),
@@ -41,6 +49,7 @@ export const multiclassRules={
     2254:e("oath-feature"),2258:e("improved-divine-smite"),2262:e("aura-of-protection",{max:"pb",range:30}),
     2267:e("sneak-attack",{die:6,interval:4}),2271:{expertiseChoice:1,extraExpertiseAt:10,...e("cunning-action")},
     2276:grant("uncanny-dodge","evasion","sneak-plus"),2282:{senses:{blindsight:10},...e("reliable-talent")},
-    2288:e("metamagic",{points:2}),2293:{effects:[{key:"metamagic",points:4},{key:"magical-guidance"}]},
+    2288:{...e("metamagic",{points:2,uses:2,recovery:"lr"}),choices:[metaChoice(1),metaChoice(2)]},
+    2293:{effects:[{key:"metamagic",points:4},{key:"magical-guidance"}]},
     2300:e("gunslinger"),2306:e("critical-shot")
 }
