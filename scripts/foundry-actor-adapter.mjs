@@ -2633,11 +2633,13 @@ function getExtraAttackCount(actor, context) {
         const name = normalizeText(`${item?.name ?? ""} ${item?.system?.identifier ?? ""} ${item?.identifier ?? ""}`)
         return name.includes("дополнительная атака") || name.includes("extra attack") || name.includes("extra-attack")
     })
-    if (!feature) return 1
+    const trained=context.level>=5 && context.originKeys?.has("extra-attack")
+    if (!feature) return trained?2:1
 
     const fighterLevel = getFighterLevel(actor)
     if (fighterLevel >= 5) return fighterLevel >= 20 ? 4 : fighterLevel >= 11 ? 3 : 2
     if (fighterLevel) {
+        if(trained)return 2
         const contributes=(key,cls)=>{
             const level=readNumber(cls?.levels ?? cls?.level,0)
             if (level<5) return false

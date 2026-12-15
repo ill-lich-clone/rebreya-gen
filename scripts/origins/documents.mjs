@@ -181,6 +181,12 @@ function prepareBody(ctx) {
     const wearing=actor.items.find(i=>i.type==="equipment" && i.system.equipped && armorTypes.includes(i.system.type?.value))
     if(wearing && origin.race.noArmor)wearing.system.equipped=false
     const armor=wearing?.system.equipped?wearing.system.type.value:null
+    const mastery=armor==="medium" && origin.effects.find(e=>e.key==="medium-armor")
+    if(mastery){
+        const gear=wearing.system
+        if(gear.armor?.dex===2)gear.armor.dex=mastery.maxDex
+        if(gear.properties)gear.properties=Array.from(gear.properties).filter(p=>p!=="stealthDisadvantage")
+    }
     if(origin.naturalAC){
         const {base,ability,halfPB}=origin.naturalAC
         const formula=base+(ability?" + @abilities."+ability+".mod":"")+(halfPB?" + floor(@prof / 2)":"")

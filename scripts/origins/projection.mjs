@@ -13,6 +13,13 @@ function applySheet(doc,hero,race,items){
     const armor=items.find(i=>i.type==="equipment" && i.system?.equipped && armorTypes.has(i.system.type?.value))
     const profile=hero.srd.origins
     if(armor)profile.armor=armor.system.type.value
+    const mastery=profile.armor==="medium" && originRule(hero,"medium-armor")
+    if(mastery){
+        hero.srd.noisyArmor=false
+        const ac=doc.system?.attributes?.ac
+        const dex=ac?.clamped?.dex??ac?.dex??(ac?.value==null?armor.system.armor?.dex:undefined)
+        if(ac?.calc==="default" && dex===2 && hero.abilityMods.dex>=mastery.maxDex)hero.AC+=mastery.maxDex-dex
+    }
     if(!flag(race))return
     const body=race.system
     // Always trust prepared document fields. An unprepared export may contain

@@ -476,3 +476,43 @@ run("Святая святость даёт ровно одно из восьм�
         assert.ok(readPreset(JSON.stringify({combatants:[f]}),true))
     }
 })
+
+run("Экспертный боец даёт вторую атаку оружием, не складывается с классом и исчезает при снятии черты",async()=>{
+    const choices={"improvement-4":featByHeading.get(2065).id,"improvement-8":featByHeading.get(1911).id}
+    for(const [cl,level,total,without] of [["rogue",8,2,1],["bard",8,2,1],["fighter",11,3,3]]){
+        const doc=await raw(race.id,choices,cl,level)
+        const max=()=>Math.max(...importHero(doc).actions.filter(a=>a.type==="attack"&&a.actionSlot==="action").map(a=>a.attackCount))
+        assert.ok(originRule(importHero(doc),"extra-attack"),cl)
+        assert.equal(max(),total,cl)
+        doc.items=doc.items.filter(i=>i.flags?.["rebreya-gen"]?.origin?.featId!==choices["improvement-8"])
+        assert.equal(max(),without,cl)
+    }
+})
+run("Мастер средних доспехов меняет только надетый средний доспех, импорт не удваивает КД и не меняет лист",async()=>{
+    const skill={"improvement-4":featByHeading.get(920).id}
+    const find=a=>a.items.find(i=>i.type==="equipment" && i.system?.equipped && i.system.type?.value!=="shield")
+    const priest=await raw(race.id,skill,"cleric",8),gear=find(priest).system
+    assert.equal(gear.type.value,"medium")
+    assert.equal(gear.armor.dex,3)
+    assert.ok(!gear.properties.includes("stealthDisadvantage"))
+    assert.equal(importHero(priest).srd.noisyArmor,false)
+    const heavy=await raw(race.id,skill,"fighter",8)
+    assert.equal(find(heavy).system.armor.dex,0)
+    assert.ok(importHero(heavy).srd.noisyArmor)
+    const ranger=await raw(race.id,skill,"ranger",8)
+    assert.equal(find(ranger).system.armor.dex,null)
+    const item=find(ranger).system
+    item.type.value="medium"
+    item.properties=["stealthDisadvantage"]
+    item.armor={value:14,dex:2}
+    ranger.system.attributes.ac={calc:"default",value:16,clamped:{dex:2}}
+    const before=JSON.stringify(ranger)
+    const hero=importHero(ranger)
+    assert.equal(hero.AC,17)
+    assert.equal(hero.srd.noisyArmor,false)
+    assert.equal(JSON.stringify(ranger),before)
+    ranger.system.attributes.ac={calc:"default",value:17,clamped:{dex:3}}
+    assert.equal(importHero(ranger).AC,17)
+    ranger.system.attributes.ac={calc:"flat",flat:15,value:15}
+    assert.equal(importHero(ranger).AC,15)
+})
