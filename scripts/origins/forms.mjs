@@ -1,4 +1,5 @@
 import {active,attach,canSee,damage,effect,has,isWeapon,mod,nearby,save} from "../srd/core.mjs"
+import {batForm} from "./dhampir.mjs"
 import {onFlightEnd} from "../srd/flight.mjs"
 import {offerTemporaryHP} from "../combat/temporary-hp.mjs"
 import {adjustDamageForTraits} from "../combat/damage-traits.mjs"
@@ -134,4 +135,4 @@ const ward={
     },
     run(ctx,ts,r){grantForm(ctx,{key:formKey(r),activeEffect:{immunities:[r.damage]}})}
 }
-export const forms={revelation,shifting,"gem-flight":gem,"chromatic-ward":ward}
+export const forms={"dhampir-strike":batForm,revelation,shifting,"gem-flight":gem,"chromatic-ward":ward}

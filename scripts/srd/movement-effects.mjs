@@ -34,7 +34,8 @@ export function refreshMovement(actor) {
     const base=actor.srdMovementBase ??= {speed:actor.speed,movement:actor.movement,flying:actor.flying}
     const gas=keys.has("gaseous-form")
     const fast=!gas && wards?.["boots-of-speed"] && keys.has("boots-of-speed")
-    const modes=gas ? {walk:0,fly:10} : {...base.movement}
+    const bat=keys.has("origin-bat")
+    const modes=gas ? {walk:0,fly:10} : bat ? {...base.movement,walk:5,fly:30} : {...base.movement}
     if(!gas)for(const e of actor.srdEffects??[])if(e.flight)modes.fly=Math.max(modes.fly||0,e.flight)
     if (!gas && wards?.["wings-of-flying"] && keys.has("wings-of-flying")) modes.fly=Math.max(60,modes.fly || 0)
     if (!gas && keys.has("dragon-wings") && actor.srd?.features?.["dragon-wings"]) modes.fly=Math.max(base.speed,modes.fly || 0)
@@ -56,7 +57,7 @@ export function refreshMovement(actor) {
         const reduced=half?Math.min(value/2,value-penalty):value-penalty
         return Math.max(0,Math.floor(reduced*multiplier/divisor))
     }
-    actor.speed=adjust(gas ? 10 : Math.max(base.speed,modes.fly || 0))
+    actor.speed=adjust(gas ? 10 : Math.max(bat?5:base.speed,modes.fly || 0))
     for (const key of ["walk","fly","climb","swim"]) if (key in modes) modes[key]=adjust(modes[key])
     if (!gas) {
         if (fast) modes.walk=adjust(base.movement.walk,2)

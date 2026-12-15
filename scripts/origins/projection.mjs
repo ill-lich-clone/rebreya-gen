@@ -2,6 +2,7 @@ import {linkInvention} from "./inventions.mjs"
 import {tattooStats} from "./spell-tattoos.mjs"
 import {gemStats} from "./spell-gem.mjs"
 import {share} from "./rounding.mjs"
+import {projectFangs} from "./dhampir.mjs"
 import {fishingWeapon} from "./fishing.mjs"
 import {applySharpening} from "./sharpening.mjs"
 import {projectGems} from "./gem-eyes.mjs"
@@ -186,6 +187,7 @@ export function projectOrigins(doc,hero,race,items,Action){
         const variants=spellModes(hero,item,action,Action)
         return modify?variants.flatMap(a=>spellModifiers(hero,item,a,Action)):variants
     })
+    if(originRule(hero,"dhampir-strike"))projectFangs(hero,items,Action)
     fishingWeapon(doc,hero,items)
     if(originRule(hero,"multishot")){
         const bows=new Set(items.filter(i=>i.type==="weapon" && i.system?.ammunition?.type==="arrow").map(itemId))

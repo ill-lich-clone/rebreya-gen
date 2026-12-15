@@ -83,5 +83,5 @@ export const racialRules={
     2627:e("nine-lives",{save:"con",dc:"15-pb",...one}),2632:e("blood-limit",{max:20}),2639:e("blood-limit",{max:8}),
     2647:e("greater-song"),2658:{walkBonus:5,...e("mount-size",pb)},2664:{note:"Маскировка в городе зависит от ситуации"},
     2670:tribe,2688:{conditions:["poisoned","nauseated"],spells:[spell("mirror-image","choose",1,1,{slots:true})],
-        spellChoice:{level:1,schools:["ill","div"]}},2695:{note:"У дампира Ребреи нет записи в паке рас. Только импорт готового персонажа.",resist:["necrotic"],...e("dhampir-strike")},2702:e("nephilim-aspects")
+        spellChoice:{level:1,schools:["ill","div"]}},2695:{note:"У дампира Ребреи нет записи в паке рас. Только импорт готового персонажа.",resist:["necrotic"],...e("dhampir-strike",pb)},2702:e("nephilim-aspects")
 }

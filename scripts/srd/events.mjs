@@ -918,6 +918,7 @@ export function srdEvent(ctx, phase, details = {}) {
         if(actor.chainTether && !actor.currentHP)detach(ctx,actor.chainTether)
         if(actor.chainHold)detach(ctx,actor.chainHold)
         if (state.originSongs?.size && effect(actor,"origin-war-song"))detach(ctx,effect(actor,"origin-war-song"))
+        if(actor.dead && actor.originBat)detach(ctx,actor.originBat)
         if(actor.dead)witnessDeath(ctx)
         if (actor.srdSong) actor.srdSong.stop()
         if (actor.dead && actor.srdLured) detach(ctx,actor.srdLured)

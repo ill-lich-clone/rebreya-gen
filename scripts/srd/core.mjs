@@ -95,7 +95,7 @@ export function canSee({state,sim},actor,target,eyesOnly=false) {
 }
 export function canHear({sim,state}, listener, speaker, feet) {
     if (listener.srdIsolated || speaker.srdIsolated || ethereal(speaker) && !ethereal(listener)) return false
-    if (listener.srdSilenced && !listener.srdProxy || speaker.srdSilenced || has(listener,"deafened") ||
+    if (speaker.originBat || listener.srdSilenced && !listener.srdProxy || speaker.srdSilenced || has(listener,"deafened") ||
         has(listener,"silenced") || has(speaker,"silenced")) return false
     return state.world?.canHear?.(listener,speaker,feet) ?? sim.distance(state,listener,speaker)<=feet
 }
@@ -114,7 +114,7 @@ export const bardDie = actor => !actor.srd?.classes?.bard && actor.srd?.origins?
 
 // None of the current SRD beast forms can pronounce the owner's words.
 // Beast Spells concerns spell components, not ordinary speech.
-export const canSpeakCommand=actor=>!(actor?.srdForm && actor.srd?.kind==="beast") &&
+export const canSpeakCommand=actor=>!actor?.originBat && !(actor?.srdForm && actor.srd?.kind==="beast") &&
     !actor?.srdSilenced && !actor?.srdSmother && !has(actor,"silenced") && !has(actor,"silence")
 
 export function lostAlterWeapon(actor,action) {
@@ -157,7 +157,7 @@ export function srdAllowed(actor, action, withinSequence=false) {
     if (action?.tags?.includes("magicItem") && effect(actor,"befuddlement")) return false
     if (!action?.tags?.includes("spell")) return true
     if (armorPenalty(actor?.srd) && !action.srd?.follow && !action.transferMark) return false
-    return !effect(actor, "befuddlement") && !(action.srd?.vocal && (actor.srdSilenced || actor.srdSmother))
+    return !effect(actor, "befuddlement") && !(action.srd?.vocal && (actor.originBat || actor.srdSilenced || actor.srdSmother))
 }
 
 const divinations = new Set(["hunters-mark","foresight","guidance","true-seeing","true-strike","see-invisibility","detect-evil-and-good"])

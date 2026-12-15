@@ -28,6 +28,7 @@ const suites=[
     ["context","stone-history tool-dabbler"],
     ["cooperation","joint-spells"],
     ["curses","curse-eater"],
+    ["dhampir","dhampir-strike"],
     ["dive","dive"],
     ["dndsu","fury-small"],
     ["doses","branch-infection poisoner quick-poison rare-poison"],
@@ -123,7 +124,7 @@ const suites=[
     ["training","reliable-talent slow-fall sneak-attack sneak-plus steel-heart uncanny-dodge wild-shape"],
     ["triggers","draconic-cry dragon-fear fey-gift grovel hidden-step overcome-fear taunt"],
     ["vines","infection-control vine-precision"],
-    ["weapon-gifts","dhampir-strike element-spit great-weapon-bonus orc-fury rampage"],
+    ["weapon-gifts","element-spit great-weapon-bonus orc-fury rampage"],
 ]
 export const evidence=new Map()
 for(const [suite,keys] of suites)for(const key of keys.split(" ")){

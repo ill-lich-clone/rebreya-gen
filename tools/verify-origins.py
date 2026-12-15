@@ -1,6 +1,7 @@
 """Serial checks for origins. Reads installed source packs. No connection to a world."""
 import argparse
 import os
+import sys
 from pathlib import Path
 from combat_limits import limit_windows, node_run
 from party_progression import preflight
@@ -21,7 +22,12 @@ def main():
 
     def run(tool, *values):
         preflight(check)
-        result = node_run([f"tools/origin-{tool}.mjs", *map(str, values)])
+        result = node_run([f"tools/origin-{tool}.mjs", *map(str, values)],
+                          capture_output=True, encoding="utf-8", errors="replace")
+        if result.stdout:
+            print(result.stdout.rstrip(), flush=True)
+        if result.stderr:
+            print(result.stderr.rstrip(), file=sys.stderr, flush=True)
         if result.returncode:
             raise SystemExit(result.returncode)
 

@@ -79,6 +79,8 @@ function generated(doc,items,raceDoc,level) {
 
 function fromMain(items,raceDoc,level,fighter){
     const race=mainSource(raceDoc??{})?.row
+    const stamp=raceDoc?.flags?.["rebreya-main"]
+    const raceId=race?.mainId??(stamp?.sourceType==="race" && stamp.raceId==="дампир"?stamp.raceId:undefined)
     const rows=race?[{root:race,item:raceDoc,parts:[race]}]:[]
     const inherited={...raceDoc?.flags?.["rebreya-main"]?.choices}
     if(race)for(const item of items){
@@ -99,7 +101,7 @@ function fromMain(items,raceDoc,level,fighter){
         }
         if(row.at>level || row.requires?.level>level)continue
         if(kind==="raceFeature" && raceDoc && row.raceId!==race?.mainId)continue
-        if(kind==="feat" && row.requires?.races && !row.requires.races.includes(race?.mainId))continue
+        if(kind==="feat" && row.requires?.races && !row.requires.races.includes(raceId))continue
         if((found.get(row)??0)>=(row.limit??1))continue
         found.set(row,(found.get(row)??0)+1)
         const parts=[row]
