@@ -2,7 +2,8 @@ import {projectCurses} from "./curses.mjs"
 import {countGrants} from "./capacity.mjs"
 import {originById,resolveParts,proficiency} from "./selection.mjs"
 import {featById} from "./feats.mjs"
-import {mainRaces,mainSource,originReference} from "./registry.mjs"
+import {mainResources} from "./main-uses.mjs"
+import {grantLevel,mainRaces,mainSource,originReference} from "./registry.mjs"
 import {maximumUses} from "./documents.mjs"
 import {projectOrigins} from "./projection.mjs"
 
@@ -119,7 +120,7 @@ function fromMain(items,raceDoc,level,fighter){
             note(fighter,row.name+" · архивная или незавершённая запись, сохранены только свойства листа")
             continue
         }
-        if(row.at>level || row.requires?.level>level)continue
+        if(grantLevel(row)>level || row.requires?.level>level)continue
         if(kind==="raceFeature" && raceDoc && row.raceId!==race?.mainId)continue
         if(kind==="feat" && row.requires?.races && !row.requires.races.includes(raceId))continue
         if((found.get(row)??0)>=(row.limit??1))continue
@@ -225,7 +226,9 @@ export function prepareOrigins(doc,fighter,items=imported(doc.items),Action,scan
     if(!race && result.raceId==="дампир")srd.origins.unlistedRace="дампир"
     for(const name of Object.keys(srd.choices??{}))
         if(!workerChoices.has(name))delete srd.choices[name]
-    for(const [n,{item,parts,root,taken=1,attribute}] of rows.entries()){
+    const stock=result.selected?null:mainResources(rows)
+    for(const [n,row] of rows.entries()){
+        const {item,parts,root,taken=1,attribute}=row
         const owner=validId(id(item))?id(item):"row-"+n
         for(const part of parts){
             if(part.naturalAC)srd.origins.naturalAC=part.naturalAC
@@ -238,7 +241,7 @@ export function prepareOrigins(doc,fighter,items=imported(doc.items),Action,scan
                 if(e.uses){
                     const key=rule.resource="origin:"+(e.pool??owner)
                     const maximum=maximumUses(e,level,doc.system?.abilities??{},result.keys)
-                    const rest=remaining(item,maximum,e.activity)
+                    const rest=stock?stock(row,e,maximum):remaining(item,maximum,e.activity)
                     fighter.pools[key]=Math.min(fighter.pools[key]??rest,rest)
                 }
                 ;(rules[e.key]??=[]).push(rule)

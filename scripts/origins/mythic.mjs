@@ -11,7 +11,7 @@ const aspects=[
         r("flight","Крылья небожителя",{speed:35,except:["medium","heavy"]},{id:"divine"})]),
     effectChoice("Сопротивление",[f("neutral","Некротический урон",{resist:["necrotic"]}),f("fire","Огонь",{resist:["fire"]}),f("light","Излучение",{resist:["radiant"]})]),
     effectChoice("Глаза",[f("none","Обычное зрение"),f("demon","Тёмное зрение",{senses:{darkvision:30}}),
-        r("true-sight","Божественные глаза",{range:10,uses:1,recovery:"10m"})]),
+        r("true-sight","Божественные глаза",{pool:"nephilim-sight",range:10,uses:1,recovery:"10m"})]),
     effectChoice("Тело",[f("none","Человеческое тело"),r("ability-check","Харизма",{ability:"cha",bonus:1},{id:"cha"}),
         r("ability-check","Мудрость",{ability:"wis",bonus:1},{id:"wis"})]),
     effectChoice("Руки",[f("skill","Умелые руки",{skillChoice:skillChoice()}),natural("claws","Когти демона",6,"slashing"),
@@ -23,7 +23,7 @@ const aspects=[
 const enhanced=[
     [{speed:{climb:30,swim:30}},option("flight",{speed:30,except:[]}),option("flight",{speed:40,except:["heavy"]})],
     [{resist:["necrotic","lightning"]},{resist:["fire","acid"]},{resist:["radiant","force"]}],
-    [{senses:{blindsight:10}},{senses:{darkvision:60}},option("true-sight",{range:30,uses:1,recovery:"10m"})],
+    [{senses:{blindsight:10}},{senses:{darkvision:60}},option("true-sight",{pool:"nephilim-sight",range:30,uses:1,recovery:"10m"})],
     [option("untrained-check",{bonus:1}),option("ability-check",{ability:"cha",bonus:2}),option("ability-check",{ability:"wis",bonus:2})],
     [{skillChoice:skillChoice(2)},option("natural-attack",{die:4,dice:2,type:"slashing"}),option("healing-hands",{amount:"level",...once})],
     [option("flat-skill",{skills:["his"],bonus:3}),{languages:["infernal","abyssal"]},{languages:["celestial","infernal"]}]

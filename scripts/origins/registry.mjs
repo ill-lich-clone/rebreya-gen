@@ -37,10 +37,14 @@ export function mainSource(item) {
     if(source && (source.kind==="race")===(item.type==="race"))return source
 }
 
-const byNode=new WeakMap(),byRef=new Map()
+const byNode=new WeakMap(),byRef=new Map(),minimum=new WeakMap()
+export const grantLevel=part=>minimum.get(part)??part.at??1
 function index(p,root,path,level=1,parent){
     level=Math.max(level,p.at??1)
-    if(p.raceId)parent=p.raceId
+    if(p.raceId){
+        parent=p.raceId
+        minimum.set(p,level)
+    }
     const refs=[]
     for(const [i,rule] of (p.effects??[]).entries()){
         const ref=path+"#"+i
