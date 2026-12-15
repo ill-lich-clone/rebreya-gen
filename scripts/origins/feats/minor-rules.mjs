@@ -42,7 +42,7 @@ export const minorRules={
     491:trained("inv",e("quick-search")),502:e("conscious-dying"),516:e("lethal",{amount:"pb"}),
     519:e("wall-jump"),525:e("shove",{distance:10}),531:e("stealth-move",{distance:15}),
     536:e("sweet-words"),547:e("hit-die-floor"),556:e("safe-attack"),560:e("tool-dabbler"),
-    564:{...e("telepathy"),spells:[spell("detect-thoughts","choose",1,1,{componentless:true})]},570:skills("rel"),582:e("convince"),586:e("strength-intimidation"),
+    564:{...e("telepathy"),spells:[spell("detect-thoughts","choose",1,1,{componentless:true})]},570:skills("rel"),582:e("convince",{uses:1,recovery:"10m"}),586:e("strength-intimidation"),
     592:e("interactions",{count:2}),595:e("shoot-prone"),598:e("chemistry"),
     604:e("silver-speech"),607:e("calm-mind"),
     612:{senseBonus:{darkvision:30},...e("mental-discipline",{conditions:["blinded"]})},

@@ -68,7 +68,8 @@ function defensesFor(part,type,target,enabled,ward) {
 
 function allowance(target,type,action) {
     let value=0
-    for(const r of target.srd.origins.rules.absorb){
+    if(target.speechWards)for(const w of target.speechWards.values())if(w.type===type)value+=w.value
+    for(const r of target.srd?.origins?.rules.absorb??[]){
         if(r.armor && r.armor!==target.srd.origins.armor ||
             r.ranged && !action?.tags?.some(t=>t==="ranged" || t==="rwak" || t==="rsak") ||
             r.damage && (Array.isArray(r.damage)?!r.damage.includes(type):r.damage!==type))continue
@@ -127,7 +128,7 @@ function absorbParts(parts,target,enabled,ward,action){
 
 export function applyDamageTraits(parts,target,enabled,weaponWard=false,action) {
     if(amethyst(target,action))weaponWard="spell"
-    const reductions=target.srd?.origins?.rules?.absorb && absorbParts(parts,target,enabled,weaponWard,action)
+    const reductions=(target.speechWards || target.srd?.origins?.rules?.absorb) && absorbParts(parts,target,enabled,weaponWard,action)
     // Keep the original parts in the log, but round together dice of
     // the same type from this hit that were subject to identical defences.
     let total=0,immune=false,other=false

@@ -1,3 +1,4 @@
+import {deceivedBy,falseWeakness} from "./origins/persuasion.mjs"
 import {attackConstruction} from "./origins/construction.mjs"
 import {spendBurn} from "./origins/burn.mjs"
 import {giveTreats} from "./origins/actions.mjs"
@@ -2404,6 +2405,7 @@ class EncounterSimulator {
     }
 
     reactionAttack(state,actor,target,destination=null,weaponOnly=false) {
+        if(actor.duped && deceivedBy(actor,target))return null
         if(actor.hexes?.some(e=>e.master && e.stat==="dex" && e.id===target.id))return null
         if(target.mobileTargets && target.gruumsh?.curse!==3 && target.mobileTurn===(state.srdTurn??0) &&
             target.mobileTargets.get(actor)===target.id && !originRule(actor,"sentinel"))return null
@@ -3685,7 +3687,7 @@ class EncounterSimulator {
         const baseAttackBonus = toNumber(attackPart.attackBonus, action.attackBonus) + (wand?.bonus ?? 0) + (ctx.vineBonus||0) + (ctx.diving===1?2:0)
             - (quiet || ctx.cut && !ctx.tradeSneak?actor.proficiencyBonus:0)
         const powerAttackPenalty = toNumber(powerAttack?.attackPenalty, 0)
-        const attackBonus = baseAttackBonus + powerAttackPenalty - penalty - (actor.originGuard||0) - fearPenalty(actor) -
+        const attackBonus = baseAttackBonus + powerAttackPenalty + (target.duped && deceivedBy(target,actor)?1:0) - penalty - (actor.originGuard||0) - fearPenalty(actor) -
             (actor.conditions?.length?numericFear(ctx,actor):0) +
             (action.srd?.meleeStyle && !ranged?windup(ctx,target,attackPart,getArmorClass(target,cover)):0) +
             (action.srd?.mastery?masteryBonus(ctx,target):0) +
@@ -4185,6 +4187,7 @@ class EncounterSimulator {
             fractions.set(type,combined-amount)
             return {...part,amount}
         })
+        if(target.inventedWeakness?.size)falseWeakness(target,scaledParts)
         if(target.fireWeakness || target.shocked){
             weakness(target,scaledParts)
         }
@@ -4258,10 +4261,12 @@ class EncounterSimulator {
     applyDamage(state, actor, target, action, damage, roundStats,
         {adjusted=false,pure=false,roller=null,critical=false,saveMargin=0,parts=null,mitigated=false,aim=null,physicalHit=false,immune=false}={}) {
         if(!adjusted && !pure && damage>0){
+            if(target.inventedWeakness)for(const rule of target.inventedWeakness.values())
+                if(action.damageType===rule.type)damage+=rule.value
             if(target.fireWeakness && action.damageType==="fire")damage+=target.fireWeakness.bonus
             if(target.shocked && action.damageType==="lightning")damage+=target.shocked.value
         }
-        if(!pure && !parts && damage>1 && target.srd?.origins?.rules.absorb)
+        if(!pure && !parts && damage>1 && (target.speechWards || target.srd?.origins?.rules.absorb))
             damage=absorbOne(target,action.damageType,action,damage)
         let adjustedDamage = !adjusted && state.options.useResistances
             ? adjustDamageForTraits(damage, action.damageType, target, magicalAttack(action), attackMaterial(action),false,action)

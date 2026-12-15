@@ -1,3 +1,4 @@
+import {protectFriend} from "../origins/persuasion.mjs"
 import {bannerRoll} from "../origins/banner.mjs"
 import {rallyCommand} from "../origins/leadership.mjs"
 import {useShow,hatredDrop,giftAttack} from "../origins/talents.mjs"
@@ -1059,6 +1060,7 @@ export function srdEvent(ctx, phase, details = {}) {
             if ((details.automatic || details.attackTotal >= 10 + mod(target, "dex")) && !--image.images) detach(ctx, image)
             return true
         }
+        if(actor.duped && protectFriend(ctx,details))return true
         if (!details.automatic && state.originWings?.size && guardWings(ctx,details))return true
         if (!details.automatic && state.holyGuards && holyShield(ctx,details))return true
         if (!details.automatic && target.srd?.monster?.parry && parry(ctx,details)) return true

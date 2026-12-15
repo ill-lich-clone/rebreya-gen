@@ -10,6 +10,7 @@ export const resistsCondition=(actor,t,id)=>t.conditionImmunities?.includes(id) 
 const value=a=>Math.max(2,Math.floor((a?.proficiencyBonus||2)/2))
 export function markFear({state,actor},target,action,condition){
     const master=ignoresFearImmunity(actor,"frightened")
+    if(action.saveDC>0)condition.fearDC=action.saveDC
     const pending=target.encouraged
     if(pending && pending.turn===state.srdTurn && pending.source===actor.id && pending.action===action.id)
         condition.courage=true

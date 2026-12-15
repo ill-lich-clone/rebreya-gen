@@ -122,7 +122,7 @@ export function controlAttackMode(ctx,t,mode){
     const cry=effect(t,"origin-draconic-cry")
     const grovel=effect(t,"origin-grovel")
     const taunt=effect(actor,"kender-taunt")
-    if(cry && actor.team===cry.actor.team || grovel && grovel.actor!==actor && actor.team===grovel.actor.team ||
+    if(actor.readThoughts?.has(t) || cry && actor.team===cry.actor.team || grovel && grovel.actor!==actor && actor.team===grovel.actor.team ||
         help?.anyAttack || help?.foe===t)mode.advantage=true
     if(taunt && taunt.actor!==t || effect(actor,"fey-spite"))mode.disadvantage=true
 }

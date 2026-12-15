@@ -26,8 +26,8 @@ function untrainedBonus(actor,ability) {
 export function importChecks(actor,system,originSkills=false) {
     const srd=actor.srd
     srd.skills={}
-    for (const [key,defaultAbility] of Object.entries({ath:"str",acr:"dex",inv:"int",prc:"wis",ste:"dex",med:"wis",...originSkills && {
-        itm:"cha",ins:"wis",per:"cha",dec:"cha",arc:"int",nat:"int",his:"int",prf:"cha",ani:"wis",sur:"wis",rel:"int",slt:"dex"}})) {
+    for (const [key,defaultAbility] of Object.entries({ath:"str",acr:"dex",inv:"int",prc:"wis",ste:"dex",med:"wis",ins:"wis",dec:"cha",...originSkills && {
+        itm:"cha",per:"cha",arc:"int",nat:"int",his:"int",prf:"cha",ani:"wis",sur:"wis",rel:"int",slt:"dex"}})) {
         const data=system.skills?.[key]
         const ability=data?.ability || defaultAbility
         const value=Number(data?.value) || 0
@@ -91,7 +91,7 @@ export function checkMode(ctx,actor,ability,opts={}) {
     const fear=has(actor,"frightened") && visibleFearSource(ctx.state,ctx.sim,actor)
     return {
         ...(rerollOne && {rerollOne}),
-        advantage:!!(opts.advantage || ability==="wis" && effect(actor,"origin-shifting")?.mode==="wild" || actor.srd?.origins && checkAdvantage(actor,ability,opts) || opts.skill==="ste" && ability==="dex" && stealthBenefit(actor,opts) ||
+        advantage:!!(opts.advantage || actor.readThoughts?.has(opts.opponent) || ability==="wis" && effect(actor,"origin-shifting")?.mode==="wild" || actor.srd?.origins && checkAdvantage(actor,ability,opts) || opts.skill==="ste" && ability==="dex" && stealthBenefit(actor,opts) ||
             opts.activity==="climb" && opts.skill==="ath" && ability==="str" && !actor.srdMobilityBlocked && effect(actor,"climbing") ||
             sight && actor.srd?.wards?.eagleEyes || mode===1 || (size && !size.reduced) || effect(actor,"foresight") ||
             enhance && ability===(enhance.ability ?? "con") || ability==="str" && !(actor.srdRaging && actor.srd?.heavyArmor) && actor.activeEffects?.some(e=>e.kind==="rage")),
@@ -239,11 +239,21 @@ function record(ctx,result,dc) {
     })
     return result.total
 }
+// Raising the DC by 3 is equivalent to subtracting 3 from the new result.
+function sweetLie(ctx,r,dc,opts){
+    const a=r.actor
+    if(r.total>=dc || r.ability!=="cha" || r.skill!=="dec" || r.fixed ||
+        !a.srd?.origins?.rules["sweet-lie"] || !active(ctx,a) || !takeReaction(a))return
+    const retry=rollCheck(ctx,a,"cha",opts,dc+3)
+    ctx.sim.emit(ctx.state,"origin",a,{name:"Сладкий обман",dc:dc+3,amount:retry.total})
+    Object.assign(r,retry,{bonus:retry.bonus-3,total:retry.total-3})
+}
 export function check(ctx,actor,ability,dc,opts={}) {
     const roll=rollCheck(ctx,actor,ability,opts,dc)
     improve(ctx,roll,dc)
     hinder(ctx,roll,opts.opponent,dc)
     strokeOfLuck(roll,dc)
+    if(roll.skill==="dec")sweetLie(ctx,roll,dc,opts)
     return record(ctx,roll,dc)
 }
 export function spellCheck(ctx,actor,action,dc,opponent) {
@@ -264,6 +274,8 @@ export function objectContest(ctx,obj,target,{escape=false,shove=false}={}) {
     return escape ? contest(ctx,other,hand) : contest(ctx,hand,other)
 }
 export function contest(ctx,left,right,result) {
+    if(left.actor.readThoughts)left={...left,opponent:right.actor}
+    if(right.actor.readThoughts)right={...right,opponent:left.actor}
     const a=rollCheck(ctx,left.actor,left.ability,left)
     const b=rollCheck(ctx,right.actor,right.ability,right)
     // A tie maintains the status quo. Each side can improve only once.
@@ -281,6 +293,8 @@ export function contest(ctx,left,right,result) {
     if(!a.fixed && a.total<=b.total && a.total+10>b.total && (left.activity==="shove" || left.activity==="grapple") &&
         a.actor.srd?.origins?.rules.choke && !has(a.actor,"exhaustion") &&
         ctx.sim.exhaust(ctx.state,a.actor,"choke","Удушающая хватка"))a.total+=10
+    if(a.skill==="dec")sweetLie(ctx,a,b.total+1,left)
+    if(b.skill==="dec")sweetLie(ctx,b,a.total,right)
     record(ctx,a,b.total+1)
     record(ctx,b,a.total)
     if(result)result.margin=a.total-b.total
