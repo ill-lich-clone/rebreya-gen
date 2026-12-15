@@ -1,3 +1,4 @@
+import {readGem} from "./srd/checks.mjs"
 import {startRide,leaveRide,mountMoved,mountedMode,shieldPassenger,ownHealth,rideArea,deferArea,previousLoss} from "./origins/mount.mjs"
 import {livingShield,collateral} from "./origins/gladiator.mjs"
 import {share} from "./origins/rounding.mjs"
@@ -3175,7 +3176,7 @@ class EncounterSimulator {
             observe(this,state,actor,30)
         }
         if (action.type === "srd") return resolveSrdAction(ctx)
-        if (delaySpell(ctx,0)) {
+        if (!action.srd?.gem && delaySpell(ctx,0)) {
             actor.srdDelayedSpell.slot=this.consumeAction(actor,action,{state}) || action.spellLevel
             return true
         }
@@ -3183,6 +3184,7 @@ class EncounterSimulator {
         const spell=action.tags.includes("spell")
         if(spell && state.mageSlayers)beforeCast(ctx)
         const paid=spell ? this.consumeAction(actor,action,{state}) : null
+        if(action.srd?.gem && !readGem(ctx))return true
         if (spell && srdEvent(ctx,"counter",{action,slot:paid || action.srd?.level || action.spellLevel || 0})) return true
         if (action.type==="heal") this.resolveHealing(state,actor,action,roller,roundStats,spell,recipients)
         else if (action.type==="effect") this.resolveEffectAction(state,actor,action,roller,paid,recipients)

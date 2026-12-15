@@ -1,3 +1,4 @@
+import {validGem} from "./spell-gem.mjs"
 import {originById} from "./selection.mjs"
 import {featById} from "./feats.mjs"
 import {rebreyaFeatures,rebreyaRaces} from "./rebreya.mjs"
@@ -76,6 +77,7 @@ export function validOrigins(fighter) {
     if(fighter.srd?.curseEater!=null && !curseProgress(fighter.srd.curseEater,origin?.rules))return false
     for(const action of Array.isArray(fighter.actions)?fighter.actions:[]){
         const reach=action?.srd?.turnReach
+        if(action?.srd?.gem!==undefined && !validGem(fighter,action))return false
         if(reach!==undefined && (reach!==origin?.rules?.["long-limbed"]?.[0]?.reach ||
             action.type!=="attack" || !(action.reach>reach)))return false
     }

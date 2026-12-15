@@ -1157,3 +1157,87 @@ run("Пожиратель выбирает две разные характер�
     assert.equal(new Set(pair).size,2)
     assert.ok(!importHero(d).srd.curseEater)
 })
+
+const engraver=async(cls="fighter",count=2,level=8,gem="fireball",school="wizard")=>{
+    const f=n=>featByHeading.get(n).id,k="improvement-4-"+f(760)+"-"
+    const choices={"background-feat":f(163),"minor-3":f(399),"improvement-4":f(760),[k+"gems"]:String(count)}
+    for(let i=1;i<=count;i++){
+        choices[k+"gem-"+i+"-class"]=school
+        choices[k+"gem-"+i+"-spell"]=gem
+    }
+    return raw(race.id,choices,cls,level)
+}
+const stones=d=>d.items.filter(i=>i.flags?.["rebreya-gen"]?.origin?.gem)
+run("Гравировщик размещает не больше половины БМ готовых камней. Реакции и неподходящие круги отсекаются",async()=>{
+    for(const [n,level] of [[0,4],[1,4],[2,8],[3,15]]){
+        const d=await engraver("fighter",n,level)
+        const gems=stones(d)
+        assert.equal(gems.length,n)
+        assert.equal(new Set(gems.map(g=>g.id)).size,n)
+        for(const g of gems){
+            assert.equal(g.system.identifier,"fireball")
+            assert.equal(g.system.activation.type,"action")
+            assert.equal(Number(g.system.uses.max),1)
+            assert.deepEqual(g.system.uses.recovery,[])
+            assert.ok(!g.system.properties.some(k=>["vocal","somatic","material"].includes(k)))
+        }
+    }
+    assert.ok(stones(await engraver("fighter",2,4)).length<=1)
+    for(const id of ["counterspell","misty-step","chain-lightning"])
+        assert.notEqual(stones(await engraver("wizard",1,8,id))[0].system.identifier,id)
+})
+run("Заряд камня сгорает при провале проверки и не тратит ячейку. Два одинаковых камня независимы",async()=>{
+    const d=await engraver("fighter",2,8,"magic-missile")
+    const a=importHero(d)
+    assert.ok(readPreset(JSON.stringify({combatants:[a]}),true))
+    const c=duel(a)
+    const spells=c.actor.actions.filter(x=>x.srd?.gem)
+    assert.equal(spells.length,2)
+    const [first,second]=spells
+    assert.equal(first.srd.gem.ability,"int")
+    assert.ok(!first.consumesSpellSlot)
+    const use=(x,rng)=>c.sim.resolveTurnAction(c.state,c.actor,x,new DiceRoller(()=>rng),c.roundStats)
+    const before=c.target.currentHP
+    assert.ok(use(first,.01))
+    assert.equal(c.target.currentHP,before)
+    assert.ok(!c.sim.isActionAvailable(first,c.state.options,c.actor))
+    assert.ok(c.sim.isActionAvailable(second,c.state.options,c.actor))
+    c.actor.turnActionSpent=false
+    c.actor.actionSlotsRemaining=1
+    assert.ok(use(second,.95))
+    assert.ok(c.target.currentHP<before)
+    assert.ok(!c.sim.isActionAvailable(second,c.state.options,c.actor))
+    assert.equal(a.pools["uses:"+first.sourceId],1)
+})
+run("Своя Сл, круг и характеристика заклинателя определяют применение подготовленного самоцвета",async()=>{
+    const d=await engraver("wizard",1,8,"fireball")
+    const a=importHero(d)
+    const s=a.actions.find(x=>x.srd?.gem)
+    assert.equal(s.srd.gem.ability,"int")
+    assert.equal(s.saveDC,a.srd.spellDC)
+    assert.ok(!s.srd.gem.check)
+    assert.ok(!s.consumesSpellSlot)
+    const high=importHero(await engraver("warlock",1,8,"cone-of-cold"))
+    const h=high.actions.find(x=>x.srd?.gem)
+    assert.equal(h.srd.gem.check,15)
+    assert.equal(h.srd.gem.ability,"cha")
+})
+
+run("Запись из камня не превращается в бесплатное заклинание в пресете. Подмена кругов и цены отклоняется",async()=>{
+    const d=await engraver("fighter",1,8,"fireball")
+    const h=importHero(d)
+    const g=h.actions.find(x=>x.srd?.gem)
+    assert.equal(g.saveDC,15)
+    assert.equal(g.srd.gem.check,13)
+    assert.ok(readPreset(JSON.stringify({combatants:[h]}),true))
+    for(const change of [x=>x.srd.gem.check=0,x=>x.costs=[],x=>x.spellLevel=8,x=>x.srd.gem.ability="dex"]){
+        const a=h.cloneForRun()
+        change(a.actions.find(x=>x.srd?.gem))
+        assert.throws(()=>readPreset(JSON.stringify({combatants:[a]}),true))
+    }
+    const uses=stones(d)[0].system.uses
+    uses.spent=1
+    delete uses.value // Raw export before Foundry derives the remaining value.
+    const c=duel(importHero(d))
+    assert.ok(c.actor.actions.filter(x=>x.srd?.gem).every(x=>!c.sim.isActionAvailable(x,c.state.options,c.actor)))
+})

@@ -80,6 +80,14 @@ export function visibleFearSource(state,sim,actor) {
     })
 }
 
+export function readGem(ctx){
+    const {actor,action,sim,state}=ctx
+    const {ability,check:dc}=action.srd.gem
+    if(!dc || check(ctx,actor,ability,dc,{activity:"gem"})>=dc)return true
+    sim.emit(state,"origin",actor,{name:"Не удалось прочитать "+action.name})
+    return false
+}
+
 export function checkMode(ctx,actor,ability,opts={}) {
     const rerollOne=knows(actor,"lucky") && actor.luckLent==null
     if (ctx.state.options.useAdvantage===false) return rerollOne ? {rerollOne} : {}

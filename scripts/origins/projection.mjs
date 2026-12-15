@@ -1,3 +1,4 @@
+import {gemStats} from "./spell-gem.mjs"
 import {share} from "./rounding.mjs"
 import {applySharpening} from "./sharpening.mjs"
 import {projectGems} from "./gem-eyes.mjs"
@@ -77,6 +78,16 @@ function spellModes(actor,item,action,Action){
         info.expertMark=true
         action={...action,tags:strip(action.tags),effect:{...action.effect,concentration:false,
             tags:[...strip(action.effect.tags),"expertMark"],weaponDamageParts:[{formula:"1d8",type:""}]}}
+    }
+    if(g.gem){
+        if(!originRule(actor,"gem-spell") || !Number.isInteger(g.gem) || g.gem<1 || g.gem>Math.ceil(actor.proficiencyBonus/2) ||
+            !Number.isInteger(level) || level<0 || level>5 || !["int","wis","cha"].includes(item.system.ability) ||
+            Number(uses?.max)!==1 || g.slots)return []
+        const {gem,saveDC,attackBonus}=gemStats(actor,action,item.system.ability,level)
+        info.gem=gem
+        info.componentless=true
+        action={...action,attackBonus,saveDC,actionSlot:"action",
+            attacks:action.attacks.map(p=>({...p,attackBonus:Math.max(p.attackBonus,attackBonus)}))}
     }
     const price="uses:"+itemId(item)
     const other=action.costs.filter(c=>c.key!==price)

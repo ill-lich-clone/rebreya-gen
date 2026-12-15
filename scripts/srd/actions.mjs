@@ -1,3 +1,4 @@
+import {readGem} from "./checks.mjs"
 import {share} from "../origins/rounding.mjs"
 import {cureBurn} from "../origins/burn.mjs"
 import {mayDefer} from "../origins/casters.mjs"
@@ -602,6 +603,7 @@ export function runSrdAction(input, event) {
     ctx.slot = slot
     ctx.up = Math.max(0, slot - (action.srd.baseLevel ?? action.spellLevel))
     recordAction(ctx,candidates,slot,placement)
+    if(action.srd.gem && !readGem(ctx))return true
     if (action.srd.origin === "chains-of-carceri") (actor.srdChains ??= new Set()).add(candidates[0].id)
     if (delaySpell(ctx,slot)) {
         if (action.srd.powerStaff && paid.costs.some(c=>c.key==="uses:"+action.sourceId && c.cost>0)) {
