@@ -1,3 +1,4 @@
+import {spellStatus} from "./coverage.mjs"
 import {engraved,loadGem} from "./spell-gem.mjs"
 import {faithSpells} from "./feats/devotions.mjs"
 import {configure,limitedCast} from "../heroes/spells.mjs"
@@ -140,6 +141,11 @@ export function originSpells(ctx,sources,makeId){
             if(g.gem)loadGem(item,g.gem)
             ;(item.flags??={})["rebreya-gen"]={...item.flags["rebreya-gen"],origin:{source:origin.source,id:origin.id,role:"spell",parent:parent._id,
                 grant:g.id,...g.gem&&{gem:g.gem},slots:!!g.slots,self:!!g.self,mode:g.mode,target:g.target,noSun:g.noSun,...g.concentration===false&&{noConcentration:true}}}
+            if(origin.report){
+                const info=spellStatus(g.id)
+                origin.report.push({name:parent.name+" · "+item.name,status:info?.status??"manual",
+                    limits:info?(info.limit?[info.limit]:[]):["У этого заклинания нет обработчика в бою."]})
+            }
             actor.items.push(item)
         }
     }

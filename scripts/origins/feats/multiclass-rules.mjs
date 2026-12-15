@@ -26,6 +26,12 @@ const knowledge=alternatives("hunterKnowledge","Расширенные знан�
 ])
 
 export const multiclassRules={
+    2111:{note:"Затраты на зачарование оружия и доспехов учитываются между боями."},
+    2118:{note:"Создание фокусировок и затраты на них учитываются между боями."},
+    2126:{note:"Поиск материалов и изготовление снаряжения проходят вне боя."},
+    2133:{note:"Переписывание свитков и его стоимость учитываются между боями."},
+    2140:{note:"Создание чудесных предметов учитывается между боями."},
+    2148:{note:"Для книги и копий предметов нужны известные формулы, время и материалы."},
     1984:e("bardic-inspiration",{uses:1,die:6,recovery:"lr",shortAt:5}),
     1989:{expertiseChoice:1,extraExpertiseAt:10,...grant("jack-of-all-trades","inspiration-plus")},
     1995:grant("countercharm","inspiration-plus"),2000:{secrets:2},

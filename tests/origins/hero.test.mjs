@@ -276,3 +276,27 @@ run("Таинственный адепт берёт настоящие возз�
     assert.ok(!early.options.some(o=>o.id==="mire-the-mind"))
     assert.ok(later.options.some(o=>o.id==="mire-the-mind") || all.some(o=>key(o)==="mire-the-mind"))
 })
+
+run("Сводка объясняет только выбранные черты, их ограничения сохраняются в Item и видны в окне",async()=>{
+    const a=await build("fighter",6,choices("гоблины",{"minor-6":id(2501)}))
+    const report=flag(a).report
+    assert.ok(report?.some(x=>x.name==="Ярость мелкого" && x.status==="combat"))
+    const rule=report.find(x=>x.name.startsWith("Мастер кустарник"))
+    assert.equal(rule.status,"partial")
+    assert.match(rule.limits.join(" "),/20 боеприпасов/)
+    assert.match(origins(a).find(i=>flag(i).featId===id(2501)).system.description.value,/20 боеприпасов/)
+    assert.ok(origins(a).filter(i=>["feat","race","trait"].includes(flag(i).role)).every(i=>i.system.description.value))
+    const tools=new EncounterTools({progress:{running:false}})
+    tools.catalog=catalog
+    tools.choose("originSource","rebreya")
+    tools.actor=a
+    report.push({status:"manual",name:"<u>Кто-то</u>",limits:["<b>Подсказка</b>"]})
+    const html=tools.renderBuilder()
+    assert.match(html,/data-origin-report/)
+    assert.match(html,/Частично/)
+    assert.match(html,/20 боеприпасов/)
+    assert.match(html,/&lt;b&gt;/)
+    assert.doesNotMatch(html,/<u>Кто-то|<b>Подсказка/)
+    tools.choose("originSource","srd")
+    assert.doesNotMatch(tools.renderBuilder(),/data-origin-report/)
+})

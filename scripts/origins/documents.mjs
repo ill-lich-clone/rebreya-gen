@@ -1,3 +1,4 @@
+import {describeParts} from "./coverage.mjs"
 import {prepareInvention} from "./inventions.mjs"
 import {chooseAmmo} from "./supplies.mjs"
 import {chooseSharpening} from "./sharpening.mjs"
@@ -173,7 +174,7 @@ function featItem(ctx,parts,parent,index,entry){
     const usages={max:max?String(max):"",spent:0,recovery:max&&["sr","lr"].includes(period)?
         [{period,type:"recoverAll"}]:[]}
     const item={_id,type:"feat",name,img:"icons/svg/book.svg",effects:[],flags:{[moduleId]:{origin:flag}},
-        system:{identifier:"gen-"+_id.toLowerCase(),description:{value:""},source:sourceBook(origin),
+        system:{identifier:"gen-"+_id.toLowerCase(),description:{value:describeParts(parts,origin,level,origin.report)},source:sourceBook(origin),
             type:entry?{value:"feat",subtype:p.section==="fightingStyle"?"fightingStyle":"general"}:{value:"race",subtype:""},
             prerequisites:{level:p.requires?.level??0,repeatable:(p.limit??1)>1,items:[]},
             properties:[],activities:{},uses:usages}}
@@ -269,7 +270,10 @@ function grantSlots({actor,origin}) {
 export function grantOriginItems(ctx) {
     const {origin,actor,race,ids}=ctx
     if(origin.source==="srd")return
+    origin.report=[]
+    origin.separateSpells=true
     prepareBody(ctx)
+    race.system.description.value=describeParts([origin.race],origin,ctx.level,origin.report)
     ctx.effectCounts=countGrants(origin.effects)
     grantSlots(ctx)
     const spells=[]
@@ -286,6 +290,6 @@ export function grantOriginItems(ctx) {
         spellSource(entry.parts,item,entry)
     }
     originSpells(ctx,spells,key=>newId(key,ids))
-    const flag={...provenance(origin),role:"actor",parent:race._id,notes:[...origin.notes]}
+    const flag={...provenance(origin),role:"actor",parent:race._id,notes:[...origin.notes],report:origin.report}
     actor.flags[moduleId].origin=flag
 }

@@ -15,7 +15,7 @@ function attach(entries,rules){
     return entries.map(entry=>{
         if(entry.status!=="active")return entry
         const parts=rules[entry.ix]
-        if(!parts)return {...entry,note:"Условие применения проверяет мастер"}
+        if(!parts)throw new Error("Нет правила для активной черты "+entry.id)
         return {...entry,...parts}
     })
 }

@@ -1,3 +1,4 @@
+import {statusTitles} from "../origins/coverage.mjs"
 import {paceLabel} from "./tempo.mjs"
 import {body} from "../scene/geometry.mjs"
 import {zoneSvg} from "./replay-zones.mjs"
@@ -11,6 +12,12 @@ import { FoundryActorAdapter } from "../foundry-actor-adapter.mjs"
 import { workerLimit } from "./series.mjs"
 
 const esc=value=>String(value??"").replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;").replaceAll('"',"&quot;")
+function originReport(profile){
+    if(!profile?.report?.length)return ""
+    const rows=profile.report.map(({name,status,limits})=>
+        `<li><strong>${esc(name)}</strong> · ${esc(statusTitles[status])}${limits?.length?" · "+esc(limits.join(" ")):""}</li>`)
+    return `<details data-origin-report><summary>Происхождение и черты · что учитывается</summary><ul>${rows.join("")}</ul></details>`
+}
 const option=(id,label,value)=>`<option value="${esc(id)}" ${String(value)===String(id)?"selected":""}>${esc(label)}</option>`
 const button=(action,label,disabled=false,extra="")=>`<button type="button" class="ttg-button ttg-button--secondary" data-action="${action}" ${extra} ${disabled?"disabled":""}>${label}</button>`
 const list=(rows,value)=>rows.map(row=>option(row.id,row.label,value)).join("")
@@ -273,6 +280,7 @@ export class EncounterTools {
             <details><summary>Изменить сборку · ${choices.length} решений · Оружие — ${esc(kitLabel)}</summary>
                 <div class="ttg-hero-choices">${choices.map(d=>`<label>${esc(d.label)}<select data-hero-choice="${esc(d.id)}">${list(d.options,d.value)}</select></label>`).join("")}</div>
             </details>
+            ${originReport(this.actor?.flags?.["rebreya-gen"]?.origin)}
             ${(this.actor?.flags?.["rebreya-gen"]?.origin?.notes??[]).map(note=>`<div class="ttg-hint">${esc(note)}</div>`).join("")}
             ${c?`<div data-hero-preview class="ttg-scene-line"><strong>${esc(c.name)}</strong> · КД ${c.AC} · ${c.maxHP} хитов · доступно действий ${c.actions.filter(a=>a.executable).length}
                 ${button("add-hero","В группу")}
