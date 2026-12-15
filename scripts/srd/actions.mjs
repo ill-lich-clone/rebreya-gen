@@ -177,8 +177,8 @@ function resolveSave(ctx, targets) {
         const squeeze=hand?.held?.target===target && !hand.held.removed
         if(hand?.held && !squeeze)detach(ctx,hand.held)
         const disadvantage=spellSaveDisadvantage(key,target)
-        const success = save(ctx, target, rule.ability, action.saveDC, { disadvantage })
         const half = Boolean(action.spellLevel) && key !== "disintegrate" && (!hand || squeeze) || !action.spellLevel && knows(actor, "potent-cantrip")
+        const success = save(ctx, target, rule.ability, action.saveDC, { disadvantage,half:!!action.spellLevel && half })
         const multiplier=key==="befuddlement" ? 1 : !action.spellLevel && half ?
             success ? .5 : 1 : half ? saveMultiplier(ctx,target,success,rule.ability) : success ? 0 : 1
         if (!multiplier && target.srdFeyCharm) feyHarm(ctx,target)
@@ -404,7 +404,7 @@ export function zoneTrigger(ctx, entry, target, phase) {
     if (!rule.dice) return
     const noSave=key==="wall-of-fire" && phase!=="cast"
     const shapechanger=key==="moonbeam" && hasShapechanger(target)
-    const saved=!noSave && save(ctx,target,rule.ability,ctx.action.saveDC,{disadvantage:!!shapechanger,ignoreCover:!!entry.zone.band})
+    const saved=!noSave && save(ctx,target,rule.ability,ctx.action.saveDC,{disadvantage:!!shapechanger,ignoreCover:!!entry.zone.band,half:true})
     if (shapechanger && !saved) revertShape(ctx,entry,target)
     const multiplier=noSave ? 1 : saveMultiplier(ctx,target,saved,rule.ability)
     const amount=ctx.initialZoneRoll ?? (multiplier ? spellAmount(ctx,dice(ctx),rule.damage,target) : 0)

@@ -3,9 +3,13 @@ import {active,canReact,canSee,nearby,srdCanTarget,takeReaction} from "../srd/co
 import {charged,expend,originRule} from "./rules.mjs"
 import {changeDoor,travelStep} from "../combat/scene-combat.mjs"
 
-export function rememberDefenders(state,a){
+export function rememberDefenders(state,a,distance){
     const r=a.srd?.origins?.rules
     if(r?.["vigilant-guardian"])(state.originSentinels??=new Set()).add(a)
+    if(r?.["shield-cover"]){
+        ;(state.shieldBearers??=new Set()).add(a)
+        state.shieldDistance??=distance
+    }
     if(r?.["mage-slayer"])state.mageSlayers=true
     if(r?.solidarity)(state.originDefenders??=new Set()).add(a)
     if(r?.interception)(state.originInterceptors??=new Set()).add(a)

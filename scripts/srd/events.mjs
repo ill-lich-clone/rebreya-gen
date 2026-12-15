@@ -1,3 +1,4 @@
+import {shieldBonus} from "../origins/shields.mjs"
 import {hunterHit,hunterTurn,expertHit} from "../origins/hunt.mjs"
 import {rally} from "../origins/aid.mjs"
 import {guardWings,intercept} from "../origins/intervention.mjs"
@@ -423,7 +424,7 @@ function afterDamage(ctx, { target, damage: value, action, parts }) {
             if (!counter(next,action,slot)) {
                 prepareSaves(next,[actor])
                 prepareDamage(next,[actor])
-                const multiplier=saveMultiplier(next,actor,save(next,actor,"dex"),"dex")
+                const multiplier=saveMultiplier(next,actor,save(next,actor,"dex",undefined,{half:true}),"dex")
                 if (multiplier) damage(next,actor,spellAmount(next,(slot+1)+"d10","fire",actor),"fire",multiplier)
                 finishDamage(next)
             }
@@ -443,6 +444,7 @@ function savingThrow(ctx, phase, details) {
     const { actor, roller } = ctx
     if (phase === "save") {
         let value = ctx.state.originSongs?.size ? -deathSong(ctx) : 0
+        if(ability==="dex" && actor.srd?.origins)value+=shieldBonus(ctx,actor)
         if (effect(actor, "bane")) value -= roller.die(4)
         if (effect(actor, "slow") && ability === "dex") value -= 2
         return value

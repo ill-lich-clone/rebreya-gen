@@ -17,7 +17,7 @@ export function prepareGuards(state, distance) {
         }
         if (actor.srd?.wards?.catchAttack) (state.catchingShields??=[]).push(actor)
         rememberAuras(state,actor)
-        if(actor.srd?.origins)rememberDefenders(state,actor)
+        if(actor.srd?.origins)rememberDefenders(state,actor,distance)
         if (!knows(actor,"tranquility") || effect(actor,"sanctuary")) continue
         const action = { id:"tranquility", tags:["feature"], saveDC:8 + mod(actor,"wis") + actor.proficiencyBonus }
         attach({state,actor,action},actor,{key:"sanctuary",remaining:14400})

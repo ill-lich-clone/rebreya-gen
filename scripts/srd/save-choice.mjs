@@ -69,7 +69,7 @@ export function prepareSaves(ctx,targets) {
 
 export function saveMultiplier(ctx,target,success,ability) {
     if (success && ctx.castSaves?.sculpt?.has(target.id)) return 0
-    const evasion=ability==="dex" && target.srd?.evasion
+    const evasion=ability==="dex" && (target.srd?.evasion || ctx.raisedShield===target)
     return success ? evasion ? 0 : .5 : evasion ? .5 : 1
 }
 

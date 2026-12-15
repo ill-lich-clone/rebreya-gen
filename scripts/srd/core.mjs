@@ -1,3 +1,4 @@
+import {raiseShield} from "../origins/shields.mjs"
 import {breakSpell} from "../origins/casters.mjs"
 import {bastion} from "../origins/giants.mjs"
 import {rememberSpellAuras,windDeaf} from "../origins/auras.mjs"
@@ -338,12 +339,14 @@ export function save(ctx, target, ability, dc = ctx.action?.saveDC, options = {}
     const { sim, state, actor, roller, action } = ctx
     const mode = sim.saveRollMode(target,ability,state,target.srd?.monster?.sureFooted && !options.action ?
         {...options,action} : options)
+    if(ctx.raisedShield)delete ctx.raisedShield
     const choices=ctx.castSaves
     if (choices?.heightened===target.id) {
         if (state.options.useAdvantage!==false) mode.disadvantage = true
         choices.heightened=null
     }
     if (choices?.sculpt?.has(target.id) || choices?.turn===state.srdTurn && choices?.careful?.has(target.id)) return true
+    if(ability==="dex" && options.half && target.srd?.origins && raiseShield(ctx,target))ctx.raisedShield=target
     const event = (phase, extra) => ctx.event({ ...ctx, actor: target }, phase, { mode, ability, action, caster:actor, dc, ...extra })
     if (mode.autoFail) return !!target.srd?.monster?.legendaryResistance && event("saveFailed")
     event("saveMode")
@@ -661,7 +664,7 @@ function threatenedAllies(ctx,target) {
     }
 }
 
-export function push(ctx,target,feet,{vector,optional=false,followStep}={}) {
+export function push(ctx,target,feet,{vector,optional=false,followStep,onBlocked,provoke=false}={}) {
     const {actor,state,sim}=ctx
     if (target.srdIsolated || target.dead || !actor.position || !target.position || target===actor) return
     if(feet>=5 && target.srd?.origins && bastion(ctx,target))return
@@ -675,11 +678,16 @@ export function push(ctx,target,feet,{vector,optional=false,followStep}={}) {
         feet=plateDistance(ctx,target,grid,feet,vector,avoid,followStep)
         if (!(feet>0)) return
     }
-    const travel=state.world?.forcedMovement?.(target,state.combatants)
+    let travel=state.world?.forcedMovement?.(target,state.combatants)
     for (const {position,cost} of forcedSteps(grid,target.position,vector,feet)) {
-        if (travel && !travel(position) || avoid && avoid(position)) break
-        if (!travel && state.world && state.world.canPlace?.(target,position,state.combatants)===false) break
+        if (avoid && avoid(position)) break
+        if (travel ? !travel(position) : state.world?.canPlace?.(target,position,state.combatants)===false){
+            if(!onBlocked?.(position,grid,feet))break
+            travel=state.world?.forcedMovement?.(target,state.combatants)
+            if(!travel?.(position))break
+        }
         if (followStep && !followStep(position)) break
+        if(provoke && sim.resolveOpportunityAttacks(state,target,target.position,position,ctx.roller,ctx.roundStats,false)===false)break
         target.position=position
         sim.moved(state,target,ctx.roller,ctx.roundStats,cost)
         if (target.dead || target.srdIsolated || target.position!==position) break

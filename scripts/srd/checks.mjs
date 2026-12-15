@@ -227,7 +227,7 @@ export function objectContest(ctx,obj,target,{escape=false,shove=false}={}) {
     const other=grip(target,!shove)
     return escape ? contest(ctx,other,hand) : contest(ctx,hand,other)
 }
-export function contest(ctx,left,right) {
+export function contest(ctx,left,right,result) {
     const a=rollCheck(ctx,left.actor,left.ability,left)
     const b=rollCheck(ctx,right.actor,right.ability,right)
     // A tie maintains the status quo. Each side can improve only once.
@@ -243,7 +243,16 @@ export function contest(ctx,left,right) {
     if (a.total>b.total) strokeOfLuck(b,a.total)
     record(ctx,a,b.total+1)
     record(ctx,b,a.total)
+    if(result)result.margin=a.total-b.total
     return a.total>b.total
+}
+export function shoveMargin(ctx,actor,target,bonus=0){
+    const source=grip(actor,false),answer=grip(target,true),result={}
+    source.total+=bonus
+    source.activity="shove"
+    answer.activity="avoid-shove"
+    contest(ctx,source,answer,result)
+    return result.margin
 }
 export function escapeDC(ctx,actor,dc,opponent) {
     const choice=grip(actor,true)

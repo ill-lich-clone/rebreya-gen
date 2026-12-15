@@ -1,3 +1,4 @@
+import {saveMultiplier} from "../srd/save-choice.mjs"
 import {overlaps} from "../srd/elemental-body.mjs"
 import {adjustDamageForTraits} from "../combat/damage-traits.mjs"
 import {active,attach,canReact,damage,nearby,push,save,takeReaction} from "../srd/core.mjs"
@@ -41,7 +42,7 @@ const burst={
             return
         }
         const amount=roller.roll(action.damageFormula)
-        for(const t of ts)damage(ctx,t,amount,"fire",save(ctx,t,"dex")?.5:1)
+        for(const t of ts)damage(ctx,t,amount,"fire",saveMultiplier(ctx,t,save(ctx,t,"dex",undefined,{half:true}),"dex"))
         if(action.actionSlot==="action")ctx.sim.finishAttackAction(ctx)
     }
 }

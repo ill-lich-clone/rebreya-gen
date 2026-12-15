@@ -269,7 +269,7 @@ export function wall(ctx,target) {
                 ctx.sim.moved(state,t,ctx.roller,ctx.roundStats,0)
             }
         } else if (sections) displaceFromWall(ctx,placement,t)
-        if (!stone) damage(ctx,t,value,type,saveMultiplier(ctx,t,save(ctx,t,ability),ability))
+        if (!stone) damage(ctx,t,value,type,saveMultiplier(ctx,t,save(ctx,t,ability,undefined,{half:true}),ability))
     }
     if (sections) return placeStructure(ctx,placement)
     const position = { x: q.x - 0.5, y: q.y - 0.5, levelId: q.levelId, elevation: q.elevation }

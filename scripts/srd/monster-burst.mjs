@@ -15,7 +15,7 @@ function burst(ctx,trait) {
     const rolls=parts.map(p=>({amount:roller.roll(p.formula),type:p.type}))
     for (const victim of targets) {
         if (victim.dead || victim.excluded) continue
-        const saved=save(blast,victim,ability,dc)
+        const saved=save(blast,victim,ability,dc,{half})
         if (kind==="dust-mephit") {
             if (!saved && applyCondition(blast,victim,"blinded"))
                 attach(blast,victim,{key:"dust-burst",condition:"blinded",remaining:10,repeatSave:ability,

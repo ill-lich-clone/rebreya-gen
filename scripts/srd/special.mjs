@@ -32,7 +32,7 @@ function burst(ctx, center, radius, ability, dice, type, select = () => true) {
     const targets=creatures(ctx,center,radius).filter(select)
     const amount=spellAmount(ctx,dice,type,targets)
     for (const t of targets) {
-        const success = save(ctx, t, ability)
+        const success = save(ctx, t, ability,undefined,{half:true})
         damage(ctx,t,amount,type,saveMultiplier(ctx,t,success,ability))
     }
 }
@@ -58,7 +58,7 @@ function storm(ctx, center) {
             const struck=affected.filter(t=>t.team!==ctx.actor.team && t.engaged!==false).slice(0,6)
             const amount=spellAmount(next,"10d6","lightning",struck)
             for (const target of struck) {
-                damage(next,target,amount,"lightning",saveMultiplier(next,target,save(next,target,"dex"),"dex"))
+                damage(next,target,amount,"lightning",saveMultiplier(next,target,save(next,target,"dex",undefined,{half:true}),"dex"))
             }
         } else {
             const type=stage===2 ? "acid" : stage===4 ? "bludgeoning" : "cold"

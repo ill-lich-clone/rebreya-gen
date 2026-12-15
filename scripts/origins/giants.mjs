@@ -1,3 +1,4 @@
+import {saveMultiplier} from "../srd/save-choice.mjs"
 import {active,applyCondition,attach,canReact,canSee,damage,detach,effect,has,mod,nearby,push,save,takeReaction} from "../srd/core.mjs"
 import {originRule,charged,expend} from "./rules.mjs"
 import {control,difficulty,enemies,self} from "./active-common.mjs"
@@ -61,8 +62,8 @@ const legacyPower={
             default:{
                 const n=roller.die(8)+a.proficiencyBonus
                 for(const t of ts){
-                    const safe=save(ctx,t,"dex")
-                    damage(ctx,t,n,"fire",safe?.5:1)
+                    const safe=save(ctx,t,"dex",undefined,{half:true})
+                    damage(ctx,t,n,"fire",saveMultiplier(ctx,t,safe,"dex"))
                     if(!safe)control(ctx,t,"blinded")
                 }
                 sim.finishAttackAction(ctx,ts[0])

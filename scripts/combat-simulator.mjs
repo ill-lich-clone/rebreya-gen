@@ -1,3 +1,4 @@
+import {raiseShield} from "./origins/shields.mjs"
 import {beforeCast,concentrationMode,battleSpell} from "./origins/casters.mjs"
 import {bastion} from "./origins/giants.mjs"
 import {burnUnarmed} from "./origins/genasi.mjs"
@@ -755,7 +756,7 @@ class EncounterSimulator {
         actor.initiative = source.initiative
         state.combatants.push(actor)
         rememberAuras(state,actor)
-        if(actor.srd?.origins)rememberDefenders(state,actor)
+        if(actor.srd?.origins)rememberDefenders(state,actor,distanceBetweenAreasFeet)
         if (state.world) attachWorld(state,actor)
         initializeArrivals(state,[actor])
         this.emit(state,"summon",actor,{sourceId:source.id})
@@ -3427,6 +3428,8 @@ class EncounterSimulator {
             rollMode.disadvantage=true
             rollMode.reasons.push("Под водой")
         }
+        if(actor.srd?.origins && state.turn?.actor===actor && isWeaponAttackAction(action,attackPart))
+            actor.originWeaponTurn=state.srdTurn??0
         if (actor.srd?.berserkerAxe) axeMode(ctx,action,rollMode)
         srdEvent(ctx,"attackMode",{target,action,attackPart,mode:rollMode,sight})
         const noRoll=action.srd?.automaticTail && actor.srdHold?.target===target
@@ -3760,13 +3763,14 @@ class EncounterSimulator {
         const cover = ability==="dex" ? coverBetween(state,actor,target) : 0
         const saveBonus = toNumber(target.saveBonuses[ability], toNumber(target.abilityMods[ability], 0)) + (Number.isFinite(cover)?cover:0) + closeDefense(this,state,actor,target)
         const saveMode = getSaveRollMode(target, ability, state.options)
+        const evasion = ability==="dex" && action.tags.includes("saveHalf") &&
+            (target.srd?.evasion || target.srd?.origins && raiseShield(ctx,target))
         srdEvent(ctx,"saveMode",{ability,mode:saveMode,action,caster:actor})
         const d20 = saveMode.autoFail ? 0 : roller.d20(saveMode)
         const activeBonus = saveMode.autoFail ? {total:0,label:""} : this.rollActiveSaveBonus(state, target, ability, roller)
         const saveRoll = d20 + saveBonus + activeBonus.total
         const failed = (saveMode.autoFail || saveRoll < action.saveDC) &&
             !srdEvent(ctx,"saveFailed",{ability,action,dc:action.saveDC,mode:saveMode,roll:d20,bonus:saveBonus+activeBonus.total})
-        const evasion = target.srd?.evasion && ability==="dex" && action.tags.includes("saveHalf")
         const multiplier = evasion ? (failed ? .5 : 0) : failed ? 1 : .5
         const damageResult = failed || action.tags.includes("saveHalf")
             ? this.finalizeRolledTypedDamage(state, target,
