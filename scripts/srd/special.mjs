@@ -1,3 +1,4 @@
+import {liftHex} from "../origins/hex.mjs"
 import {unbindAxe} from "./cursed-weapons.mjs"
 import {rangedArmor} from "./reaction-items.mjs"
 import {coverBetween} from "../scene/interposition.mjs"
@@ -140,6 +141,7 @@ export function castSpecial(ctx, targets) {
     } else if (key === "goodberry") {
         createBerries(ctx)
     } else if (key === "remove-curse") {
+        if(target.hexes)liftHex(ctx,target)
         delete target.srdMummyRot
         unbindAxe(ctx,target)
         const curse = effect(target, "bestow-curse")

@@ -49,7 +49,9 @@ export const generalRules={
     825:{spells:[spell("hunters-mark","wis",1,1,{slots:true})],effects:[{key:"tracker"}]},832:e("fast-reload"),
     839:elementChoices("element","Избранный урон",[...elements,["radiant","Излучение"],["necrotic","Некротическая энергия"],
         ["psychic","Психическая энергия"],["force","Чистая сила"]],damage=>e("element-master",{damage,...pb,pool:"element-master"})),
-    879:e("firearm-master"),886:e("roll-away",{uses:"dex",recovery:"lr"}),891:e("hex-master"),
+    879:e("firearm-master"),886:e("roll-away",{uses:"dex",recovery:"lr"}),891:alternatives("hex","Характеристика Сглаза",
+        [["auto","По цели"],["str","Сила"],["dex","Ловкость"],["con","Телосложение"],["int","Интеллект"],["wis","Мудрость"],["cha","Харизма"]]
+            .map(([stat,name])=>[stat,name,e("hex-master",{stat})])),
     920:e("medium-armor",{maxDex:3}),927:e("absorb",{armor:"heavy",damage:physical,amount:"pb"}),
     933:{effects:[{key:"spell-sniper",...pb},{key:"reduce-cover",steps:1,spells:true}]},
     940:e("charger",{distance:15}),946:e("summon-boost",{hp:"2level",magical:true}),955:e("grapple-bonus"),

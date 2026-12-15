@@ -7,7 +7,7 @@ const abilities=["str","dex","con","int","wis","cha"]
 
 // An attack may be one entry in a mixed multiattack. Only the ability on
 // the actual strike (or its parent, if unspecified) governs enfeeblement.
-function usesStrength(action,part) {
+export function usesStrength(action,part) {
     if (!isWeapon(action) && !isWeapon(part)) return false
     const tags=part?.tags?.some(t=>abilities.includes(t)) ? part.tags : action.tags
     return tags?.includes("str")

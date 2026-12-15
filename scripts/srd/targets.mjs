@@ -223,7 +223,7 @@ function legalTarget(ctx, rule, key, target) {
     if (key==="enthrall" && (!canHear(ctx,target,actor,Infinity) || !canSee(ctx,actor,target) ||
         target.conditionImmunities.includes("charmed") || protectedFromControl(ctx,target,"charmed"))) return false
     if (target.srdMummyRot && (key==="remove-curse" || key==="greater-restoration")) return true
-    if (key === "remove-curse" && !target.srd?.berserkerAxe && !effect(target, "bestow-curse")) return false
+    if (key === "remove-curse" && !target.hexes?.some(e=>!e.master) && !target.srd?.berserkerAxe && !effect(target, "bestow-curse")) return false
     if (key==="contagion" && !susceptible(target)) return false
     if (key === "calm-emotions" && !has(target, "charmed") && !has(target, "frightened")) return false
     if (drowning(target) && (rule.family==="heal" || key==="healers-kit" || key==="spare-the-dying")) return false

@@ -1,3 +1,5 @@
+import {empoweredHex,hexDuration,hexEffect,hexPerception,moveHex,moveHexChoice,releaseHex,startHex} from "./origins/hex.mjs"
+import {usesStrength} from "./srd/protection.mjs"
 import {acidStrike,consumeMark} from "./origins/element-master.mjs"
 import {tradeSneak} from "./srd/events.mjs"
 import {brawlBoundary,canCut,tendonHit,treatWound,wildStrike} from "./origins/maneuvers.mjs"
@@ -841,7 +843,8 @@ class EncounterSimulator {
     perception(listener,source,options) {
         let distracted=false,enhanced=false
         const world=worldFor(listener)
-        const base=listener.passivePerception ?? 10+(listener.srd?.skills?.prc?.total ?? listener.abilityMods.wis ?? 0)
+        const base=(listener.passivePerception ?? 10+(listener.srd?.skills?.prc?.total ?? listener.abilityMods.wis ?? 0))-
+            (listener.hexes?hexPerception(listener):0)
         if (options?.useAdvantage===false) return base
         if (listener.srdEffects) for (const e of listener.srdEffects) {
             if (e.removed) continue
@@ -862,15 +865,15 @@ class EncounterSimulator {
         return base+(seen||heard||smell||enhanced ? 5 : 0)-(penalty?5:0)
     }
 
-    tryHide(state,actor,roller,allowAction=false) {
+    tryHide(state,actor,roller,allowAction=false,against=null) {
         if (!this.canAct(actor)) return false
         const quick=hasHasteAction(actor)
         const bonus=!quick && !actor.bonusSpent && (knows(actor,"cunning-action") || actor.srd?.monster?.nimbleEscape ||
             knows(actor,"natures-veil") || originRule(actor,"respite") || actor.srd?.monster?.shadowStealth &&
                 ["dim","dark","magicalDarkness"].includes(state.world?.illumination(actor)))
         const natural=(knows(actor,"naturally-stealthy") || originRule(actor,"mask-of-wild") || originRule(actor,"skulker") || actor.originCamouflage) && state.world?.canHideFrom
-        if (!quick && !bonus && !(allowAction && natural && hasActionAvailable(actor))) return false
-        const opponents=this.aliveTeam(state,opposingTeam(actor.team))
+        if (!against && !quick && !bonus && !(allowAction && natural && hasActionAvailable(actor))) return false
+        const opponents=against?[against]:this.aliveTeam(state,opposingTeam(actor.team))
         const canHide=()=>opponents.every(t=>natural ? state.world.canHideFrom(t,actor) : !visible(state,t,actor))
         if (!opponents.length || !canHide()) return false
         const ctx={sim:this,state,actor,roller}
@@ -879,9 +882,9 @@ class EncounterSimulator {
         const dc=Math.max(...opponents.map(t=>this.perception(t,actor,state.options)))
         const advantage=knows(actor,"supreme-sneak") && (actor.movementSpent || 0)<=actor.speed/2
         actor.endShadows?.()
-        if (quick) actor.hasteSpent=true
-        else if (bonus) actor.bonusSpent=true
-        if ((!quick && !bonus) || limitedActions(actor)) spendTurnAction(actor)
+        if (!against && quick) actor.hasteSpent=true
+        else if (!against && bonus) actor.bonusSpent=true
+        if (!against && ((!quick && !bonus) || limitedActions(actor))) spendTurnAction(actor)
         const stealth=check(ctx,actor,"dex",dc,{skill:"ste",activity:"hide",advantage,
             total:(actor.stealth ?? actor.srd?.skills?.ste?.total ?? actor.abilityMods.dex ?? 0)+veil})
         actor.sneaking=stealth>=dc && canHide()
@@ -1081,6 +1084,7 @@ class EncounterSimulator {
         }
         if((combatant.originCrowned || combatant.originCrown) && hasActionAvailable(combatant))
             crownTurn({sim:this,state,actor:combatant,roller,roundStats},spendTurnAction)
+        if(combatant.concentration?.hex?.afterTurn!=null)moveHex(this,state,combatant)
         const directive=directiveFor(combatant)
         if(state.tendonWounds?.size && hasActionAvailable(combatant) && !directive &&
             treatWound({sim:this,state,actor:combatant,roller,roundStats}))spendTurnAction(combatant)
@@ -2341,6 +2345,7 @@ class EncounterSimulator {
     }
 
     reactionAttack(state,actor,target,destination=null,weaponOnly=false) {
+        if(actor.hexes?.some(e=>e.master && e.stat==="dex" && e.id===target.id))return null
         if(target.mobileTargets && target.gruumsh?.curse!==3 && target.mobileTurn===(state.srdTurn??0) &&
             target.mobileTargets.get(actor)===target.id && !originRule(actor,"sentinel"))return null
         if (!canReact(actor))return null
@@ -2666,6 +2671,10 @@ class EncounterSimulator {
             else if (rescue) return rescue
         }
 
+        if(slot==="bonus" && combatant.concentration?.hex?.afterTurn!=null){
+            const transfer=moveHexChoice(this,state,combatant)
+            if(transfer)return transfer
+        }
         if (slot==="bonus" && (combatant.concentration?.mark || combatant.expertMark)) {
             const transfer=moveMarkChoice(this,state,combatant)
             if (transfer) return transfer
@@ -3015,6 +3024,7 @@ class EncounterSimulator {
             return false
         }
         if (!this.isActionAvailable(action,state.options,actor)) return false
+        if(action.transferHex)return moveHex(this,state,actor,action.transferHex)
         if (action.transferMark) return moveMark(this,state,actor,action)
         let recipients
         const ctx = {sim:this,state,actor,action,roller,roundStats}
@@ -3177,6 +3187,10 @@ class EncounterSimulator {
             concentrationOwnerId: concentrationId ? actor.id : ""
         })
         if (!baseEffect.kind) return
+        if(baseEffect.kind==="hex"){
+            baseEffect.remainingRounds=baseEffect.durationRounds=hexDuration(consumedSpellSlot)
+            if(actor.srd?.origins?.rules["hex-master"])baseEffect.attackDamageParts=[{formula:"1d8",type:"necrotic",magical:true}]
+        }
         if (action.srd?.key==="hunters-mark") {
             const base=consumedSpellSlot>=5 ? 14400 : consumedSpellSlot>=3 ? 4800 : 600
             const duration=action.srd.metamagic==="extended-spell" ? Math.min(14400,2*base) : base
@@ -3221,6 +3235,7 @@ class EncounterSimulator {
                 level: baseEffect.spellLevel,
                 label: baseEffect.label || action.name
             }
+            if(baseEffect.kind==="hex" && targets[0])startHex(state,actor,targets[0],action)
             if (baseEffect.kind==="hunters-mark" && targets[0]) markTarget(state,actor,targets[0],action.range)
         }
         this.log(state, `${actor.name} uses ${action.name}${targets.length ? ` on ${targets.map(target => target.name).join(", ")}` : ""}`)
@@ -3681,6 +3696,8 @@ class EncounterSimulator {
         if (critical && d20===20 && action.srd?.natural20) {
             effectParts.push({formula:String(roller.roll(action.srd.natural20)),type:rageDamageType(action,attackPart)})
         }
+        const maximize=critical && actor.srd?.origins && maximumCritical(actor)
+        const deepHex=actor.concentration?.hex && empoweredHex(ctx,target,effectParts,critical,maximize)
         const extraParts = [...riderParts, ...effectParts, ...powerAttackParts, ...(additional || [])]
         const heat=target.srd?.monster?.heat && !actor.houndOwner && isMeleeAction(action) && !isRangedAttack(action,attackPart) &&
             this.distance(state,actor,target)<=5 && target.srd.monster.heat
@@ -3689,7 +3706,6 @@ class EncounterSimulator {
         const damageSource = extraParts.length
             ? mergeDamageSourceWithRiders(attackPart, action, extraParts)
             : attackPart
-        const maximize=critical && actor.srd?.origins && maximumCritical(actor)
         if(!maximize && !firstPart && (actor.srd?.origins?.rules["holy-path"] || actor.srd?.origins?.rules.gunslinger))
             firstPart=individualReroll(ctx)
         if(maximize)firstPart=null
@@ -3697,6 +3713,11 @@ class EncounterSimulator {
             critical,rollMode.criticalOnHit,firstPart,maximize)
         const rolledParts = this.rollDamageParts(roller, damageSource, action, { actor, critical, firstPart, maximize, enchanted:hitDetails.magical })
         if(actor.srd?.origins && !maximize)improveWeaponDice(ctx,rolledParts[0],critical,firstPart)
+        if(actor.hexes && !maximize && rolledParts[0] && state.options.useAdvantage!==false && usesStrength(action,attackPart) &&
+            actor.hexes.some(e=>e.master && e.stat==="str")){
+            const part=rolledParts[0]
+            part.amount=Math.min(part.amount,roller.roll(part.formula,{critical}))
+        }
         if(actor.srd?.origins && state.options.useResistances!==false && attackPart.tags?.includes("unarmed"))
             burnUnarmed(actor,target,rolledParts[0])
         const fate=attackPart.vorpal && weapon.formula && d20===20 && vorpalFate(target)
@@ -3744,6 +3765,7 @@ class EncounterSimulator {
         if (weapon?.giant) hammerHit(ctx,target,d20===20)
         if (weapon && (weapon.key==="mace-of-disruption" || weapon.key==="mace-of-smiting") &&
             magicInReach(state,actor,target)) maceOutcome(ctx,target,weapon,d20===20)
+        if(deepHex)hexEffect(ctx,target,deepHex,attackTotal)
         if (followUp && (!target.dead || followUp.hitSave.mummyRot)) applyMonsterCondition(ctx,target,followUp)
         if (action.srd?.absorbKill && target.dead && result.total>0) {
             target.srdAbsorbed=actor.id
@@ -3912,7 +3934,7 @@ class EncounterSimulator {
                     {...part} : {...part,type:rageDamageType(action,attackPart)})
             }
             if (effect.attackDamageParts?.length && isEffectTargetMatched(effect, target)) {
-                for (const part of effect.attackDamageParts) parts.push({ ...part })
+                for (const part of effect.attackDamageParts) parts.push(effect.kind==="hex"?{...part,hex:true,magical:true}:{...part})
             }
         }
         return parts
@@ -4569,6 +4591,7 @@ class EncounterSimulator {
         const concentration=caster?.concentration
         const concentrationId = concentration?.id
         if (!concentrationId) return false
+        if(concentration.hex)releaseHex(this,state,caster)
         if (concentration.mark) clearMark(state,caster)
         srdEvent({...state.turn,sim:this,state,actor:caster,
             roller:state.turn?.roller ?? state.roller ?? new DiceRoller(state.rng)},"concentrationEnd",{reason,concentrationId})
@@ -6912,6 +6935,7 @@ function shouldUseEffectAction(combatant, action, enemies = [], allies = [combat
     const effect = action?.effect
     if (!effect?.kind) return false
     if (effect.kind === "misty-step" || isMistyStepAction(action)) return false
+    if(effect.kind==="hex" && combatant.concentration?.hex)return false
     if (effect.kind==="hunters-mark" && combatant.concentration?.mark) return false
     if ((effect.concentration || effect.kind==="rage") && combatant.concentration &&
         (combatant.srdCasting || combatant.srdFollowers?.size &&

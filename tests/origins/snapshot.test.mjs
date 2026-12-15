@@ -870,3 +870,15 @@ run("Взгляд и Мощь исчадия действуют на бойца 
     assert.equal(c.actor.tempHP,7)
     assert.ok(readPreset(JSON.stringify({combatants:[f]}),true))
 })
+
+run("Мастеру проклятий достаточно Сглаза, выбранного в Высшем Чародействе. Выбор характеристики проходит через пресет",async()=>{
+    const initiation=featByHeading.get(1078).id
+    const key="background-feat-"+initiation
+    const id=featByHeading.get(891).id
+    const a=await raw(race.id,{"background-feat":initiation,[key+"-faction"]:"black",
+        [key+"-spell-1"]:"hex",[key+"-spell-2"]:"false-life","improvement-4":id,["improvement-4-"+id+"-hex"]:"cha"},"wizard",4)
+    const fighter=importHero(a)
+    assert.equal(fighter.srd.origins.rules["hex-master"]?.[0]?.stat,"cha")
+    assert.ok(fighter.actions.some(a=>a.effect?.kind==="hex"))
+    assert.ok(readPreset(JSON.stringify({combatants:[fighter]}),true))
+})

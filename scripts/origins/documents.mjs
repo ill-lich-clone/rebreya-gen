@@ -2,7 +2,7 @@ import {trainedCapacity,countGrants} from "./capacity.mjs"
 import {chooseFeats} from "./eligibility.mjs"
 import {applyGrants,proficiencyGroups} from "./grants.mjs"
 import {proficiency} from "./selection.mjs"
-import {originSpells} from "./spell-grants.mjs"
+import {chooseGrantedSpells,originSpells} from "./spell-grants.mjs"
 
 const moduleId="rebreya-gen"
 const mod=score=>Math.floor((score-10)/2)
@@ -82,8 +82,9 @@ function refresh(ctx,at){
     s.armor=[...traits.armorProf.value]
     s.spellcasting=classSpells.has(classId) || (at>=2 && ["paladin","ranger"].includes(classId))
     s.prepares=s.spellcasting && canPrepare.has(classId)
-    const granted=[...origin.parts,...s.feats.flatMap(f=>f.parts)].flatMap(p=>p.spells??[]).filter(g=>g.at<=at)
+    const granted=[...origin.parts,...s.feats.flatMap(f=>f.parts)].flatMap(p=>p.spells??[]).filter(g=>(g.at??1)<=at)
     s.spells=granted.map(g=>g.id)
+    for(const entry of s.feats)for(const g of entry.chosenSpells??[])if(g && (g.at??1)<=at)s.spells.push(g.id)
     s.magic=s.spellcasting || classId==="warlock" || !!s.spells.length || s.feats.some(f=>f.parts.some(p=>p.spellChoice||p.spellChoices))
     const spellIds=ctx.initialSpells.filter(i=>i.system.level<=Math.ceil(at/2)).map(i=>i.system.identifier)
     if(s.spellcasting||classId==="warlock")s.spells.push(...spellIds)
@@ -107,6 +108,7 @@ export function applyOrigin(ctx,scores,skillLabels) {
     ctx.acceptFeat=entry=>{
         for(const id of columns)actor.system.abilities[id].value=ctx.state.abilities[id]
         merge(ctx,entry.parts,entry.key,entry)
+        chooseGrantedSpells(ctx,entry)
     }
 }
 

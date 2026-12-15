@@ -65,21 +65,42 @@ export function includeExtended(ctx){
     for(const [id,alternate] of Object.entries(aliases))if(ctx.origin?.extended?.delete(id))ctx.origin.extended.add(alternate)
 }
 
+const spellQuestions=parts=>parts.flatMap(p=>p.spellChoices??(p.spellChoice?[p.spellChoice]:[]))
+function selectGrant(ctx,grants,path,name,q,i){
+    const pool=selectedSpells(ctx.catalog,q).filter(x=>!grants.some(g=>g.id===x.system.identifier))
+    if(!pool.length){
+        ctx.origin.notes.add(name+" · в SRD нет доступного заклинания")
+        return
+    }
+    const id=ctx.pick(path+"-spell-"+i,name+" · "+(q.level?"заклинание "+q.level+" круга":"заговор"),ids(pool))
+    return {...q,id,ability:q.ability??"choose",uses:q.level?1:0,slots:q.slots??true}
+}
+
+// A later feat can require the spell selected in an earlier slot. Ask once,
+// before building the next pool, and reuse the same choice for the item.
+export function chooseGrantedSpells(ctx,entry){
+    const questions=spellQuestions(entry.parts)
+    if(!questions.length)return
+    const grants=entry.parts.flatMap(p=>p.spells??[]).filter(g=>(g.at??1)<=ctx.level)
+    entry.chosenSpells=[]
+    for(const [i,q] of questions.entries()){
+        const picked=selectGrant(ctx,grants,entry.key,entry.parts[0].name,q,i)
+        entry.chosenSpells.push(picked)
+        if(picked)grants.push(picked)
+    }
+}
+
 export function originSpells(ctx,sources,makeId){
     const {actor,level,catalog,pick,origin}=ctx
     for(const {parts,parent,entry} of sources){
         const grants=parts.flatMap(p=>p.spells??[]).filter(g=>(g.at??1)<=level)
-        const questions=parts.flatMap(p=>p.spellChoices??(p.spellChoice?[p.spellChoice]:[]))
+        const questions=spellQuestions(parts)
         if(entry)faithSpells(ctx,entry,grants,questions)
         const path=entry?.key??origin.id
         for(const [i,q] of questions.entries()){
-            const pool=selectedSpells(catalog,q).filter(x=>!grants.some(g=>g.id===x.system.identifier))
-            if(!pool.length){
-                origin.notes.add(parent.name+" · в SRD нет доступного заклинания")
-                continue
-            }
-            const id=pick(path+"-spell-"+i,parent.name+" · "+(q.level?"заклинание "+q.level+" круга":"заговор"),ids(pool))
-            grants.push({...q,id,ability:q.ability??"choose",uses:q.level?1:0,slots:q.slots??true})
+            const picked=i<(entry?.chosenSpells?.length??0)?entry.chosenSpells[i]:
+                selectGrant(ctx,grants,path,parent.name,q,i)
+            if(picked)grants.push(picked)
         }
         if(!grants.length)continue
         let chosen=entry?.ability

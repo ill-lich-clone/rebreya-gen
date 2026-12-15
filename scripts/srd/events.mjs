@@ -1,3 +1,4 @@
+import {moveHex} from "../origins/hex.mjs"
 import {consumeMark,elementalHit} from "../origins/element-master.mjs"
 import {brawlBoundary} from "../origins/maneuvers.mjs"
 import {flankBoundary} from "../origins/flanking.mjs"
@@ -198,6 +199,8 @@ function mode(ctx, phase, { target, action, attackPart, mode, ability, caster, r
 export function attackEffectMode(ctx,target,mode,{consume,sight,repeat=false}={}) {
     const {actor,state}=ctx
     if (!repeat) {
+        const opening=effect(target,"hex-opening")
+        if(opening){mode.advantage=true;consume?.(ctx,opening)}
         const bolt=effect(target,"guiding-bolt")
         const strike=effect(target,"true-strike")
         if (bolt) {
@@ -868,7 +871,11 @@ export function srdEvent(ctx, phase, details = {}) {
         if (actor.dead && state.srdWaitingSpace?.size) updateSummons(ctx,actor)
         if (actor.srdCharmed || actor.srdFeyCharm || actor.srd?.monster?.horror) feyDrop(ctx)
         if (actor.srd?.monster?.burst || actor.srdEffects?.length) monsterDrop({...ctx,event:srdEvent})
-        if (state.huntersMarks && actor.currentHP<=0) markDropped(state,actor)
+        if (state.huntersMarks && actor.currentHP<=0){
+            markDropped(state,actor)
+            const owner=state.turn?.actor
+            if(owner?.concentration?.hex?.targetId===actor.id)moveHex(ctx.sim,state,owner)
+        }
         if ((actor.flying || actor.srdClimbing) && !actor.dead) checkFlight({...ctx,event:srdEvent,roundStats:ctx.roundStats ?? ctx.sim.createRoundStats(state)},actor)
         if (actor.srdBonds?.size) checkBonds(ctx)
         syncControl(state)
