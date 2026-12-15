@@ -26,6 +26,9 @@ import {challenge,exposeCover,oath,sacredWeapon,weavePayment} from "./origins/oa
 import {balance} from "./origins/moons.mjs"
 import {returnSummon} from "./origins/summoner.mjs"
 import {extendMagic,strongSlot} from "./origins/spellcraft.mjs"
+import {flameRoll,afterFlame} from "./origins/heat.mjs"
+import {arrows,bulkyStrike,scatter,volley} from "./origins/salvo.mjs"
+import {canRepeat,gunReady,magazineTurn,shotFired} from "./origins/reload.mjs"
 import {diveRoll} from "./origins/dive.mjs"
 import {attemptedGrip,vineReach,vineStrike} from "./origins/grip.mjs"
 import {gruumshTurn} from "./origins/gruumsh.mjs"
@@ -1115,6 +1118,8 @@ class EncounterSimulator {
             crownTurn({sim:this,state,actor:combatant,roller,roundStats},spendTurnAction)
         if(combatant.concentration?.hex?.afterTurn!=null)moveHex(this,state,combatant)
         const directive=directiveFor(combatant)
+        if(combatant.srd?.magazines && !directive && hasActionAvailable(combatant))
+            magazineTurn({sim:this,state,actor:combatant,roller,roundStats})
         if(state.tendonWounds?.size && hasActionAvailable(combatant) && !directive &&
             treatWound({sim:this,state,actor:combatant,roller,roundStats}))spendTurnAction(combatant)
         if ((combatant.srdEffects?.length || state.originTethers?.size) && hasActionAvailable(combatant) &&
@@ -3404,6 +3409,7 @@ class EncounterSimulator {
                 [aimed] : this.chooseTargets(state, actor, action)
             for (let index = 0; index < attacks.length; index += 1) {
                 if (!this.canAct(actor) || this.getWinner(state)) break
+                if(index && action.srd?.magazine!=null && !canRepeat({sim:this,state,actor,action,roller,roundStats}))break
                 if (index && lostAlterWeapon(actor,action)) {
                     // Retaliation can break concentration between blows. The
                     // remaining attacks are still part of the paid action.
@@ -3420,6 +3426,8 @@ class EncounterSimulator {
                     target = targets[index % Math.max(1, targets.length)]
                 }
                 if (!target) break
+                if(actor.originAim && actor.srd?.origins?.rules.multishot &&
+                    arrows({sim:this,state,actor,action,roller,roundStats},target,attack,index+1===attacks.length))continue
                 this.resolveAttackDamage(state, actor, target, action, roller, roundStats, attack, null, null, index+1===attacks.length)
             }
             return
@@ -3434,18 +3442,29 @@ class EncounterSimulator {
         const selected = this.chooseTargets(state, actor, action,action.srd?.bomb?{onPlacement:p=>{
             if(p.center)center=pointPosition(p.center,state.world?.grid??{type:1,feet:5})
         }}:undefined)
-        const targets = action.srd?.bomb?selected:guardSpell({sim:this,state,actor,action,roller,roundStats,event:srdEvent},selected)
+        let targets = action.srd?.bomb?selected:guardSpell({sim:this,state,actor,action,roller,roundStats,event:srdEvent},selected)
         if (!targets.length) return
 
         if (action.tags.includes("spell")) for (const target of targets) interruptMemory({sim:this,state,action},target)
         if (action.type === "save") {
-            const rolledParts=reduceDamageRoll({sim:this,state,actor,roller},targets,this.rollDamageParts(roller,action,action,{actor}))
+            const spray=action.srd?.volley && action.srd.magazine!=null &&
+                volley({sim:this,state,actor,action,roller,roundStats},targets,recordResourceUse)
+            if(spray){
+                targets=spray.targets
+                if(!targets.length)return
+            }
+            const stream=action.srd?.stream && {sim:this,state,actor,action,roller,roundStats,event:srdEvent}
+            const heat=stream && flameRoll(stream,recordResourceUse)
+            if(stream && !heat)return
+            const rolledParts=reduceDamageRoll({sim:this,state,actor,roller},targets,heat?.parts??this.rollDamageParts(roller,action,action,{actor}))
+            if(spray?.half)for(const p of rolledParts)p.amount=Math.floor(p.amount/2)
             this.logDamageRoll(state, actor, action, rolledParts, targets)
             const bomb=action.srd?.bomb
             const ctx=bomb && {sim:this,state,actor,action,roller,roundStats,event:srdEvent}
             if(bomb?.group===4)glueField(ctx,center??targets[0].position)
             for (const target of targets) this.resolveSaveDamage(state, actor, target, action, roller, roundStats, rolledParts,center)
-            if(bomb)this.finishAttackAction(ctx,targets.find(t=>t.team!==actor.team && !t.dead && t.currentHP>0))
+            if(heat)afterFlame(stream,heat)
+            if(bomb || stream)this.finishAttackAction(ctx || stream,targets.find(t=>t.team!==actor.team && !t.dead && t.currentHP>0))
             if (action.srd?.wingAttack) wingLift({sim:this,state,actor,roller,roundStats},getMovementCells,allowedFearStep)
             return
         }
@@ -3570,8 +3589,10 @@ class EncounterSimulator {
             objectMoved(ctx,ctx.landedProjectile)
         }
         if (action.srd?.ammunition) {
+            if(action.srd.magazine!=null && !gunReady(actor,action))return false
             const shot=this.payProjectile(ctx,target)
             if (!shot) return false
+            if(action.srd.magazine!=null)attackPart=shotFired(ctx,attackPart)
             attackPart=shotPart(attackPart,shot)
         }
         if (action.srd) attackPart=monsterStrike(actor,action,attackPart)
@@ -3722,6 +3743,7 @@ class EncounterSimulator {
         const attackBonusLabel = describeAttackBonus(baseAttackBonus, powerAttackPenalty, activeAttackBonus.label)
         this.log(state, `[attack] ${actor.name} -> ${target.name} (${attackPart.name ?? action.name}): d20 ${d20Label} ${attackBonusLabel} = ${attackTotal} vs AC ${getArmorClass(target,cover)} => ${critical ? "crit" : hit ? "hit" : "miss"}${rollModeLabel}`)
 
+        if(action.srd?.magazine!=null && action.tags.includes("scatter"))scatter(ctx,target,attackPart,d20,attackTotal,threshold)
         if(action.srd?.mastery==="axe" && !ranged)wideHit(ctx,target,attackPart,attackTotal,d20,threshold)
         if (!hit) {
             if(target.fireBrand)consumeMark(ctx,target,"fireBrand")
@@ -4041,6 +4063,7 @@ class EncounterSimulator {
         const saveMode = getSaveRollMode(target, ability, state.options)
         const evasion = ability==="dex" && action.tags.includes("saveHalf") &&
             (target.srd?.evasion || target.srd?.origins && raiseShield(ctx,target))
+        if(action.srd?.stream && state.options.useAdvantage && originRule(actor,"fire-stream"))saveMode.disadvantage=true
         srdEvent(ctx,"saveMode",{ability,mode:saveMode,action,caster:actor})
         const d20 = saveMode.autoFail ? 0 : roller.d20(saveMode)
         const activeBonus = saveMode.autoFail ? {total:0,label:""} : this.rollActiveSaveBonus(state, target, ability, roller)
@@ -5521,6 +5544,7 @@ function getEffectiveAttacks(actor, action) {
     const requiredWeaponAttacks = Math.max(0, ...effects.map(effect => effect.extraWeaponAttacks || 0))
     if (actor?.srdPossessed) return [base[0]]
     while (attacks.length < requiredWeaponAttacks) attacks.push({ ...weaponTemplate })
+    if(action.srd?.magazine!=null)return bulkyStrike(actor,action,attacks)
 
     return attacks
 }
@@ -6562,6 +6586,9 @@ function actionAvailable(action, options, actor = null, familiarOrder = false, c
         return part && actionAvailable(part,options,actor,familiarOrder,component)
     })) return false
     if (actor?.srdFamiliarOf && !familiarOrder && action.type==="attack") return false
+    if(action?.srd?.emptyFallback && actor?.srd?.magazines?.some(g=>!actor.srdDropped?.has(g.id) &&
+        !g.spent && !g.jammed && actor.pools[g.key]>=g.cost && (!g.payload || g.payload[0])))return false
+    if(actor && action?.srd?.magazine!=null && !gunReady(actor,action))return false
     if (action?.srd?.ammunition && shotsLeft(actor,action)<1) return false
     if (!component && limitedActions(actor) && actor.turnSpellCast && (actor.bonusSpent || !hasActionAvailable(actor))) return false
     if (action?.actionSlot==="bonus" && (actor?.bonusSpent || actor?.originBonuses && repeatedBonus(actor,action))) return false

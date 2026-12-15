@@ -1,3 +1,4 @@
+import {validMagazines} from "../origins/arsenal.mjs"
 import {validOriginAction} from "../origins/actions.mjs"
 import {toggledGear,validMobility} from "../srd/mobility-gear.mjs"
 import {validOrigins} from "../origins/registry.mjs"
@@ -71,7 +72,7 @@ export function readPreset(raw,isGM) {
     }
     const row=entry=>{
         requireData((entry.team==null || ["party","enemy","neutral"].includes(entry.team)) &&
-            validOrigins(entry) && validResistanceArmor(entry.srd?.wards?.resistanceArmor) &&
+            validOrigins(entry) && validMagazines(entry) && validResistanceArmor(entry.srd?.wards?.resistanceArmor) &&
             validKnown(entry.srd?.seenBeasts) && validPassword(entry.srd?.spokenPassword) && records(entry.actions??[]) && (entry.position==null || point(entry.position)))
         for(const action of entry.actions??[]) {
             requireData(records(action.attacks??[]) && validFixedSummon(action) && validItemSummon(action))

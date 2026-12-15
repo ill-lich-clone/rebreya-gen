@@ -69,3 +69,22 @@ test("Урон пустой карточки берётся из заряжен�
     assert.equal(hit.damageType,"fire")
     assert.equal(doc.system.damage.base.number,undefined)
 })
+
+test("Состав магазина сохраняет порядок разных формул, повтор использует исходную последовательность",()=>{
+    const ammo=(formula,type)=>({flags:{"rebreya-main":{ammunition:{kind:"handCannon",damageModifiers:[{formula,type}]}}}})
+    const doc=gear(["lchFirearmAmmunition"],{reload:"Безмагазинное 2",ammunition:"Ракетный выстрел"})
+    doc.system.type.baseItem="ruchnitsa"
+    doc.system.damage={base:{types:[]}}
+    doc.flags["rebreya-main"].firearmAmmoState={schemaVersion:2,current:2,rounds:["one","two"],
+        sources:{one:ammo("2d6","piercing"),two:ammo("3d6","fire")}}
+    const c=equipped([doc]),hp=c.target.currentHP
+    const a=c.get(doc.id)
+    c.roller.die=s=>s===20?15:3
+    c.target.position={x:3,y:1}
+    c.attack(a)
+    assert.equal(hp-c.target.currentHP,6)
+    c.attack(a)
+    assert.equal(hp-c.target.currentHP,15)
+    assert.equal(a.damageFormula,"2d6")
+    assert.deepEqual(doc.flags["rebreya-main"].firearmAmmoState.rounds,["one","two"])
+})

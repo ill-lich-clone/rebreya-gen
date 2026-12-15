@@ -14,6 +14,7 @@ export function coverBetween(state,source,target) {
     let cover=state?.world?.cover?.(source,target) ?? handCover(source,target)
     if(cover<2 && source!==target && state?.shieldBearers && shieldCover(state,target))cover=2
     if(cover<2 && source!==target && state?.srdZones?.some(e=>e.zone.halfCover && inside(state,e,target)))cover=2
+    if(target?.coveringFire && source!==target)cover=cover<2?2:cover<5?5:Infinity
     if(target?.originShell?.trait.cover && source!==target)cover=Math.max(cover,target.originShell.trait.ac)
     if(target?.originWrit && source!==target){
         const modifier=writAura(target)

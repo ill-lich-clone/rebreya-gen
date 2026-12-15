@@ -149,6 +149,11 @@ export function projectOrigins(doc,hero,race,items,Action){
         const variants=spellModes(hero,item,action,Action)
         return modify?variants.flatMap(a=>spellModifiers(hero,item,a,Action)):variants
     })
+    if(originRule(hero,"multishot")){
+        const bows=new Set(items.filter(i=>i.type==="weapon" && i.system?.ammunition?.type==="arrow").map(itemId))
+        for(const a of hero.actions)if(bows.has(a.sourceId) && a.type==="attack" && a.tags.includes("rwak"))
+            a.srd={...a.srd,arrows:true}
+    }
     armaments(hero,items,Action)
     if(originRule(hero,"spell-sniper"))hero.actions=hero.actions.map(a=>{
         if(!a.tags.includes("spell") || a.isAoE || a.range<=5 || a.srd?.selfOnly || a.tags.includes("self"))return a

@@ -1,4 +1,4 @@
-import {takesPayload,payloadFor,isVolley} from "./origins/arsenal.mjs"
+import {takesPayload,payloadFor,isVolley,bindMagazines} from "./origins/arsenal.mjs"
 import {chompSource} from "./combat/swallow-origin.mjs"
 import {glarePower,mummySequence} from "./combat/mummy-origin.mjs"
 import {duergarWeapon} from "./combat/duergar.mjs"
@@ -208,6 +208,14 @@ class FoundryActorAdapter {
         const rank=actor.flags?.["rebreya-main"]?.rank ?? actor.flags?.["rebreya-gen"]?.rank
         if(fighter.srd && Number.isSafeInteger(rank) && rank>=0)fighter.srd.rank=rank
         if(origins)prepareOrigins(actor,fighter,items,CombatActionModel,origins)
+        if(fighter.actions.some(a=>a.tags.includes("firearm"))){
+            bindMagazines(fighter,items,CombatActionModel)
+            if(fighter.srd?.magazines && !fighter.actions.some(a=>a.type==="attack" && a.actionSlot==="action" &&
+                a.tags.includes("mwak") && !a.disabled)){
+                const fallback=unarmedStrike(context,getExtraAttackCount(actor,context))
+                fighter.actions.push(new CombatActionModel({...fallback,srd:{emptyFallback:true}}))
+            }
+        }
         if (context.paladin.level && fighter.actions.some(a=>a.effect?.kind==="lay-on-hands" && !a.srd?.key))
             fighter.warnings.push("Наложение рук — упрощённое лечение по уровню паладина. Без карточки умения весь запас доступен за одно применение.")
         if (fighter.srd?.kind==="ooze" && fighter.actions.some(a=>a.srd?.split)) fighter.srd.split=true
