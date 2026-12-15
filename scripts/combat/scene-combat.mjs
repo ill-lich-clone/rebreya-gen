@@ -1,3 +1,4 @@
+import {concealedSteps,endPassage} from "../origins/shade.mjs"
 import {startCharge} from "../origins/rush.mjs"
 import {duelMove} from "../origins/compulsion.mjs"
 import {getTacticalIntelligence,usesDirectTactics} from "./tactics.mjs"
@@ -330,7 +331,7 @@ function followGrip(sim,state,holder,next,{target,reach=5,whelm},first,firstPoin
     return nearby({sim,state},actor,target,reach) ? at : null
 }
 
-export function travelStep(sim,state,actor,step,roller,stats,left,destination,voluntary) {
+export function travelStep(sim,state,actor,step,roller,stats,left,destination,voluntary,passage) {
     if (actor.srdGlobe) return false
     const {x,y,levelId,elevation}=step
     const next={x,y,levelId,elevation}
@@ -378,6 +379,7 @@ export function travelStep(sim,state,actor,step,roller,stats,left,destination,vo
     }
     if (charge) chargeStep(state,actor,origin,next,movedFeet,destination)
     actor.position = next
+    if(passage || actor.passageMask)actor.passageMask=passage?.mask
     if(step.wallJump)actor.usedWallJump=true
     const dragged=carried && actor.srdHold?.target===carried && carried.position===previous && point!==previous
     if (dragged) carried.position=point
@@ -463,6 +465,12 @@ function checkLostArea(sim,state,actor,roller,stats,movement) {
 }
 
 export function travel(sim,state,actor,action,roller,stats,movement,range,select) {
+    if(!actor.sneakingFrom?.size || !actor.srd?.origins?.rules["stealth-move"])
+        return advance(sim,state,actor,action,roller,stats,movement,range,select)
+    try{return advance(sim,state,actor,action,roller,stats,movement,range,select)}
+    finally{endPassage(state,actor)}
+}
+function advance(sim,state,actor,action,roller,stats,movement,range,select) {
     const world = state.world
     let moved = false, dashed = false
     const changed = new Set()
@@ -529,6 +537,7 @@ export function travel(sim,state,actor,action,roller,stats,movement,range,select
         if (movement.rescue) movement.committed=true
         if(straight && actor.srd?.origins?.rules.charger && !dashed && movement.voluntary)
             dashed=startCharge(sim,state,actor,target,action)
+        const passage=actor.sneakingFrom?.size && concealedSteps(state,actor,path,movement)
         let advanced = false, crossing=false
         for (const [i,step] of path.entries()) {
             if (!active()) return moved
@@ -567,7 +576,9 @@ export function travel(sim,state,actor,action,roller,stats,movement,range,select
                 if (dashed || required > movement.left(step)+movement.full(step)+EPS || !movement.dash(step,target,rushAllowed)) return moved
                 dashed = true
             }
-            if (!travelStep(sim,state,actor,step,roller,stats,movement.left,target,movement.voluntary)) return moved
+            const hidden=passage?.[i]
+            if(hidden?.retry && actor.sneakingFrom?.size)sim.continueHiding(state,actor,roller,hidden.retry)
+            if (!travelStep(sim,state,actor,step,roller,stats,movement.left,target,movement.voluntary,hidden)) return moved
             if (target.passageId && i===path.length-1 && world.distance(actor,target)<=target.range+EPS)
                 world.inspectDoor(actor,target.passageId)
             moved=advanced=true

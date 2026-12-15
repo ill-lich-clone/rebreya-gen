@@ -871,6 +871,34 @@ class EncounterSimulator {
         return base+(seen||heard||smell||enhanced ? 5 : 0)-(penalty?5:0)
     }
 
+    hideCheck(state,actor,roller,dc,penalty=0){
+        const ctx={sim:this,state,actor,roller}
+        const shadows=actor.srdEffects?.find(e=>e.key==="pass-without-trace")
+        const veil=shadows && nearby(ctx,shadows.actor,actor,30)?10:0
+        return check(ctx,actor,"dex",dc,{skill:"ste",activity:"hide",
+            advantage:knows(actor,"supreme-sneak") && (actor.movementSpent||0)<=actor.speed/2,
+            total:(actor.stealth??actor.srd?.skills?.ste?.total??actor.abilityMods.dex??0)+veil-penalty})
+    }
+
+    continueHiding(state,actor,roller,observers){
+        const remaining=observers.filter(t=>actor.sneakingFrom?.has(t.id))
+        if(!remaining.length)return
+        const quick=hasHasteAction(actor)
+        const bonus=!quick && !actor.bonusSpent && (knows(actor,"cunning-action") || actor.srd?.monster?.nimbleEscape)
+        if(quick)actor.hasteSpent=true
+        else if(bonus)actor.bonusSpent=true
+        const paid=quick || bonus || spendTurnAction(actor)
+        if((quick || bonus) && limitedActions(actor))spendTurnAction(actor)
+        const checks=remaining.map(t=>this.perception(t,actor,state.options))
+        const stealth=paid?this.hideCheck(state,actor,roller,Math.max(...checks),5):-Infinity
+        for(const [i,t] of remaining.entries())if(stealth<checks[i])actor.sneakingFrom.delete(t.id)
+        if(!actor.sneakingFrom.size)this.reveal(state,actor)
+        else if(paid){
+            recordHide(state,actor,stealth)
+            this.emit(state,"hide",actor,{stealth,name:"Скрытное перемещение"})
+        }
+    }
+
     tryHide(state,actor,roller,allowAction=false,against=null) {
         if (!this.canAct(actor)) return false
         const quick=hasHasteAction(actor)
@@ -882,17 +910,12 @@ class EncounterSimulator {
         const opponents=against?[against]:this.aliveTeam(state,opposingTeam(actor.team))
         const canHide=()=>opponents.every(t=>natural ? state.world.canHideFrom(t,actor) : !visible(state,t,actor))
         if (!opponents.length || !canHide()) return false
-        const ctx={sim:this,state,actor,roller}
-        const shadows=actor.srdEffects?.find(e=>e.key==="pass-without-trace")
-        const veil=shadows && nearby(ctx,shadows.actor,actor,30) ? 10 : 0
         const dc=Math.max(...opponents.map(t=>this.perception(t,actor,state.options)))
-        const advantage=knows(actor,"supreme-sneak") && (actor.movementSpent || 0)<=actor.speed/2
         actor.endShadows?.()
         if (!against && quick) actor.hasteSpent=true
         else if (!against && bonus) actor.bonusSpent=true
         if (!against && ((!quick && !bonus) || limitedActions(actor))) spendTurnAction(actor)
-        const stealth=check(ctx,actor,"dex",dc,{skill:"ste",activity:"hide",advantage,
-            total:(actor.stealth ?? actor.srd?.skills?.ste?.total ?? actor.abilityMods.dex ?? 0)+veil})
+        const stealth=this.hideCheck(state,actor,roller,dc)
         actor.sneaking=stealth>=dc && canHide()
         actor.sneakingFrom=actor.sneaking && state.world ? new Set(opponents.map(t=>t.id)) : undefined
         recordHide(state,actor,stealth)

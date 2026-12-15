@@ -654,6 +654,9 @@ export function createSceneRuntime(snapshot) {
             ray(a, b, "sight", null, { ignoreThreshold: true }) && !barrierBetween(a, b)) return true
         if(actor.srd?.origins?.rules["blind-beyond"])return false
         const marked=target.spikeBy && target.spikeBy===actor.id && here===there
+        const crossing=!marked && target.sneaking && target.sneakingFrom?.has(actor.id) &&
+            target.srd?.origins?.rules["stealth-move"]
+        if(crossing && (target.passageMask?.has(actor.id) || lightlyObscured(actor,target) || cover(actor,target)>0))return false
         if(!marked && (hiding || target.sneaking && (!target.sneakingFrom || target.sneakingFrom.has(actor.id))) && actor!==target &&
             (target.srd?.origins?.rules["mask-of-wild"] || target.srd?.origins?.rules.skulker) && lightlyObscured(actor,target))return false
         if (!marked && (hiding || target.sneaking && (!target.sneakingFrom || target.sneakingFrom.has(actor.id))) &&
@@ -682,7 +685,7 @@ export function createSceneRuntime(snapshot) {
         if (shadowBetween(a, b)) return false
         const light = lampLight ?? lightAt(b,flame)
         if (light === "magicalDarkness") return false
-        if (!marked && actor!==target && target.srd?.origins?.rules.skulker &&
+        if (!marked && actor!==target && (target.srd?.origins?.rules.skulker || crossing) &&
             (hiding || target.sneaking && (!target.sneakingFrom || target.sneakingFrom.has(actor.id))) &&
             dimSight(light,actor,d))return false
         if (senses.darkvision > 0 && senses.darkvision >= d) return true
