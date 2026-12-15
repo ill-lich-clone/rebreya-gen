@@ -12,6 +12,7 @@ def main():
                         help="Exercise these levels in the class and race matrix")
     parser.add_argument("--rounds", type=int, default=3, choices=range(0, 101), metavar="0..100",
                         help="Maximum rounds per fight, 0 only builds and reloads")
+    parser.add_argument("--feats", action="store_true", help="Build a legal example for every available Rebreya feat")
     parser.add_argument("--json", action="store_true", help="Print the full catalogue with evidence paths")
     args = parser.parse_args()
     os.chdir(Path(__file__).resolve().parents[1])
@@ -25,6 +26,8 @@ def main():
             raise SystemExit(result.returncode)
 
     run("audit", *(["--json"] if args.json else []))
+    if args.feats:
+        run("builds", args.rounds)
     for level in dict.fromkeys(args.levels or []):
         run("trials", level, args.rounds)
 
