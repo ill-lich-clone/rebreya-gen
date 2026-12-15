@@ -1,5 +1,7 @@
+import {magicalAttack,attackMaterial} from "../combat/damage-traits.mjs"
+import {bruteHit} from "./tricks.mjs"
 import {escapeDC} from "../srd/checks.mjs"
-import {active,attach,damage,detach,effect,mod,push,sizeRank} from "../srd/core.mjs"
+import {active,attach,detach,effect,mod,push,sizeRank} from "../srd/core.mjs"
 import {style} from "./arms.mjs"
 
 const fits=(a,t)=>sizeRank(t)<=sizeRank(a)+1
@@ -33,13 +35,14 @@ export function masteryMiss(ctx,t,p){
     const {action,actor}=ctx
     if(action.srd.mastery!=="hammer" || !style(actor,"hammer","graze"))return
     const n=mod(actor,"str")
-    if(n>0)damage(ctx,t,n,p.damageParts?.[0]?.type||"bludgeoning")
+    if(n>0)weaponDamage(ctx,t,n,p.damageParts?.[0]?.type||"bludgeoning")
 }
 
 export function masteryHit(ctx,t,p,critical,amount,last,total){
     const {actor,action,state}=ctx
     const group=action.srd.mastery
     if(t.dead || t.currentHP<=0 || actor.dead)return
+    if(group==="brute" && canBonus(ctx))bruteHit(ctx,t,critical)
     if(group==="sword" && critical && canBonus(ctx) && !effect(t,"blade-cut")){
         actor.bonusSpent=true
         t.bladeCut=attach(ctx,t,{key:"blade-cut",remaining:1,onDetach(){delete t.bladeCut}})
@@ -89,4 +92,13 @@ export function bindChain(ctx,target,reach,onlySource=false){
 export function releaseChain(ctx,hold){
     if(hold && (hold.target.dead || !active(ctx,hold.actor) ||
         ctx.sim.distance(ctx.state,hold.actor,hold.target)>hold.reach))detach(ctx,hold)
+}
+
+export function weaponDamage(ctx,target,amount,type){
+    const {sim,state,actor,action,roundStats,roller}=ctx
+    const part={type,amount,magical:magicalAttack(action),material:attackMaterial(action)}
+    const result=sim.finalizeRolledTypedDamage(state,target,[part])
+    if(result.total>0)sim.applyDamage(state,actor,target,{...action,damageType:type},result.total,roundStats,
+        {adjusted:true,roller,parts:result.adjustedParts})
+    return result.total
 }

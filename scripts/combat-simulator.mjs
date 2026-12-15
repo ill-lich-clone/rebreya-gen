@@ -1,3 +1,5 @@
+import {wideHit} from "./origins/axes.mjs"
+import {ambush,keepCover,useTrick} from "./origins/tricks.mjs"
 import {startThrust,rollThrust,thrustDamage} from "./origins/thrust.mjs"
 import {masteryBonus,masteryMiss,masteryHit,riposte} from "./origins/mastery.mjs"
 import {anotherBonus,markBonus,repeatedBonus} from "./origins/bonus.mjs"
@@ -3508,9 +3510,10 @@ class EncounterSimulator {
         const expansion=!noRoll && (actor.srd?.origins || actor.srdEffects?.length)?criticalRange(ctx,target,rollMode):0
         if(actor.srdEffects?.length)useControlAttack(ctx,target)
         // Keep the benefit on the first roll, including misses and reactions.
+        const quietHit=action.srd?.mastery && ambush(ctx,target,ranged)
         const quietMiss=actor.sneaking && ranged && isWeaponAttackAction(action,attackPart) &&
             action.tags.includes("rwak") && originRule(actor,"skulker")
-        if ((actor.hidden || actor.sneaking) && !quietMiss) this.reveal(state,actor)
+        if ((actor.hidden || actor.sneaking) && !quietMiss && !quietHit) this.reveal(state,actor)
         const effectParts = this.collectActiveDamageParts(actor, action, attackPart, target)
         const powerAttack = chooseGreatWeaponMaster(actor, target, action, attackPart, {
             ...rollMode,
@@ -3602,7 +3605,9 @@ class EncounterSimulator {
         const attackBonusLabel = describeAttackBonus(baseAttackBonus, powerAttackPenalty, activeAttackBonus.label)
         this.log(state, `[attack] ${actor.name} -> ${target.name} (${attackPart.name ?? action.name}): d20 ${d20Label} ${attackBonusLabel} = ${attackTotal} vs AC ${getArmorClass(target,cover)} => ${critical ? "crit" : hit ? "hit" : "miss"}${rollModeLabel}`)
 
+        if(action.srd?.mastery==="axe" && !ranged)wideHit(ctx,target,attackPart,attackTotal,d20,threshold)
         if (!hit) {
+            if(quietHit && !quietMiss)this.reveal(state,actor)
             srdEvent(ctx,"miss",{target,action,attackPart,attackTotal})
             if(action.srd?.mastery)masteryMiss(ctx,target,attackPart)
             if(target.srd?.origins?.rules["blade-master"] && !noRoll && d20!==1 && attackTotal>=armor &&
@@ -3613,7 +3618,9 @@ class EncounterSimulator {
             return false
         }
 
-        if(quietMiss)this.reveal(state,actor)
+        if(quietHit?!keepCover(ctx,target):quietMiss)this.reveal(state,actor)
+        if(critical && action.srd?.mastery==="rogue" && useTrick(ctx,target,attackTotal))
+            firstPart=formula=>roller.roll(formula)
         if (action.srd?.key==="monster-web" || action.srd?.key==="contagion") {
             if (target.srdFeyCharm) srdEvent(ctx,"hostile",{target,action})
             return true
@@ -4550,7 +4557,10 @@ class EncounterSimulator {
             if (stock) this.emit(state,"shot",actor,{stock,name:action.name,targetId:target?.id})
         }
         const pool=action.srd.thrownPool
-        if (state && pool && (action.srd.projectileObject || !actor.pools[pool])) {
+        if(pool && action.srd.boomerang && state?.turn?.actor===actor && shot.key===pool){
+            const returns=actor.returningAxes??=new Map()
+            returns.set(pool,(returns.get(pool)??0)+shot.cost)
+        }else if (state && pool && (action.srd.projectileObject || !actor.pools[pool])) {
             const item=actor.srd?.heldObjects?.find(o=>o.sourceId===action.sourceId)
             if (item) ctx.landedProjectile=dropObject(ctx,actor,{...item,thrownPool:pool},target)
         }
@@ -5025,7 +5035,7 @@ function commitWhipMovement(actor){
     actor.bonusSpent=actor.turnActionSpent=true
 }
 
-function limitedActions(actor) { return actor?.srdSlowed || actor?.srdFetid || actor?.originWhip }
+function limitedActions(actor) { return actor?.originDazed || actor?.srdSlowed || actor?.srdFetid || actor?.originWhip }
 
 function getActionSlotsPerTurn(actor) {
     if (limitedActions(actor)) return 1

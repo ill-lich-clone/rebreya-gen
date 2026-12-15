@@ -69,7 +69,9 @@ export function armaments(hero,items,Action){
         })
         const updated=makeAction(Action,a,parts,{reach:parts[0].reach,
             ...fencing && {tags:fencingTags(a.tags,parts[0].tags.includes("dex"))},
-            ...mastery && {srd:{...a.srd,mastery,...shaft && {polearm:true,poleReach:longer?5:0}}}})
+            ...mastery && {srd:{...a.srd,mastery,
+                ...mastery==="axe" && baseOf(item)==="handaxe" && a.srd?.thrownPool && style(hero,"axe","return") && {boomerang:true},
+                ...shaft && {polearm:true,poleReach:longer?5:0}}}})
         if(butt && shaft && a.actionSlot==="action")extra.push(buttAction(Action,updated,false),buttAction(Action,updated,true))
         return updated
     })

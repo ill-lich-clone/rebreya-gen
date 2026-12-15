@@ -17,6 +17,7 @@ export function earnedStrike({state,actor,action},critical=false){
 
 export function weaponGifts(ctx,d,tags,add){
     const {actor,state}=ctx,{target,action,attackPart=action}=d
+    if(ctx.ambush)add(actor.proficiencyBonus)
     if(d.critical)earnedStrike({...ctx,action},true)
     if(tags.includes("firearm") && !tags.includes("twoHanded") && !actor.srd.carriesShield &&
         !actor.srd.shieldBonus && !actor.srdHold && !action.srd?.offhand && !tags.includes("offhand") &&

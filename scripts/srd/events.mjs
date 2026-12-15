@@ -1,3 +1,5 @@
+import {axePressure,returnAxes} from "../origins/axes.mjs"
+import {bruteTurn} from "../origins/tricks.mjs"
 import {masteryMode,bladeOpportunity,releaseChain} from "../origins/mastery.mjs"
 import {chooseStance} from "../origins/paired.mjs"
 import {poleEntry,poleStart} from "../origins/pole.mjs"
@@ -147,6 +149,7 @@ function mode(ctx, phase, { target, action, attackPart, mode, ability, caster, r
     }
     if(actor.srdEffects?.length || target?.srdEffects?.length)controlAttackMode(ctx,target,mode)
     if(actor.staggeredByHammer || target?.bladeCut)masteryMode(ctx,target,mode)
+    if(actor.bruteReady && action?.srd?.mastery==="brute" && state.turn?.actor===actor)mode.advantage=true
     if(bladeOpportunity(actor,action,attackPart))mode.advantage=true
     if(state.originVortices?.size && effect(target,"origin-vortex") && active(ctx,target))mode.disadvantage=true
     if(actor.originDuel && actor.originDuel.actor!==target)mode.disadvantage=true
@@ -857,6 +860,7 @@ export function srdEvent(ctx, phase, details = {}) {
         if(actor.chainTether)releaseChain(ctx,actor.chainTether)
         if(phase!=="move" && strideTurn(actor,phase))checkFlight({...ctx,event:srdEvent},actor)
         if(actor.srd?.origins){
+            if(phase==="start" && actor.srd.origins.rules["brute-weapon"])bruteTurn(actor)
             movementBoundary(ctx,phase)
             if(phase==="move" && actor.disengaged)firePassage({...ctx,event:srdEvent})
             senseBoundary(ctx,phase)
@@ -865,6 +869,7 @@ export function srdEvent(ctx, phase, details = {}) {
         if(phase==="start" && actor.srd?.origins && (actor.srdHold || actor.seizable || actor.brawled))gripTurn({...ctx,event:srdEvent})
         if(phase==="start" && state.originMagma?.size)lavaTurn({...ctx,event:srdEvent})
         if(phase==="start" && actor.srdEffects?.length)sear({...ctx,event:srdEvent})
+        if(phase==="end" && actor.returningAxes)returnAxes(actor)
         if(phase==="end" && actor.srd?.origins?.rules["stone-guard"])defensiveLayer(ctx)
         if(phase==="end" && actor.srd?.origins?.rules.revelation)formEnd({...ctx,event:srdEvent})
         if(phase==="end" && actor.srdEffects?.length)repeatPoison({...ctx,event:srdEvent},actor)
@@ -880,6 +885,7 @@ export function srdEvent(ctx, phase, details = {}) {
     if (phase==="prismReach") return prismReach(ctx,details)
     if (phase === "attackMode") {
         if (target && actor.team!==target.team && knows(actor,"rage")) actor.srdRageActivity=true
+        if(actor.bruteAttacked===false && state.turn?.actor===actor)actor.bruteAttacked=true
         recordAttack(actor,state,action,details.attackPart)
         if(actor.originGrowth?.mode==="desert" && ctx.roller)desertWind({...ctx,event:srdEvent},target)
         if(actor.srd?.origins?.rules["flame-trail"])kindle({...ctx,action},details.attackPart)
@@ -912,6 +918,7 @@ export function srdEvent(ctx, phase, details = {}) {
             (enchantment(actor,action,"channel-divinity-sacred-weapon")?.bonus || 0) + (enchantment(actor,action,"elemental-weapon")?.bonus || 0)
         if (target.srdDefense && target.srdDefense.turn===state.srdTurn && target.srdDefense.sources.has(actor.id)) bonus-=4
         if (details.d20===1 || details.d20===20 || details.automatic) return bonus
+        if(action.srd?.mastery==="axe")bonus+=axePressure(ctx,target,details.margin+bonus)
         const inspiration = effect(actor,"bardic-inspiration")
         if (details.margin+bonus<0) bonus+=foeSlayer(ctx,target,-details.margin-bonus)
         const margin = details.margin + bonus

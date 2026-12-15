@@ -105,7 +105,8 @@ function fromMain(items,raceDoc,level,fighter){
         // Missing choices on older sheets never select the first option implicitly.
         const choice=item.flags?.["rebreya-main"]?.choices
         for(const c of row.choices??[]){
-            const p=c.options.find(p=>p.id===(c.inherited?inherited:choice)?.[c.id])
+            const p=c.options.find(p=>p.id===(c.inherited?inherited:choice)?.[c.id] &&
+                (!c.distinctFrom || p.id!==choice?.[c.distinctFrom]))
             if(p && (p.at??1)<=level)parts.push(p)
             else if(!c.options.every(o=>o.packId))note(fighter,row.name+" · нужен выбор варианта на листе")
         }

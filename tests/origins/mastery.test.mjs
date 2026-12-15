@@ -182,3 +182,77 @@ test("Скрученный тратит действие на освобожде
     assert.ok(!c.actor.chainHold && !c.target.chainTether)
     assert.equal(c.target.actionUses.Escape,1)
 })
+
+const brute=(technique,second)=>feat(1464,{technique,second})
+const club=()=>weapon("mace","1d6",[])
+test("Мастер грубого оружия даёт две разные техники, засаду и стойку до конца следующего хода",()=>{
+    const c=equipped([club(),brute("ambush","guard")])
+    c.actor.sneaking=true
+    c.actor.sneakingFrom=new Set([c.target.id])
+    roll(c,"mace")
+    assert.equal(c.target.currentHP,110)
+    assert.equal(getArmorClass(c.actor),17)
+    assert.ok(c.actor.bonusSpent)
+    c.event(c,"end")
+    c.state.srdTurn++
+    c.start(c.actor)
+    c.event(c,"end")
+    assert.equal(getArmorClass(c.actor),16)
+    const other=equipped([club(),brute("guard","guard")])
+    assert.equal(other.actor.srd.origins.rules["brute-weapon"].length,1)
+})
+test("Выдержка мощи включается только после хода без атак, Запутанный запрещает совмещать действия",()=>{
+    const c=equipped([club(),brute("patient","daze")])
+    const modes=[]
+    const base=c.roller.d20Result.bind(c.roller)
+    c.roller.d20Result=m=>{modes.push(m);return base(m)}
+    c.start(c.actor)
+    roll(c,"mace")
+    assert.ok(!modes.at(-1).advantage)
+    c.state.srdTurn++
+    c.start(c.actor)
+    c.state.srdTurn++
+    c.start(c.actor)
+    roll(c,"mace",20)
+    assert.ok(modes.at(-1).advantage)
+    assert.ok(c.actor.bonusSpent && c.target.originDazed)
+    c.state.srdTurn++
+    c.start(c.target)
+    c.target.actions=[strike()]
+    c.target.actionSlotsRemaining=1
+    c.sim.resolveTurnAction(c.state,c.target,c.target.actions[0],c.roller,c.roundStats)
+    assert.ok(c.target.bonusSpent)
+    c.event({...c,actor:c.target},"end")
+    assert.ok(!c.target.originDazed)
+})
+test("Мастер-разбойник меняет критическое попадание на Сдержанного до конца хода цели",()=>{
+    const c=equipped([weapon("dagger","1d4",["fin"]),feat(1441,{technique:"stealth",trick:"slow"})])
+    const speed=c.target.speed
+    roll(c,"dagger",20)
+    assert.equal(c.target.currentHP,114)
+    assert.equal(c.target.speed,Math.floor(speed/2))
+    c.state.srdTurn++
+    c.start(c.target)
+    c.event({...c,actor:c.target},"end")
+    assert.equal(c.target.speed,speed)
+})
+test("разбойничье оружие даёт проверку скрытности только при дальнем попадании из засады",()=>{
+    for(const [face,hide,active,lit=false] of [[16,19,true],[16,1,false],[1,19,false],[16,19,false,true]]){
+        const c=equipped([weapon("dart","1d4",["fin"],{actionType:"rwak",type:{value:"simpleR",baseItem:"dart"},range:{value:20,long:60}}),
+            feat(1441,{technique:"stealth",trick:"slow"})])
+        c.actor.position={x:1,y:1,elevation:0,levelId:"base"}
+        c.target.position={x:4,y:1,elevation:0,levelId:"base"}
+        c.actor.senses={darkvision:60}
+        c.target.start=true
+        startEncounter(c.sim,c.state,captureScene({id:"test",width:1400,height:1400,grid:{type:1,size:100,distance:5,units:"ft"},
+            levels:[{id:"base",elevation:{bottom:0,top:80}}],environment:{globalLight:{enabled:lit,bright:true}}}))
+        c.actor.sneaking=true
+        c.actor.sneakingFrom=new Set([c.target.id])
+        const action=c.get("dart")
+        let checked=false
+        c.roller.die=s=>s===20?checked?hide:(checked=true,face):1
+        c.state.options.useAdvantage=false
+        c.attack(action)
+        assert.equal(c.actor.sneaking,active)
+    }
+})

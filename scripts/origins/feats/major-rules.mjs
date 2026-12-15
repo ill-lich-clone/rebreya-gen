@@ -7,6 +7,8 @@ const styles=(name,key,first,second,extra={})=>({
     ...extra,choices:[master(name,key,first).choices[0],
         {...master(name+" · вторая техника",key,second).choices[0],id:"second"}]
 })
+const twoOf=(name,key,options)=>({choices:["technique","second"].map((id,i)=>({
+    ...master(name+" · "+(i+1),key,options).choices[0],id,...i && {distinctFrom:"technique"}}))})
 const moon=(schools,bonus)=>({spellChoice:{schools,level:2},...e(bonus,bonus==="red-moon"?pb:{})})
 export const majorRules={
     1316:alternatives("school","Школа магии",Object.entries(schools).map(([id,label])=>[id,label,e("school-dc",{school:id,bonus:1})])),
@@ -17,8 +19,17 @@ export const majorRules={
         ["fixed","Два хита за уровень",{hpPerLevel:2}],
         ["twice","Один хит и лучшая из двух костей",{hpPerLevel:1,hitDieRolls:2}],
         ["thrice","Лучшая из трёх костей",{hitDieRolls:3}]]),
-    1436:e("bonus-spell-limit",pb),1441:e("rogue-weapon"),
-    1453:{effects:[power("heavy"),{key:"great-weapon-bonus"}]},1458:e("bulky-weapon"),1464:e("brute-weapon"),
+    1436:e("bonus-spell-limit",pb),
+    1441:{choices:[
+        ...master("Разбойничье оружие","rogue-weapon",[["stealth","Остаться скрытым"],["grip","Смена хвата"]]).choices,
+        ...alternatives("trick","Трюк при критическом попадании",[
+            ["damage","Оставить урон",{}],...[
+                ["blind","Ослепление"],["disarm","Обезоруживание"],["slow","Уменьшение скорости"],["shove","Пинок"]
+            ].map(([trick,label])=>[trick,label,e("rogue-weapon",{trick})])
+        ]).choices
+    ]},
+    1453:{effects:[power("heavy"),{key:"great-weapon-bonus"}]},1458:e("bulky-weapon"),1464:twoOf("Грубое оружие","brute-weapon",[["ambush","Удар исподтишка"],["patient","Выдержка мощи"],
+        ["daze","Дезориентация"],["guard","Защитная стойка"]]),
     1472:master("Два оружия","dual-wielder",[["auto","Автоматически в начале хода"],["attack","Атакующий"],["defense","Защитный"]]),
     1480:{choices:[
         ...master("Древковое оружие","polearm-master",[["butt","Атака древком"],["reach","Увеличенная досягаемость"]]).choices,
@@ -36,7 +47,8 @@ export const majorRules={
         ["attack","Атаки заклинаниями",e("spell-attack",{bonus:1})],
         ["dc","Сложность некромантии",e("school-dc",{school:"nec",bonus:1})]]),
     1548:e("summon-master",{physical:4,flat:20}),1554:e("natural-mastery"),1560:e("rare-poison"),
-    1655:e("telekinesis"),1662:e("axe-master"),1672:e("chain"),1678:{...e("chain-master",{mode:"bind"}),...master("Цепное оружие","chain-master",[
+    1655:e("telekinesis"),1662:styles("Топоры","axe-master",[["return","Ловкое метание"],["cleave","Прорубание"]],
+        [["wide","Широкий удар"],["press","Натиск"]]),1672:e("chain"),1678:{...e("chain-master",{mode:"bind"}),...master("Цепное оружие","chain-master",[
         ["reach","Досягаемость 5"],["armor","Бонус против доспехов"]])},
     1687:{...e("shield-master"),...master("Спасбросок Ловкости со щитом","shield-save",[
         ["base","Добавить базовые +2"],["replace","Использовать бонус щита вместо Ловкости"]])},1696:e("parry"),
