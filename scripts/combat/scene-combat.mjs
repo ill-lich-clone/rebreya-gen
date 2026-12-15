@@ -1,3 +1,4 @@
+import {understands} from "../srd/monster-support.mjs"
 import {concealedSteps,endPassage} from "../origins/shade.mjs"
 import {startCharge} from "../origins/rush.mjs"
 import {duelMove} from "../origins/compulsion.mjs"
@@ -192,6 +193,18 @@ export function legal(state,actor,target,action) {
 export const voiceRange=(state,actor)=>actor.srdVoice && !antimagicAt(state,actor) ? 180 : 60
 
 export function soundAlert(sim,state,actor) {
+    const {world,reserves}=state
+    if(world && reserves?.size && actor.srd?.origins?.rules.telepathy){
+        const range=10*actor.proficiencyBonus
+        for(const ally of reserves){
+            if(ally===actor || ally.team!==actor.team || ally.engaged || !sim.canAct(ally) ||
+                !visible(state,actor,ally) || world.distance(actor,ally)>range || !understands(actor,ally))continue
+            join(sim,state,ally,"телепатия")
+            if(!ally.engaged)continue
+            actor.alerted=true
+            soundBearing(world,ally,actor,range,true)
+        }
+    }
     if (!state.world?.canEmitSound(actor) || actor.srdVoice && !canSpeakCommand(actor)) return
     const feet=voiceRange(state,actor)
     actor.alerted=true

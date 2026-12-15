@@ -78,7 +78,7 @@ export const generalRules={
     933:{effects:[{key:"spell-sniper",...pb},{key:"reduce-cover",steps:1,spells:true}]},
     940:e("charger",{distance:15}),946:e("summon-boost",{hp:"2level",magical:true}),955:e("grapple-bonus"),
     963:e("quick-dose"),972:{choices:[choice("emblem","Первая эмблема",combined),
-        {...choice("second","Вторая эмблема",combined),distinctFrom:"emblem"}]},986:e("mounted-assist"),
+        {...choice("second","Вторая эмблема",combined),distinctFrom:"emblem"}]},986:e("mounted-assist",pb),
     993:{choices:[choice("entity","Сущность",weaveSources)]},
     1043:{tools:["pois"],...e("poisoner",{convertAt:10})},1049:e("push-voice",{ability:"class"}),
     1057:e("mobile",{bonus:10,allAttacks:true}),1063:e("weak-spot",{range:60}),1069:e("commander"),

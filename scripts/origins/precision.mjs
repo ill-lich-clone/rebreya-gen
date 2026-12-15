@@ -1,7 +1,7 @@
 import {expertTarget} from "../combat/hunters-mark.mjs"
 import {formulaValue} from "../combat/formula.mjs"
 import {effect,isWeapon,kind,mod} from "../srd/core.mjs"
-import {originRule,originAmount} from "./rules.mjs"
+import {originRule,originAmount,charged} from "./rules.mjs"
 import {self,enemies} from "./active-common.mjs"
 
 const ranged=a=>isWeapon(a) && (a.tags.includes("rwak") || a.tags.includes("ranged"))
@@ -34,7 +34,16 @@ export function anatomicalDamage({actor,state},t,add){
         add(n)
     }
 }
-export function criticalRange({actor,action,state},t,mode){
+export function criticalRange(ctx,t,mode){
+    const {actor,action,state}=ctx
+    if(isWeapon(action) && actor.squireTurn!==(state.srdTurn??0) && !action.tags.includes("unarmed")){
+        const trained=originRule(actor,"mounted-assist")
+        if(charged(actor,trained)){
+            actor.squireTurn=state.srdTurn??0
+            ctx.squire=trained
+            if(state.options.useAdvantage!==false)mode.advantage=true
+        }
+    }
     let amount=actor.gruumsh?.blessing===5?1:0
     if(action.tags?.includes("firearm") && isWeapon(action) && originRule(actor,"critical-shot"))
         amount+=Math.max(0,Math.min(20,actor.srd.criticalThreshold??20)-(actor.level>=17?18:19))

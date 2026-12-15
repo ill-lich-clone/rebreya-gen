@@ -1,3 +1,4 @@
+import {canInteract,useInteraction} from "../origins/interactions.mjs"
 import {originRule} from "./rules.mjs"
 import {freeHand} from "../srd/objects.mjs"
 import {has} from "../srd/core.mjs"
@@ -19,7 +20,7 @@ function note({actor,sim,state},label){
 }
 function pay(ctx,interact,bonus,full){
     const {actor:a,sim,state}=ctx
-    if(interact && a.srdInteractionTurn!==(state.srdTurn??0))a.srdInteractionTurn=state.srdTurn??0
+    if(interact && canInteract(a,state))useInteraction(a,state)
     else if(bonus && readyBonus(a))a.bonusSpent=true
     else if(!full || !sim.spendTurnAction(a))return false
     return true

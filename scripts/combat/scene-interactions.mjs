@@ -1,3 +1,4 @@
+import {canInteract,useInteraction} from "../origins/interactions.mjs"
 import {canPay} from "./resources.mjs"
 import {body,crosses,nearest} from "../scene/geometry.mjs"
 import {attach,detach,effect,srdCanTarget} from "../srd/core.mjs"
@@ -51,13 +52,13 @@ function bestChange(state,actor,choices) {
 export function drawFrostBrand(ctx) {
     const {sim,state,actor}=ctx,{world}=state
     if (actor.frostDrawn || !world?.reachableFlames || !sim.canAct(actor) || ctx.direction ||
-        actor.srdInteractionTurn===(state.srdTurn ?? 0)) return
+        !canInteract(actor,state)) return
     actor.frostDrawn=true
     const item=actor.srd.frostBrands.find(i=>!actor.srdDropped?.has(i.sourceId) && i.cost && canPay(actor,{costs:[i.cost]}))
     if (!item) return
     const ids=new Set(world.reachableFlames(actor,30,true).filter(c=>!c.ignite).map(c=>c.id))
     if (!ids.size || bestChange(state,actor,[{ids,ignite:false}]).value<=0) return
-    actor.srdInteractionTurn=state.srdTurn ?? 0
+    useInteraction(actor,state)
     sim.payActionResources(actor,{sourceId:item.sourceId,name:item.cost.label,costs:[item.cost]})
     for (const lightId of ids) if (world.setFlame(lightId,false)) sim.emit(state,"light",actor,{lightId,open:false})
     state.visibilityDirty=true

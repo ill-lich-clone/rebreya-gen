@@ -1034,3 +1034,14 @@ run("ИИ вспоминает Молнию вместо недоступног�
     actor.spellSlots[3].value=0
     assert.notEqual(choose(),"quick-prepare")
 })
+
+run("Телепат получает Обнаружение мыслей без компонентов, с выбранной характеристикой и одним бесплатным применением",async()=>{
+    const id=featByHeading.get(564).id
+    const doc=await raw(race.id,{"minor-3":id,["minor-3-"+id+"-casting"]:"cha"})
+    const spell=doc.items.find(i=>i.system.identifier==="detect-thoughts")
+    assert.ok(spell)
+    assert.equal(spell.system.ability,"cha")
+    assert.equal(Number(spell.system.uses.max),1)
+    assert.deepEqual([...spell.system.properties].filter(k=>["vocal","somatic","material"].includes(k)),[])
+    assert.ok([...spell.system.properties].includes("concentration"))
+})

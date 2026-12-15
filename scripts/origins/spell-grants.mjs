@@ -24,6 +24,10 @@ function upcast(item,level){
 function tune(item,grant,level){
     const s=item.system
     if(grant.level)upcast(item,grant.level)
+    if(grant.componentless){
+        s.properties=(s.properties??[]).filter(k=>!["vocal","somatic","material"].includes(k))
+        s.materials={value:"",consumed:false,cost:0,supply:0}
+    }
     if(grant.ritualOnly){
         s.activation={type:"minute",value:10}
         for(const a of Object.values(s.activities))a.activation={override:true,type:"minute",value:10}

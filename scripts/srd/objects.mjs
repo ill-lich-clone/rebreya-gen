@@ -1,3 +1,4 @@
+import {canInteract,useInteraction} from "../origins/interactions.mjs"
 import {syncHammer} from "./giant-strength.mjs"
 import {syncPower} from "./staff-power.mjs"
 import {unarmedStrike} from "../combat/equipped.mjs"
@@ -107,13 +108,13 @@ export function dropHeld(ctx,target) {
 
 export function recoverObject(ctx) {
     const {actor,state,sim}=ctx
-    if (!actor.srdDropped?.size || actor.srdInteractionTurn===(state.srdTurn ?? 0) || !active(ctx,actor) || actor.srd?.handsFull || actor.srdHold ||
+    if (!actor.srdDropped?.size || !canInteract(actor,state) || !active(ctx,actor) || actor.srd?.handsFull || actor.srdHold ||
         actor.srdEffects?.some(e=>e.directive || e.original?.actions)) return
     const index=state.srdObjects?.findIndex(o=>o.ownerId===actor.id && !o.srdBanished && !o.srdFloating && !o.heated &&
         nearby(ctx,actor,o,5) && canSee(ctx,actor,o)) ?? -1
     if (index<0) return
     const [item]=state.srdObjects.splice(index,1)
-    actor.srdInteractionTurn=state.srdTurn ?? 0
+    useInteraction(actor,state)
     transferLight(ctx,item,actor,item)
     if (item.srdDust) {
         // Keep the original effect target while the loose item is held.
