@@ -1,3 +1,4 @@
+import {luckOnOne} from "../origins/heritage.mjs"
 import {beforeRoll,checkAdvantage,checkExtra,improveRoll} from "../origins/rolls.mjs"
 import {armorRollPenalty} from "../combat/equipped.mjs"
 import {stealthBenefit} from "./stealth-items.mjs"
@@ -66,7 +67,7 @@ export function visibleFearSource(state,sim,actor) {
 }
 
 export function checkMode(ctx,actor,ability,opts={}) {
-    const rerollOne=knows(actor,"lucky")
+    const rerollOne=knows(actor,"lucky") && actor.luckLent==null
     if (ctx.state.options.useAdvantage===false) return rerollOne ? {rerollOne} : {}
     const size=ability==="str" && effect(actor,"enlarge-reduce")
     const enhance=effect(actor,"enhance-ability")
@@ -98,7 +99,7 @@ function rollCheck(ctx,actor,ability,opts) {
         bonus+=checkExtra(ctx,actor,ability,opts,mode)
         beforeRoll(ctx.state,actor,mode)
     }
-    let die=ctx.roller.d20(mode)
+    let die=ctx.roller.d20(luckOnOne(ctx,actor,mode))
     if (skill?.min) die=Math.max(die,skill.min)
     if (skill?.proficient && knows(actor,"reliable-talent")) die=Math.max(die,10)
     if (ability==="cha" && effect(actor,"glibness")) die=Math.max(15,die)

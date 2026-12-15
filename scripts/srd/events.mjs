@@ -1,3 +1,4 @@
+import {fade,heritageTurn,luckOnOne} from "../origins/heritage.mjs"
 import {ironWill} from "../origins/resolve.mjs"
 import {trainedSneak} from "../origins/training.mjs"
 import {crossesWaterWall} from "../origins/water-wall.mjs"
@@ -84,6 +85,7 @@ function chance(ctx, actor, key) {
 function mode(ctx, phase, { target, action, attackPart, mode, ability, caster, repeatCondition, sight }) {
     const { actor, state } = ctx
     if (knows(actor,"lucky")) mode.rerollOne=true
+    if(ctx.roller)luckOnOne(ctx,actor,mode)
     if (state.options.useAdvantage === false) return
     if (phase === "saveMode") {
         if(state.spellAuras?.size && puritySave(actor,repeatCondition ?? action?.conditionPayload?.id ??
@@ -363,6 +365,8 @@ function afterDamage(ctx, { target, damage: value, action, parts }) {
     }
     if(value>0 && !environmental && target.originDuel && target.originDuel.actor!==actor &&
         target.originDuel.actor.team===actor.team)detach(ctx,target.originDuel)
+    if(value>0 && actor.srdEffects?.length)breakHidden(ctx,actor)
+    if(value>0 && target.srd?.origins?.rules["fade-away"])fade(ctx,target)
     if (target.srdFeyCharm) feyHarm(ctx,target,true)
     if (value>0 && target.srdLured && (environmental || actor!==target.srdLured.actor)) repeatMelody(ctx,target)
     if (value>0 && target.srd?.wards?.cloak) target.displacementLost=true
@@ -606,6 +610,7 @@ function boundary(ctx, phase) {
             if(caster)heal({...ctx,actor:caster},actor,1)
         }
         if(actor.srd?.origins?.rules["iron-will"])ironWill(ctx)
+        if(actor.originBarbs || actor.srd?.origins?.rules["reptile-regeneration"])heritageTurn(ctx)
         if (actor.srdStomach || actor.srdSwallowed) stomachStart(ctx)
         if (actor.srd?.monster?.tactic) actor.pools[actor.srd.monster.tactic.pool]=1
         if (actor.srdWounds) bleed({...ctx,event:srdEvent})
@@ -626,6 +631,7 @@ function boundary(ctx, phase) {
         }
     }
     if (state.world?.hasWater || actor.srdWhelm || actor.srdSmother || actor.srdBreath) breath(ctx,phase)
+    if(phase==="end" && actor.luckLent!=null && state.srdTurn!==actor.luckLent)delete actor.luckLent
     if (phase==="end" && actor.srdLured) repeatMelody(ctx,actor)
     if (phase === "end" && actor.srdCasting && actor.srdCasting.lastRound < state.round) detach(ctx, actor.srdCasting)
     if (state.srdEffects?.size) for (const entry of state.srdEffects) entry.onPhase?.(ctx, phase, entry)

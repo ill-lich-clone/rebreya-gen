@@ -1,3 +1,4 @@
+import {ninthLife,secondChance,luckOnOne} from "./origins/heritage.mjs"
 import {spendReckless} from "./origins/training.mjs"
 import {prepareStrike} from "./origins/doses.mjs"
 import {waterDamage} from "./origins/water-wall.mjs"
@@ -484,16 +485,16 @@ class DiceRoller {
         return this.d20Result(mode).value
     }
 
-    d20Result({advantage=false,disadvantage=false,rerollOne=false,heroic=false}={}) {
+    d20Result({advantage=false,disadvantage=false,rerollOne=false,heroic=false,lendLuck}={}) {
         let first=this.die(20)
         if (advantage===disadvantage) {
-            if (rerollOne && first===1) first=this.die(20)
+            if (first===1 && (rerollOne || lendLuck?.())) first=this.die(20)
             return {value:first,rolls:[first],mode:"normal"}
         }
         let second=this.die(20)
         let third=heroic && advantage?this.die(20):0
         // Only one die may be rerolled, even with heroic advantage.
-        if (rerollOne) {
+        if (rerollOne || (first===1 || second===1 || third===1) && lendLuck?.()) {
             if (first===1) first=this.die(20)
             else if (second===1) second=this.die(20)
             else if (third===1) third=this.die(20)
@@ -675,7 +676,9 @@ class EncounterSimulator {
         for (const combatant of state.combatants) {
             const bonus = toNumber(combatant.initiativeBonus, 0)
             if (state.options.useInitiative) {
-                const mode=checkMode({state},combatant,"dex",{advantage:knows(combatant,"feral-instinct")})
+                const chance=originRule(combatant,"second-chance")
+                if(chance?.resource)combatant.pools[chance.resource]=1
+                const mode=luckOnOne({sim:this,state},combatant,checkMode({state},combatant,"dex",{advantage:knows(combatant,"feral-instinct")}))
                 const d20=roller.d20(combatant.srd?.origins?beforeRoll(state,combatant,mode):mode)
                 combatant.initiative = d20 + bonus
                 this.logSetup(state, `[initiative] ${combatant.name}: d20 ${d20} + ${bonus} = ${combatant.initiative}`)
@@ -1555,6 +1558,10 @@ class EncounterSimulator {
 
     bonusMovement(actor,disengage=false) {
         if(!this.canAct(actor)) return false
+        if(disengage && !actor.disengaged && originRule(actor,"cat-disengage") && feline(actor)){
+            actor.disengaged=true
+            return true
+        }
         const cunning=!actor.bonusSpent && (knows(actor,"cunning-action") || disengage && actor.srd?.monster?.nimbleEscape)
         if (!cunning && hasHasteAction(actor)) actor.hasteSpent=true
         else {
@@ -3437,6 +3444,11 @@ class EncounterSimulator {
         const automatic = () => d20>=threshold
         const bonus = noRoll ? 0 : baseBonus + (srdEvent(ctx,"attackBonus",{target,action,d20,automatic:automatic(),margin:d20+baseBonus-armor}) || 0)
         const hits = () => noRoll || automatic() || (d20 !== 1 && d20 + bonus >= getArmorClass(target,cover))
+        if(!noRoll && hits() && target.srd?.origins && secondChance(ctx,target)){
+            const next=roller.d20Result(rollMode)
+            d20=next.value
+            d20Label+=" · Второй шанс "+describeD20Result(next)
+        }
         const canCrit=state.options.useCriticalHits && !target.srd?.stopCritical
         if (!noRoll && hits() && canCrit && (automatic() || rollMode.criticalOnHit)) {
             const reaction = this.trySilveryBarbs(state, actor, target, roller)
@@ -3508,7 +3520,8 @@ class EncounterSimulator {
         if (weapon?.key==="wounding") woundHit(ctx,target,hitAction)
         const mitigation=srdEvent(ctx,"attackMitigation",{target,action:hitAction,attackPart,parts:rolledParts})
         const frost=!ranged && frostArmor(target)
-        const ward=target.srdEffects?.length && isWeaponAttackAction(action,attackPart) && effect(target,"blade-ward")
+        const ward=target.srdEffects?.length && isWeaponAttackAction(action,attackPart) && (effect(target,"blade-ward") ||
+            effect(target,"stone-ward") && !magicalAttack(action) && !hitDetails.magical)
         const result = this.finalizeRolledTypedDamage(state, target, rolledParts,ward?{...mitigation,ward:true}:mitigation)
         if (result.immune && state.turn?.actor===actor && action.tags.includes("weaponAttack") && !action.tags.includes("spell") &&
             actor.srd?.poolKeys?.["action-surge"] && visible(state,actor,target)) {
@@ -3899,7 +3912,7 @@ class EncounterSimulator {
 
         target.currentHP = Math.max(0, target.currentHP - hpDamage)
         if (!target.currentHP && hpBeforeDamage>0 && hpDamage<hpBeforeDamage+target.maxHP)
-            this.tryRelentlessEndurance(state,target)
+            this.tryRelentlessEndurance(state,target,roller,roundStats)
         if (applied>0 && target.srd?.monster && (target.srd.monster.troll || target.srd.monster.undeadFortitude || target.srd.monster.relentless))
             monsterDamage({...ctx,event:srdEvent,roller:roller ?? new DiceRoller(state.rng)},hit,applied,hpBeforeDamage)
         if (action.wounding && hpBeforeDamage>0) {
@@ -3971,7 +3984,9 @@ class EncounterSimulator {
         else if (target.srd?.split) splitOoze(ctx,target,parts,damage,action.damageType)
     }
 
-    tryRelentlessEndurance(state,target) {
+    tryRelentlessEndurance(state,target,roller,roundStats) {
+        if(target.srd?.origins?.rules["nine-lives"] &&
+            ninthLife({sim:this,state,roller,roundStats,event:srdEvent},target))return true
         if(target.srd?.origins && endure(state,target)){
             this.log(state,target.name+" — стойкость, осталось хитов "+target.currentHP)
             return true
@@ -3984,7 +3999,7 @@ class EncounterSimulator {
 
     reduceToZero(ctx,target) {
         if (target.dead || target.currentHP<=0) return
-        if (!ctx.suffocation && this.tryRelentlessEndurance(ctx.state,target)) return
+        if (!ctx.suffocation && this.tryRelentlessEndurance(ctx.state,target,ctx.roller,ctx.roundStats)) return
         const before=target.currentHP
         target.currentHP=0
         this.log(ctx.state,ctx.actor.name+" — "+ctx.action.name+" → "+target.name+", 0 хитов")
@@ -5349,6 +5364,7 @@ function getSaveRollMode(actor, ability, options = {}) {
     if (autoFail || options?.useAdvantage===false) return {advantage:false,disadvantage:false,autoFail}
     return {
         advantage:!!actor.originShell?.trait.saveAdvantage?.includes(ability) ||
+            (ability==="str" || ability==="con") && !!originRule(actor,"goliath-endurance") && canDodge(actor) && actor.activeEffects?.some(dodgeEffect) ||
             ability==="str" && !!actor.srdEffects?.some(e=>e.duergar && !e.removed) ||
             ability==="dex" && !!actor?.activeEffects?.some(e=>(e?.kind || e?.type) && e.dexSaveAdvantage===true && (!dodgeEffect(e) || canDodge(actor))),
         disadvantage:ability==="dex" && !!actor.originShell || armorRollPenalty(actor.srd,ability) || ability==="str" && !!actor.srdWeakened || ability!=="cha" && !!ability && actor.srdDisease?.ability===ability ||

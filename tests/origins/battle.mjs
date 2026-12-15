@@ -14,7 +14,7 @@ export function battle(...entries){
     c.next=()=>{
         c.state.round++
         c.actor.actionSlotsRemaining=1
-        c.actor.bonusSpent=c.actor.turnActionSpent=false
+        c.actor.disengaged=c.actor.bonusSpent=c.actor.turnActionSpent=false
         c.turn(c.actor)
     }
     c.ally=(id,props)=>{const a=fighter(id,"party",[],props);c.state.combatants.push(a);return a}

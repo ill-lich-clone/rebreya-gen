@@ -1,4 +1,4 @@
-import {active,canReact,canSee,takeReaction} from "../srd/core.mjs"
+import {active,attach,canReact,canSee,takeReaction} from "../srd/core.mjs"
 import {originRule,originRules,originAmount,charged,expend} from "./rules.mjs"
 
 const ranged=action=>action?.tags?.some(t=>["ranged","rwak","rsak"].includes(t))
@@ -14,6 +14,9 @@ export function originReduction(ctx,details,value){
         }else if(matches(action?.damageType))typed=value
         value-=Math.min(typed,value,originAmount(target,r.amount,r))
     }
+    const stone=originRule(target,"stone-endurance")
+    const tough=stone && originRule(target,"goliath-endurance")
+    if(tough)value=Math.max(0,value-(target.pools[stone.resource]||0))
     if(value<=0 || !canReact(target) || !active(ctx,target))return value
     if(ctx.state.options.useResistances!==false && originRule(target,"chromatic-reaction")){
         const eligible=t=>t && !target.resistances.includes(t)
@@ -28,8 +31,8 @@ export function originReduction(ctx,details,value){
         }
         if(chosen && takeReaction(target) && expend(target,chosen))return value-Math.ceil(Math.min(value,best)/2)
     }
-    const stone=originRule(target,"stone-endurance")
     if(charged(target,stone) && ctx.roller && takeReaction(target) && expend(target,stone)){
+        if(tough)attach({...ctx,actor:target,action:{id:stone.owner,srd:{}}},target,{key:"stone-ward",remaining:1})
         const reduced=Math.max(0,ctx.roller.die(stone.die)+originAmount(target,stone.ability,stone))
         ctx.sim.log(ctx.state,target.name+" — выносливость камня, поглощено "+Math.min(reduced,value))
         return Math.max(0,value-reduced)
