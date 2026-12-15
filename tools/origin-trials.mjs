@@ -56,6 +56,8 @@ export async function trialEnvironment(){
         assert.equal(hero.srd.origins.id,choices.race)
         assert.equal(hero.srd.origins.source,choices.originSource)
         assert.equal(hero.level,level)
+        assert.ok(!hero.warnings.some(w=>String(w).includes("больше нет выбранного источника")),
+            "Собранный персонаж потерял источник заклинания")
         assert.equal(hero.srd.classes[classId],level)
         assert.ok(hero.maxHP>0 && hero.AC>0 && hero.actions.some(a=>a.executable && !a.disabled))
         assert.equal(new Set(sheet.items.map(i=>i._id)).size,sheet.items.length,"Повторный Item")

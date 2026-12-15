@@ -15,6 +15,7 @@ def main():
                         help="Maximum rounds per fight, 0 only builds and reloads")
     parser.add_argument("--feats", action="store_true", help="Build a legal example for every available Rebreya feat")
     parser.add_argument("--variants", action="store_true", help="Exercise each individual nested choice")
+    parser.add_argument("--consumables", action="store_true", help="Build every spell gem and spellwrought tattoo")
     parser.add_argument("--json", action="store_true", help="Print the full catalogue with evidence paths")
     args = parser.parse_args()
     os.chdir(Path(__file__).resolve().parents[1])
@@ -38,6 +39,9 @@ def main():
     if args.variants:
         for source in ("dndsu", "rebreya", "minor", "general", "major", "multiclass", "racial"):
             run("variants", args.rounds, "@" + source)
+    if args.consumables:
+        for kind in ("gem", "tattoo"):
+            run("consumables", args.rounds, kind)
     for level in dict.fromkeys(args.levels or []):
         run("trials", level, args.rounds)
 

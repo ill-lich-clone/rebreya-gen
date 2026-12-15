@@ -51,3 +51,23 @@ test("Справка не показывает удалённый эффект �
     assert.match(html,/Решает мастер/)
     assert.doesNotMatch(html,/сведений о противнике/)
 })
+
+import {checkConsumable} from "../../tools/origin-consumables.mjs"
+test("Аудит одноразовых заклинаний проверяет конкретный предмет, расход и запрет второго применения",()=>{
+    const item={_id:"one",system:{identifier:"magic-missile"},flags:{"rebreya-gen":{origin:{gem:1}}}}
+    const action={sourceId:"one",srd:{gem:{}},costs:[{key:"uses:one",cost:1,remaining:1}],executable:true}
+    const input={hero:{pools:{"uses:one":1,"uses:two":1},actions:[action]},sheet:{items:[item]}}
+    const check=()=>checkConsumable(input,"gem","magic-missile")
+    assert.equal(check(),"combat")
+    assert.equal(input.hero.pools["uses:one"],1)
+    action.consumesSpellSlot=true
+    assert.throws(check)
+    action.consumesSpellSlot=false
+    action.costs[0].key="uses:two"
+    assert.throws(check)
+    action.costs[0].key="uses:one"
+    input.hero.pools["uses:one"]=2
+    assert.throws(check)
+    action.sourceId="other"
+    assert.throws(check)
+})
