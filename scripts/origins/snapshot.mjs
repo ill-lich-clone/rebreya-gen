@@ -74,7 +74,7 @@ function generated(doc,items,raceDoc,level) {
         }else continue
         seen.add(key)
     }
-    return {race,source:stamp.source,rows}
+    return {race,source:stamp.source,rows,selected}
 }
 
 function acquisition(item,row,level,owners,fighter){
@@ -166,6 +166,28 @@ function install(fighter,rule){
         fighter.conditions=fighter.conditions.filter(c=>c.id!=="surprised")
 }
 
+// Only stamped spell copies depend on a generated race or feat. A separate
+// class or manually prepared copy keeps its own slot, charges and action.
+function orphanSpells(items,result,doc,level,warnings){
+    let parents,missing
+    const answers=doc.flags?.["rebreya-gen"]?.hero?.choices
+    for(const item of items){
+        if(item.type!=="spell")continue
+        const flag=read(item)
+        if(flag?.role!=="spell")continue
+        parents??=new Map(result?.selected?result.rows.map(row=>[id(row.item),row]):[])
+        const owner=parents.get(flag.parent)
+        const parts=owner?.root===result?.race?result?.selected:owner?.parts
+        const fixed=flag.part===undefined || parts?.[flag.part]?.spells?.some(s=>s.id===flag.grant && !(s.at>level))
+        if(owner && !item.disabled && !owner.item.disabled && flag.id===result.race.id &&
+            flag.source===result.source && fixed && !(flag.at>level) &&
+            (!flag.answer || answers?.[flag.answer]===flag.grant))continue
+        ;(missing??=new Set()).add(item)
+        warnings.push((item.name??"Заклинание")+" · больше нет выбранного источника на листе.")
+    }
+    return missing
+}
+
 // Class attack sequences depend on some grants before the combatant exists.
 // Read and validate the document once, then reuse the selected rows.
 export function inspectOrigins(doc,items,level=1){
@@ -173,7 +195,8 @@ export function inspectOrigins(doc,items,level=1){
     const raceDoc=items.find(i=>i.type==="race")
     const warnings=[]
     const result=read(raceDoc)?generated(doc,items,raceDoc,level):fromMain(items,raceDoc,level,{warnings})
-    if(!result)return warnings.length?{warnings}:null
+    const missing=orphanSpells(items,result,doc,level,warnings)
+    if(!result)return warnings.length?{warnings,missing}:null
     const effects=[],removed=new Set(),weapons=new Set()
     const partner=result.rows.find(x=>x.root.ix===342)
     if(partner && !result.rows.some(x=>x.root.ix===963)){
@@ -187,7 +210,7 @@ export function inspectOrigins(doc,items,level=1){
     }
     const counts=countGrants(effects)
     for(const name of removed)counts.delete(name)
-    return {...result,raceDoc,removed,keys:counts,weapons,warnings}
+    return {...result,raceDoc,removed,keys:counts,weapons,warnings,missing}
 }
 export function prepareOrigins(doc,fighter,items=imported(doc.items),Action,scan){
     if(fighter.srd?.origins || !items.length)return fighter

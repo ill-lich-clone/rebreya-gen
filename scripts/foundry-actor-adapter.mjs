@@ -107,10 +107,11 @@ class FoundryActorAdapter {
         const details = actor?.system?.details
         const rating = details?.cr?.value ?? details?.cr ?? details?.challenge
         const cr = rating == null || rating === "" ? "" : normalizeCr(rating, "")
-        const items=collectionContents(actor?.items)
-        const devices=deviceSources(items)
+        let items=collectionContents(actor?.items)
         const abilities = getAbilityMods(actor)
         const origins=actor.type==="character" || actor.flags?.["rebreya-gen"]?.origin ? inspectOrigins(actor,items,level||1) : null
+        if(origins?.missing)items=items.filter(i=>!origins.missing.has(i))
+        const devices=deviceSources(items)
         let gear=abilityItems(actor,devices.origins,abilities)
         if(origins?.keys?.has("curse-eater"))gear=curseGear(actor,items,origins,gear,abilities)
         const dice=actor.type==="character" ? level : statValue(actor.system?.attributes?.hd?.max,0)

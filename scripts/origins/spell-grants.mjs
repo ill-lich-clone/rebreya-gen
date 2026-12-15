@@ -80,7 +80,7 @@ function selectGrant(ctx,grants,path,name,q,i){
         return
     }
     const id=ctx.pick(path+"-spell-"+i,name+" · "+(q.level?"заклинание "+q.level+" круга":"заговор"),ids(pool))
-    return {...q,id,ability:q.ability??"choose",uses:q.level && !q.ritualOnly?1:0,slots:q.slots??true}
+    return {...q,id,answer:path+"-spell-"+i,ability:q.ability??"choose",uses:q.level && !q.ritualOnly?1:0,slots:q.slots??true}
 }
 
 // A later feat can require the spell selected in an earlier slot. Ask once,
@@ -142,8 +142,10 @@ export function originSpells(ctx,sources,makeId){
             }else tune(item,g,level)
             if(g.gem)loadGem(item,g.gem)
             if(g.tattoo)loadTattoo(item,g.tattoo)
+            const part=parts.findIndex(p=>p.spells?.includes(g))
             ;(item.flags??={})["rebreya-gen"]={...item.flags["rebreya-gen"],origin:{source:origin.source,id:origin.id,role:"spell",parent:parent._id,
-                grant:g.id,...g.gem&&{gem:g.gem},...g.tattoo&&{tattoo:g.tattoo},slots:!!g.slots,self:!!g.self,mode:g.mode,target:g.target,noSun:g.noSun,...g.concentration===false&&{noConcentration:true}}}
+                grant:g.id,...part>=0&&{part},...g.at>1&&{at:g.at},...g.answer&&{answer:g.answer},
+                ...g.gem&&{gem:g.gem},...g.tattoo&&{tattoo:g.tattoo},slots:!!g.slots,self:!!g.self,mode:g.mode,target:g.target,noSun:g.noSun,...g.concentration===false&&{noConcentration:true}}}
             if(origin.report){
                 const info=spellStatus(g.id)
                 origin.report.push({name:parent.name+" · "+item.name,status:info?.status??"manual",

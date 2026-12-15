@@ -1452,3 +1452,44 @@ run("Сражение в лёгком доспехе увеличивает хо
         assert.equal(after.speed,before.speed+bonus)
     }
 })
+
+run("Смена происхождения убирает потерянную врождённую копию, сохраняя классовое заклинание с тем же ключом",async()=>{
+    const item=catalog.spells.get("fire-bolt")
+    for(const step of ["parent","source","disabled","id","subrace","cantrip","removed"]){
+        const doc=await raw("dndsu-79",{"cantrip-0":item._stats.compendiumSource},"wizard")
+        const all=doc.items.filter(i=>i.system.identifier==="fire-bolt")
+        const innate=all.find(i=>i.system.method==="innate"),known=all.find(i=>i!==innate)
+        const flag=innate.flags["rebreya-gen"].origin
+        const has=(f,item)=>f.actions.some(a=>a.sourceId===item._id)
+        const prior=importHero(doc)
+        assert.ok(has(prior,innate) && has(prior,known))
+        if(step==="parent")flag.parent="wrong"
+        if(step==="source")flag.source="rebreya"
+        if(step==="disabled")innate.disabled=true
+        if(step==="id")flag.id="dndsu-165"
+        if(step==="subrace")doc.flags["rebreya-gen"].hero.choices["dndsu-79-variant"]="wood"
+        if(step==="cantrip")doc.flags["rebreya-gen"].hero.choices["dndsu-79-variant-high-cantrip"]="light"
+        if(step==="removed")doc.items=doc.items.filter(i=>i.type!=="race")
+        const after=importHero(doc)
+        assert.ok(has(after,known),"Класс · "+step)
+        assert.ok(!has(after,innate),"Устаревший дар · "+step)
+        assert.ok(!Object.keys(after.pools).some(k=>k.includes(innate._id)))
+    }
+})
+run("Заклинание черты требует самой черты и действительного уровня",async()=>{
+    const name=featByHeading.get(769).id
+    const a=await raw(race.id,{"improvement-4":name})
+    const feat=a.items.find(i=>i.flags?.["rebreya-gen"]?.origin?.featId===name)
+    const spell=a.items.find(i=>i.type==="spell" && i.flags?.["rebreya-gen"]?.origin?.parent===feat._id)
+    const works=()=>importHero(a).actions.some(x=>x.sourceId===spell._id)
+    assert.ok(works())
+    feat.disabled=true
+    assert.ok(!works())
+    feat.disabled=false
+    a.system.details.level=3
+    assert.ok(!works())
+    a.system.details.level=5
+    assert.ok(works())
+    a.items=a.items.filter(i=>i!==feat)
+    assert.ok(!works())
+})
