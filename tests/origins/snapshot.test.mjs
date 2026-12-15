@@ -1088,3 +1088,18 @@ run("Разведчик вместо повышения характеристи
         assert.equal(sim.isActionAvailable(construct.actions[0],sim.options,construct),mode!=="scout")
     }
 })
+
+run("Язык, интриги, два источника умений и маскировка переживают повторный импорт",async()=>{
+    const title=featByHeading.get(71).id,crime=featByHeading.get(455).id
+    const k="background-feat-"+title+"-",m="minor-3-"+crime+"-"
+    const d=await raw(race.id,{gmFeats:"yes","background-feat":title,[k+"benefits"]:title+"-secular-education",
+        [k+"benefit2"]:title+"-aristocratic-intrigue",[k+"benefit2-"+title+"-aristocratic-intrigue-intrigue"]:"inv",
+        [k+"benefit3"]:title+"-historical-references","minor-3":crime,[m+"benefits"]:"law",[m+"benefit2"]:"disguise"})
+    const a=importHero(d)
+    assert.ok(originRule(a,"social-history"))
+    assert.deepEqual(originRule(a,"flat-skill").skills,["inv"])
+    assert.equal(originRule(a,"criminal-benefits").mode,"law")
+    assert.equal(d.items.filter(i=>i.system.identifier==="disguise-self").length,1)
+    const b=readPreset(JSON.stringify({combatants:[a]}),true)
+    assert.ok(b)
+})

@@ -68,7 +68,7 @@ function generated(doc,items,raceDoc,level) {
             const slot=({culture:"culture",human:"human-feat",minor:"minor-"+f.level,
                 asi:"improvement-"+f.level,background:"background-feat",style:"style-"+f.level})[f.cost]
             if(!slot || !(slot==="culture"?[answers["culture-1"],answers["culture-2"]].includes(root.id):answers[slot]===root.id))continue
-            const options=resolveParts(root,root.id,null,level,{replay:f.decisions??{},inherited})
+            const options=resolveParts(root,root.id,null,level,{cost:f.cost,replay:f.decisions??{},inherited})
             rows.push({root,item,parts:options,taken:f.level,attribute:f.ability})
         }else continue
         seen.add(key)
@@ -104,10 +104,16 @@ function fromMain(items,raceDoc,level,fighter){
         const parts=[row]
         // Missing choices on older sheets never select the first option implicitly.
         const choice=item.flags?.["rebreya-main"]?.choices
+        const taken=new Set()
         for(const c of row.choices??[]){
+            if(c.optional && (!choice?.[c.id] || choice[c.id]==="none"))break
+            if(c.mainOnly && !choice?.[c.id])continue
             const p=c.options.find(p=>p.id===(c.inherited?inherited:choice)?.[c.id] &&
                 (!c.distinctFrom || p.id!==choice?.[c.distinctFrom]))
-            if(p && (p.at??1)<=level)parts.push(p)
+            if(p && (p.at??1)<=level && !(c.distinct && taken.has(p.id))){
+                taken.add(p.id)
+                parts.push(...resolveParts(p,p.id,null,level,{replay:choice??{},inherited}))
+            }
             else if(!c.options.every(o=>o.packId))note(fighter,row.name+" · нужен выбор варианта на листе")
         }
         rows.push({root:kind==="raceFeature"?mainRaces.get(row.raceId):row,item,parts,

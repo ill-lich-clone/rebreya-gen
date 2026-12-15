@@ -21,7 +21,7 @@ export function abilityOptions(ids,scores={}) {
 
 // Only selected children are materialized. The local path keeps variant-specific
 // answers from leaking across races or duplicate occurrences of the same feat.
-export function resolveParts(root,prefix,pick,level,{exclude,decisions={},replay,inherited,defer,enhanced=false,aspectLimit=enhanced?Math.ceil(proficiency(level)/2):proficiency(level)}={}) {
+export function resolveParts(root,prefix,pick,level,{cost,exclude,decisions={},replay,inherited,defer,enhanced=false,aspectLimit=enhanced?Math.ceil(proficiency(level)/2):proficiency(level)}={}) {
     const parts=[],removed=new Set()
     let aspects=0
     function visit(current,path){
@@ -29,7 +29,9 @@ export function resolveParts(root,prefix,pick,level,{exclude,decisions={},replay
         parts.push(current)
         for(const key of current.removeFeatures??[])removed.add(key)
         for(const child of current.features??[])visit(child,path+"-"+child.id)
+        let closed=false
         for(const choice of current.choices??[]){
+            if(choice.mainOnly && !["human","asi"].includes(cost) || closed && choice.optional)continue
             if(choice.at>level)continue
             const key=path+"-"+choice.id
             if(defer && choice.id==="gift" && choice.options.some(o=>o.id==="grappler")){
@@ -38,6 +40,7 @@ export function resolveParts(root,prefix,pick,level,{exclude,decisions={},replay
             }
             const options=enhanced && choice.enhanced || choice.options
             const pool=options.filter(o=>!(o.at>level) && (!choice.distinctFrom || o.id!==decisions[choice.distinctFrom])
+                && !(choice.distinct && current.choices.some(c=>c.shared===choice.shared && decisions[c.id]===o.id))
                 && !(choice.aspect && aspects>=aspectLimit && o!==options[0]) && !exclude?.(choice.id,o.id))
             if(!pool.length)continue
             const value=choice.inherited?pool.find(o=>o.id===inherited?.[choice.id])?.id:
@@ -46,6 +49,7 @@ export function resolveParts(root,prefix,pick,level,{exclude,decisions={},replay
             decisions[choice.id]=value
             const selected=pool.find(o=>o.id===value)
             if(choice.aspect && selected!==options[0])aspects++
+            if(choice.optional && selected.id==="none"){closed=true;continue}
             visit(selected,key+"-"+value)
         }
     }

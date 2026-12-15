@@ -103,6 +103,8 @@ export function applyGrants(ctx,part,path,entry) {
         choose("tool","Инструмент",t.pool??Object.keys(group),toolNames,t.count??t,
             id=>!tools[id]?.value,id=>grantTool(id))
     }
+    if(part.instrumentChoice)choose("music","Музыкальный инструмент",Object.keys(instrument),instrument,part.instrumentChoice,
+        id=>!tools[id]?.value,id=>grantTool(id))
     if(part.vehicleChoice)choose("vehicle","Транспорт",["land","water"],{land:"Наземный",water:"Водный"},
         part.vehicleChoice,id=>!tools[id]?.value,id=>grantTool(id))
     for(const [key,target] of Object.entries({armor:"armorProf",weapons:"weaponProf",languages:"languages",

@@ -11,7 +11,7 @@ import {balance} from "../origins/moons.mjs"
 import {dimPenalty} from "../origins/shade.mjs"
 import {fearPenalty} from "../origins/lineage.mjs"
 import {luckOnOne} from "../origins/heritage.mjs"
-import {beforeRoll,checkAdvantage,checkExtra,improveRoll} from "../origins/rolls.mjs"
+import {lawFloor,beforeRoll,checkAdvantage,checkExtra,improveRoll} from "../origins/rolls.mjs"
 import {armorRollPenalty} from "../combat/equipped.mjs"
 import {stealthBenefit} from "./stealth-items.mjs"
 import { adjustDamageForTraits } from "../combat/damage-traits.mjs"
@@ -115,6 +115,7 @@ function rollCheck(ctx,actor,ability,opts,dc) {
         (opts.activity==="swim" || opts.activity==="climb")) bonus+=5
     if(actor.gruumsh?.blessing===4 && (opts.activity==="grapple" || opts.activity==="shove"))
         bonus+=1+share(actor,actor.proficiencyBonus)
+    if(opts.activity==="steal" && opts.guarded && !actor.srd?.origins?.rules.steal)bonus-=5
     const mode=checkMode(ctx,actor,ability,opts)
     if(opts.skill==="ath" && actor.srd?.origins?.rules["steady-athlete"]){
         const fixed=10+actor.proficiencyBonus
@@ -131,6 +132,7 @@ function rollCheck(ctx,actor,ability,opts,dc) {
     if(actor.originSwipe || actor.originTwist)bonus+=testAdjustment(ctx,actor,true)
     bonus-=fearPenalty(actor)
     let die=ctx.roller.d20(luckOnOne(ctx,actor,mode))
+    if (ability==="cha" && opts.activity==="law" && opts.skill==="dec")die=Math.max(die,lawFloor(actor))
     if (skill?.min) die=Math.max(die,skill.min)
     if (skill?.proficient && knows(actor,"reliable-talent")) die=Math.max(die,10)
     if (ability==="cha" && effect(actor,"glibness")) die=Math.max(15,die)

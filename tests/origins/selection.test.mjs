@@ -197,3 +197,24 @@ test("Девять разных стихий используют один за�
     assert.equal(new Set(selected.map(e=>e.damage)).size,9)
     assert.ok(selected.every(e=>e.pool==="element-master" && e.uses==="pb" && e.recovery==="lr"))
 })
+
+test("Титул и звание дают два разных дара с добровольным расширением. Смена цены и повторы криминала не дублируют дары",()=>{
+    const f=ix=>"background-feat-"+id(ix)+"-"
+    const prefix=f(71)
+    const c=make("гоблины",{gmFeats:"yes","background-feat":id(71),[prefix+"benefits"]:"aristokratichnost-secular-education",
+        [prefix+"benefit2"]:"aristokratichnost-secular-education",[prefix+"benefit3"]:"aristokratichnost-historical-references"})
+    chooseFeats(c,1,"start")
+    const parts=c.state.feats.find(x=>x.ix===71).parts
+    assert.equal(parts.filter(x=>x.id.startsWith(id(71)+"-")).length,3)
+    assert.equal(parts[1].languageChoice,1)
+    assert.equal(parts[1].toolChoice,1)
+    assert.equal(parts[1].instrumentChoice,1)
+    assert.ok(!parts[1].skills)
+    const k=make("гоблины",{gmFeats:"yes","background-feat":id(388),"minor-3":id(455),"improvement-4":id(455),"minor-6":id(455),"minor-9":id(455)})
+    chooseFeats(k,1,"start")
+    assert.equal(k.state.feats.find(x=>x.ix===388).parts.length,3)
+    for(const level of [3,4,6,9])chooseFeats(k,level,level===4?"asi":"minor")
+    const kinds=k.state.feats.filter(x=>x.ix===455).map(x=>x.parts.slice(1).map(p=>p.id))
+    assert.deepEqual(kinds.map(x=>x.length),[2,4,2])
+    assert.equal(new Set(kinds.flat()).size,8)
+})

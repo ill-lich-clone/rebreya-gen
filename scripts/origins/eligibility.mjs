@@ -53,6 +53,10 @@ export function eligibleFeat(f,s){
     }
     if(s.cost==="human" && f.section==="multiclass" || s.cost==="background" && !f.starter)return false
     if(count(s,f.ix)>=(f.limit??1))return false
+    if(f.limit && f.choices?.[0]?.distinct){
+        const needed=f.choices.filter(c=>!c.optional && (!c.mainOnly || ["human","asi"].includes(s.cost))).length
+        if(f.choices[0].options.filter(o=>!used(s,f,f.choices[0].id,o.id)).length<needed)return false
+    }
     if(f.limit && f.choices?.some(c=>c.options.every(o=>used(s,f,c.id,o.id))))return false
     return true
 }
@@ -66,7 +70,7 @@ function used(s,f,key,id){
 function applyFeat(ctx,f,key,cost,level){
     const {state:s,pick}=ctx,decisions={}
     const prefix=key+"-"+f.id
-    const parts=resolveParts(f,prefix,pick,level,{decisions,inherited:ctx.origin.decisions,exclude:(k,id)=>
+    const parts=resolveParts(f,prefix,pick,level,{cost,decisions,inherited:ctx.origin.decisions,exclude:(k,id)=>
         f.nextArmor?!id.endsWith("-"+nextArmor(s.armor)):!!f.limit && used(s,f,k,id)})
     const entry={ix:f.ix,id:f.id,cost,level,decisions,parts,key:prefix}
     if(decisions.faction)s.faction=decisions.faction

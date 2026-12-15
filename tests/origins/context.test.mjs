@@ -117,3 +117,25 @@ test("Дробные бонусы стилей на импортированно
         assert.equal(wildStrike(a,{tags:["unarmed"]},{}).damageBonus,math?5:4)
     }
 })
+
+test("Криминальная репутация, законы, доктрины и маскировка работают только в заданном контексте",()=>{
+    const c=battle(rule("criminal-benefits",{mode:"law"}),rule("criminal-benefits",{mode:"contacts"}),
+        rule("command",{mode:"strategy"}),rule("skill-advantage",{skills:["dec"],circumstance:"impersonation"}),
+        rule("archive-spell"),rule("crime-leader"),rule("steal"))
+    c.roll(.05)
+    const adv=(skill,activity)=>!!checkMode(c,c.actor,"cha",{skill,activity}).advantage
+    const rolled=(ability,skill,activity,other={})=>check(c,c.actor,ability,1,{skill,activity,total:0,...other})
+    assert.ok(!adv("dec","general"))
+    assert.ok(adv("dec","impersonation"))
+    assert.ok(adv("dec","crime"))
+    assert.ok(adv("itm","subordinate"))
+    assert.ok(!adv("itm","crime"))
+    assert.equal(rolled("cha","dec","law"),8)
+    assert.equal(rolled("cha","per","law"),2)
+    assert.equal(rolled("int","inv","strategy"),4)
+    assert.equal(rolled("int","inv","strategy",{archiveMinutes:10}),6)
+    assert.equal(rolled("dex","slt","steal",{guarded:true}),2)
+    const n=battle()
+    n.roll(.05)
+    assert.equal(check(n,n.actor,"dex",1,{skill:"slt",total:0,activity:"steal",guarded:true}),-3)
+})

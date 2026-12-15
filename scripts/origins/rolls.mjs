@@ -30,8 +30,25 @@ function skillApplies(actor,rule,skill){
         rule.selected && actor.srd.origins.expertise?.includes(skill)
 }
 
+const modeOf=(actor,key,mode)=>originRules(actor,key).some(r=>r.mode===mode)
+const criminal=(actor,mode)=>modeOf(actor,"criminal-benefits",mode)
+function socialAdvantage(a,ability,{activity,skill}){
+    switch(activity){
+        case "subordinate":return ability==="cha" && ["itm","per"].includes(skill) && originRule(a,"crime-leader")
+        case "crime-plan":return ["wis","int"].includes(ability) && originRule(a,"crime-leader")
+        case "crime":return ability==="cha" && ["dec","per"].includes(skill) && criminal(a,"contacts") ||
+            (ability==="cha" && skill==="itm" || ability==="wis" && skill==="ins") && criminal(a,"coercion")
+        case "crowd":return ability==="dex" && skill==="ste" && criminal(a,"crowd")
+        case "tunnels":return ability==="wis" && skill==="prc" && criminal(a,"tunnels")
+        case "negotiation":return ability==="cha" && skill==="per" && modeOf(a,"command","negotiation")
+        case "orders":return ability==="cha" && modeOf(a,"command","orders")
+        default:return false
+    }
+}
+export function lawFloor(actor){return criminal(actor,"law")?8:1}
+
 export function checkAdvantage(actor,ability,opts) {
-    return !!(opts.activity==="secret-door" && (opts.skill==="prc" && ability==="wis" || opts.skill==="inv" && ability==="int") && originRule(actor,"dungeon") ||
+    return !!(socialAdvantage(actor,ability,opts) || opts.activity==="secret-door" && (opts.skill==="prc" && ability==="wis" || opts.skill==="inv" && ability==="int") && originRule(actor,"dungeon") ||
         opts.activity==="etiquette" && originRule(actor,"etiquette") ||
         opts.activity==="puzzle" && ["int","wis"].includes(ability) && originRule(actor,"calm-mind") ||
         opts.activity==="faith" && originRule(actor,"religious-social") &&
@@ -47,7 +64,7 @@ export function checkAdvantage(actor,ability,opts) {
         opts.skill==="ste" && opts.terrain==="stone" && originRule(actor,"stone-camouflage") ||
         ["itm","per"].includes(opts.skill) && Number.isFinite(opts.targetRank) &&
             opts.rank>=opts.targetRank && originRule(actor,"rank-checks") ||
-        originRules(actor,"skill-advantage").some(r=>!r.uses && skillApplies(actor,r,opts.skill)))
+        originRules(actor,"skill-advantage").some(r=>!r.uses && (!r.circumstance || r.circumstance===opts.activity) && skillApplies(actor,r,opts.skill)))
 }
 
 export function takeBiteBonus(actor){
@@ -60,6 +77,12 @@ export function checkExtra(ctx,actor,ability,opts,mode) {
     let bonus=takeBiteBonus(actor)
     const data=actor.srd.skills?.[opts.skill],trained=opts.trained || data?.proficient
     const pb=actor.proficiencyBonus
+    if(opts.archiveMinutes>=10 && ["wis","int"].includes(ability) && originRule(actor,"archive-spell"))bonus+=2
+    if(opts.activity==="strategy" && ability==="int" && modeOf(actor,"command","strategy"))bonus+=2
+    if(opts.activity==="officer" && ["cha","wis"].includes(ability) && modeOf(actor,"command","officer") ||
+        opts.activity==="morale" && modeOf(actor,"command","morale"))bonus+=ctx.roller.die(4)
+    if(opts.activity==="spy" && (ability==="wis" && ["prc","ins"].includes(opts.skill) ||
+        ability==="dex" && opts.skill==="ste") && criminal(actor,"spy"))bonus+=2
     if(ability==="int" && opts.activity==="text")bonus+=originRule(actor,"book-check")?.bonus??0
     if(ability==="int" && opts.skill==="his"){
         if(originRule(actor,"social-history"))bonus+=2
