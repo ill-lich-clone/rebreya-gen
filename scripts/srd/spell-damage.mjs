@@ -118,7 +118,7 @@ export function dice(ctx, expression = ctx.rule.dice) {
     const { key, actor, action, up } = ctx
     const cantrip = !action.spellLevel && (action.tags.includes("spell") || key==="produce-flame")
     const increase = cantrip ? [5, 11, 17].filter(l => actor.level >= l).length : up
-    const step = ({ "circle-of-death": 2, disintegrate: 3, "color-spray": 2, sleep: 2, "arcane-hand":2 })[key] ?? 1
+    const step = ctx.rule?.scale ?? ({ "circle-of-death": 2, disintegrate: 3, "color-spray": 2, sleep: 2, "arcane-hand":2 })[key] ?? 1
     const halve = ["flame-blade", "spiritual-weapon"].includes(key)
     const fixed = ["eldritch-blast", "scorching-ray", "magic-missile", "chain-lightning", "guardian-of-faith", "arcane-sword",
         "harm","finger-of-death","sunbeam","sunburst","regenerate","revivify","fire-storm","befuddlement","blade-barrier",

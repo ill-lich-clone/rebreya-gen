@@ -1,3 +1,4 @@
+import {duelMove} from "../origins/compulsion.mjs"
 import {spiderShoes} from "./movement-effects.mjs"
 import { attach, detach, effect, has } from "./core.mjs"
 import { ethereal } from "../scene/space-guards.mjs"
@@ -46,7 +47,7 @@ export function checkFlight(ctx,target) {
         ctx.state.srdClimbers?.delete(target)
     }
     if ((!target.flying && target.srdFlightFloor==null) || target.srdIsolated || target.dead ||
-        target.srdSuspended?.size || ethereal(target) || flyingByMagic(target) || effect(target,"feather-fall")) return
+        target.srdSuspended?.size || ethereal(target) || flyingByMagic(target) || effect(target,"feather-fall") || effect(target,"earthbind")) return
     if (target.movement?.fly && (target.srd?.hover || target.currentHP>0 && !has(target,"prone") && !has(target,"restrained") &&
         !has(target,"grappled") && !has(target,"paralyzed") && !has(target,"stunned") && !has(target,"unconscious"))) return
     const floor=ground(ctx.state,target)
@@ -106,6 +107,7 @@ export function flyForAction(ctx,action,range,movement,border=false) {
     })
     if (!point) return false
     const distance=Math.abs(point.elevation-current), cost=border?2*distance:distance, origin=actor.position
+    if (actor.originDuel && !duelMove(ctx,point))return false
     if (!actor.disengaged && sim.resolveOpportunityAttacks(state,actor,origin,point,roller,roundStats,movement.voluntary)===false) return false
     if (!sim.canAct(actor) || sim.getWinner(state) || actor.position!==origin || !(border?effect(actor,"etherealness"):actor.movement.fly) || movement.left()<cost) return false
     actor.position=point
@@ -140,4 +142,16 @@ export function wingLift(ctx,speed,allowed) {
     } finally {
         actor.disengaged=previous
     }
+}
+
+export function earthboundDescent(ctx,entry){
+    const {state,sim,roller,roundStats}=ctx
+    const t=entry.target
+    if(!t.flying || t.movement?.fly || entry.lastDescent===state.round || t.dead || t.srdIsolated)return
+    entry.lastDescent=state.round
+    const floor=ground(state,t)
+    const next=verticalPosition(state,t,Math.max(floor,elevationOf(t)-60))
+    if(next)t.position=next
+    setAirborne(t,floor)
+    if(next)sim.moved(state,t,roller,roundStats,0)
 }

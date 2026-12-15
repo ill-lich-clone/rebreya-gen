@@ -1,3 +1,7 @@
+import {waterDamage} from "./origins/water-wall.mjs"
+import {duelMove,crownTurn} from "./origins/compulsion.mjs"
+import {frostArmor,frostReturn} from "./origins/enchant.mjs"
+import {spendHitDice} from "./origins/hit-dice.mjs"
 import {demonicDamage,demonDrop} from "./origins/growth.mjs"
 import {emerge,openShell} from "./origins/shell.mjs"
 import {rememberDefenders,takeHit,solidarity} from "./origins/intervention.mjs"
@@ -880,6 +884,7 @@ class EncounterSimulator {
 
     moved(state,actor,roller,roundStats,movedFeet,jump=false,quiet=false) {
         if (actor.srdLocatedBy) actor.srdLocatedBy=undefined
+        if(actor.originWhip && state.turn?.actor===actor && actor.movementSpent>0)commitWhipMovement(actor)
         if (actor.srdTight) expandBody(state,actor)
         if (actor.srdClimbing) {
             const point=actor.position
@@ -1031,6 +1036,8 @@ class EncounterSimulator {
             this.expireActiveEffects(combatant,state,roller)
             return true
         }
+        if((combatant.originCrowned || combatant.originCrown) && hasActionAvailable(combatant))
+            crownTurn({sim:this,state,actor:combatant,roller,roundStats},spendTurnAction)
         const directive=directiveFor(combatant)
         if (combatant.srdEffects?.length && hasActionAvailable(combatant) &&
             (!directive || directive.directive==="retreat") && (!state.turn?.delayed || combatant.srdIsolated)) {
@@ -1643,10 +1650,10 @@ class EncounterSimulator {
             const flew=forced ? false : state.world.hasWater && state.world.waterAt(actor) ?
                 swimForAction({sim:this,state,actor,roller,roundStats},action,range,movement) :
                 actor.srdEffects?.some(e=>e.key==="etherealness") ?
-                flyForAction({sim:this,state,actor,roller,roundStats},action,range,movement,true) :
+                flyForAction({sim:this,state,actor,roller,roundStats,event:srdEvent},action,range,movement,true) :
                 actor.srdEffects?.some(e=>e.key==="levitate") ?
                 floatForAction({sim:this,state,actor,roller,roundStats},action,range) :
-                actor.movement?.fly>0 && flyForAction({sim:this,state,actor,roller,roundStats},action,range,movement)
+                actor.movement?.fly>0 && flyForAction({sim:this,state,actor,roller,roundStats,event:srdEvent},action,range,movement)
             if (!flew && movement.voluntary && this.sceneRetreat(state,actor,action,roller,roundStats,movement)) return true
             let preferred=flew ? null : betweenTarget
             const moved=travel(this,state,actor,action,roller,roundStats,movement,range,()=>{
@@ -1888,7 +1895,8 @@ class EncounterSimulator {
 
         const oldPosition = clonePosition(actor.position)
         const away=moveAwayFromEnemies(actor, threats, movementCells)
-        actor.position=actor.srdGuards ? guardedMove(actor,oldPosition,away,movementCells).position : away
+        const proposed=actor.srdGuards ? guardedMove(actor,oldPosition,away,movementCells).position : away
+        actor.position=actor.originDuel ? duelMove({sim:this,state,actor,roller,roundStats,event:srdEvent},proposed,true) : proposed
         if (!positionsDiffer(oldPosition, actor.position)) return false
 
         spendMovement(actor, oldPosition)
@@ -1912,7 +1920,8 @@ class EncounterSimulator {
         if (movementCells <= 0 || !hasActionAvailable(actor)) return false
 
         const oldPosition = actor.position
-        actor.position = this.chooseMovementPosition(state, actor, target, rangeFeet, movementCells, action)
+        const proposed=this.chooseMovementPosition(state, actor, target, rangeFeet, movementCells, action)
+        actor.position=actor.originDuel ? duelMove({sim:this,state,actor,roller,roundStats,event:srdEvent},proposed,true) : proposed
         if (!positionsDiffer(oldPosition, actor.position)) return false
         if (tracksCharge(actor)) chargeStep(state,actor,oldPosition,actor.position,
             this.distance(state,{position:oldPosition},{position:actor.position}),target)
@@ -1942,13 +1951,15 @@ class EncounterSimulator {
         if (movementCells <= 0) return false
 
         const oldPosition = actor.position
-        actor.position = this.chooseMovementPosition(state, actor, target, rangeFeet, movementCells, action)
+        const proposed=this.chooseMovementPosition(state, actor, target, rangeFeet, movementCells, action)
+        actor.position=actor.originDuel ? duelMove({sim:this,state,actor,roller,roundStats,event:srdEvent},proposed,true) : proposed
         if (!positionsDiffer(oldPosition, actor.position)) return false
         if (tracksCharge(actor)) chargeStep(state,actor,oldPosition,actor.position,
             this.distance(state,{position:oldPosition},{position:actor.position}),target)
 
         spendMovement(actor, oldPosition)
         if(actor.srd?.origins)actor.originTravel=actor.movementSpent
+        if(actor.originWhip)commitWhipMovement(actor)
         this.log(state, `[movement] ${actor.name} moves (${formatCoord(oldPosition.x)}, ${formatCoord(oldPosition.y)}) -> (${formatCoord(actor.position.x)}, ${formatCoord(actor.position.y)}) toward ${target.name}`)
         this.resolveOpportunityAttacks(state, actor, oldPosition, actor.position, roller, roundStats)
         if (state.srdHands?.size && positionsDiffer(oldPosition,actor.position))
@@ -1998,22 +2009,27 @@ class EncounterSimulator {
             this.moveInDirection(state,actor,roller,stats,directions[roller.die(directions.length)-1])
         }
         if (roll<7) return
+        const others=this.forcedMeleeChoices(state,actor)
+        if (!others.length) return
+        const {target,action,attack}=others[roller.die(others.length)-1]
+        this.consumeAction(actor,action)
+        this.emit(state,"action",actor,{action:action.name,targetId:target.id})
+        this.resolveAttackDamage(state,actor,target,action,roller,stats,attack,null,{candidates:()=>[]})
+    }
+
+    forcedMeleeChoices(state,actor,alliesOnly=false) {
         const pairs=getOpportunityAttackPairs(actor).filter(p=>this.isActionAvailable(p.action,state.options,actor))
         const unarmed=this.unarmedStrike(actor)
         pairs.push({action:unarmed,attack:unarmed.attacks[0]})
         pairs.sort((a,b)=>attackDamageAverage(b.attack)-attackDamageAverage(a.attack))
         const others=[]
         for (const t of state.combatants) {
-            if (t===actor || t.dead || t.hidden || t.engaged===false) continue
+            if (t===actor || t.dead || t.hidden || t.engaged===false || alliesOnly && (t.team!==actor.team || t.currentHP<=0)) continue
             const range=this.distance(state,actor,t)
             const pair=pairs.find(({action,attack})=>range<=getAttackReachFeet(action,attack) && this.canTarget(state,actor,t,action))
             if (pair) others.push({target:t,...pair})
         }
-        if (!others.length) return
-        const {target,action,attack}=others[roller.die(others.length)-1]
-        this.consumeAction(actor,action)
-        this.emit(state,"action",actor,{action:action.name,targetId:target.id})
-        this.resolveAttackDamage(state,actor,target,action,roller,stats,attack,null,{candidates:()=>[]})
+        return others
     }
 
     moveInDirection(state,actor,roller,stats,vector,avoidDanger=false) {
@@ -2210,6 +2226,8 @@ class EncounterSimulator {
             }
         ]
         refreshAbilityGroups(actor)
+        if(actor.srd?.origins?.rules["dwarven-fortitude"] && state.turn?.actor===actor)
+            spendHitDice(state.turn,actor)
         this.emit(state,"dodge",actor)
         this.log(state, `[dodge] ${actor.name} uses Dodge`)
         return true
@@ -2350,6 +2368,7 @@ class EncounterSimulator {
         const spent=actor.movementSpent ?? 0
         if (!cost || spent+cost>speed+(actor.movementBonusFeet ?? 0)) return false
         actor.movementSpent=spent+cost
+        if(actor.originWhip)commitWhipMovement(actor)
         if(actor.originShell)openShell(this,state,actor)
         actor.conditions=actor.conditions.filter(c=>conditionId(c)!=="prone")
         this.emit(state,"stand",actor,{cost})
@@ -3313,6 +3332,8 @@ class EncounterSimulator {
             state.turn.attackAttempted=true
         }
         const ctx = {sim:this,state,actor,action,roller,roundStats,event:srdEvent}
+        if(actor.originChallenge && actor.originChallenge.target!==target)
+            this.endConcentration(state,actor,{reason:actor.originChallenge.action.name})
         const intended=target
         const ranged=isRangedAttack(action,attackPart)
         if (state.catchingShields && ranged && action.srd?.ammunition && !shotsLeft(actor,action)) return false
@@ -3478,7 +3499,9 @@ class EncounterSimulator {
             damageType: damageSource.damageType ?? attackPart.damageType ?? action.damageType }
         if (weapon?.key==="wounding") woundHit(ctx,target,hitAction)
         const mitigation=srdEvent(ctx,"attackMitigation",{target,action:hitAction,attackPart,parts:rolledParts})
-        const result = this.finalizeRolledTypedDamage(state, target, rolledParts,mitigation)
+        const frost=!ranged && frostArmor(target)
+        const ward=target.srdEffects?.length && isWeaponAttackAction(action,attackPart) && effect(target,"blade-ward")
+        const result = this.finalizeRolledTypedDamage(state, target, rolledParts,ward?{...mitigation,ward:true}:mitigation)
         if (result.immune && state.turn?.actor===actor && action.tags.includes("weaponAttack") && !action.tags.includes("spell") &&
             actor.srd?.poolKeys?.["action-surge"] && visible(state,actor,target)) {
             state.turn.blockedStrike={action,target}
@@ -3507,6 +3530,7 @@ class EncounterSimulator {
         }
         if (action.srd?.constrictDC && !target.dead) constrain(ctx,target)
         if (action.srd?.burn) igniteCreature(ctx,target,action.srd.burn)
+        if(frost && !actor.dead)frostReturn(ctx,target,frost)
         if (heat && !actor.dead) heatedBody(ctx,target,heat)
         if(target.srd?.origins)contactStrike(ctx,target,attackPart,ranged,true)
         if (charge) finishCharge(ctx,target,charge)
@@ -3744,7 +3768,7 @@ class EncounterSimulator {
         return actor?.srd?.origins?damageRules(actor,rolled,spell):rolled
     }
 
-    finalizeRolledTypedDamage(state, target, rolledParts, { multiplier = 1, reduction = 0 } = {}) {
+    finalizeRolledTypedDamage(state, target, rolledParts, { multiplier = 1, reduction = 0,ward=false } = {}) {
         const fractions=multiplier!==1 && rolledParts?.length>1 ? new Map() : null
         const scaledParts = (rolledParts ?? []).map(part => {
             const rolled=toNumber(part.amount,0)
@@ -3759,7 +3783,7 @@ class EncounterSimulator {
             return {...part,amount}
         })
         if (state.options.useResistances!==false) this.tryAbsorbElements(state,target,scaledParts)
-        return applyDamageTraits(scaledParts,target,state.options.useResistances!==false)
+        return applyDamageTraits(scaledParts,target,state.options.useResistances!==false,ward)
     }
 
     logDamageRoll(state, actor, action, rolledParts, targets = [], { critical = false } = {}) {
@@ -3826,7 +3850,7 @@ class EncounterSimulator {
 
     applyDamage(state, actor, target, action, damage, roundStats,
         {adjusted=false,roller=null,critical=false,parts=null,mitigated=false,aim=null,physicalHit=false,immune=false}={}) {
-        const adjustedDamage = !adjusted && state.options.useResistances
+        let adjustedDamage = !adjusted && state.options.useResistances
             ? adjustDamageForTraits(damage, action.damageType, target, magicalAttack(action), attackMaterial(action))
             : damage
         if (target.dead || target.srdBanished || actor!==target && (target.srdGlobe || actor.srdGlobe)) return
@@ -3838,6 +3862,7 @@ class EncounterSimulator {
         if (!environmental && actor.srdTimeStop && target!==actor) releaseTime(state)
         if (!environmental && !target.engaged) this.involveTarget(state,actor,target,"попадание")
         const ctx = {sim:this,state,actor,roller,roundStats,environmental}
+        if(state.waterWalls?.size && !environmental)adjustedDamage=waterDamage(ctx,target,action,adjustedDamage,parts)
         if (target.srd?.monster?.absorb) absorbHit(ctx,target,action,adjusted?0:damage,parts)
         const fury=adjustedDamage>0 && actor.srd?.origins?.rules["fury-small"] ?
             furyBonus(state,actor,target,action,parts?.find(p=>p.amount>0),true):0
@@ -4764,7 +4789,13 @@ function inferActionSlotsPerTurn(data = {}, actions = [], team = "party") {
 }
 
 // Fetid Cloud restricts the slots, but unlike Slow does not reduce speed or attacks.
-function limitedActions(actor) { return actor?.srdSlowed || actor?.srdFetid }
+function commitWhipMovement(actor){
+    actor.originWhip.moving=true
+    actor.actionSlotsRemaining=0
+    actor.bonusSpent=actor.turnActionSpent=true
+}
+
+function limitedActions(actor) { return actor?.srdSlowed || actor?.srdFetid || actor?.originWhip }
 
 function getActionSlotsPerTurn(actor) {
     if (limitedActions(actor)) return 1
@@ -7249,7 +7280,7 @@ function spendMovement(actor, start) {
 }
 
 function getMovementCells(actor, full = false, position, standing=false) {
-    if (actor.originShell && !standing || actor.srdGlobe || actor.srdSwallowed && !actor.srdSwallowed.actor.dead) return 0
+    if (actor.originWhip && !actor.originWhip.moving && (actor.turnActionSpent || actor.bonusSpent) || actor.originShell && !standing || actor.srdGlobe || actor.srdSwallowed && !actor.srdSwallowed.actor.dead) return 0
     const exhaustion = getExhaustionLevel(actor)
     if (exhaustion >= 5 || hasCondition(actor, "grappled") || hasCondition(actor, "restrained") || hasCondition(actor, "stunned") || hasCondition(actor, "paralyzed") || hasCondition(actor, "petrified") || hasCondition(actor, "unconscious")) return 0
     let base = Math.max(0, toNumber(waterSpeed(actor,position), 0) / 5)

@@ -1,3 +1,4 @@
+import {purified} from "../origins/auras.mjs"
 import {hasStrengthLoss,removeStrengthLoss} from "./giant-strength.mjs"
 import {unbindAxe} from "./cursed-weapons.mjs"
 import { detach, effect, healableHP, knows, level } from "./core.mjs"
@@ -6,13 +7,13 @@ export const rescueUrgency=t=>t.currentHP>0 || t.dead || t.lifeState==="stable" 
 
 export function healingPlan(ctx) {
     const {actor,key,slot,up,action}=ctx
-    let expression = key==="eat-berry" ? String(action.srd.berryHeal) : dice(ctx)
+    let expression = key==="eat-berry" ? String(action.srd.berryHeal) : key==="aura-of-vitality" ? "2d6" : dice(ctx)
     if (key === "second-wind") expression = "1d10+" + level(actor, "fighter")
     if (key === "wholeness-of-body") expression = String(3 * level(actor, "monk"))
     if (key === "heal") expression = String(70 + 10 * up)
     if (key === "aid") expression = String(5 * (1 + up))
     if (key === "false-life") expression = "1d4+" + (4 + 5 * up)
-    const spellHeal = slot > 0 && action.tags.includes("spell") && key !== "aid"
+    const spellHeal = slot > 0 && (action.tags.includes("spell") || key==="aura-of-vitality") && key !== "aid"
     const bonus = spellHeal && knows(actor, "disciple-of-life") ? slot + 2 : 0
     const preserve = key === "channel-divinity-preserve-life"
     const pool = preserve ? 5 * level(actor, "cleric") : key === "mass-heal" ? 700 : Infinity
@@ -29,7 +30,7 @@ const treatments = {
     "mass-heal":["disease","blinded","deafened"]
 }
 
-export const immuneToDisease=target=>!!target.srd?.wards?.health || target.conditionImmunities.includes("diseased") ||
+export const immuneToDisease=target=>purified(target) || !!target.srd?.wards?.health || target.conditionImmunities.includes("diseased") ||
     target.conditionImmunities.includes("disease") || knows(target,"divine-health") ||
     knows(target,"purity-of-body") || knows(target,"natures-ward")
 

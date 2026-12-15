@@ -1,3 +1,10 @@
+import {raiseWaterWall} from "../origins/water-wall.mjs"
+import {clearWind} from "./weather.mjs"
+import {bindCrown,bindChallenge,challengeSpell} from "../origins/compulsion.mjs"
+import {earthboundDescent} from "./flight.mjs"
+import {registerSpellAura,preservesLife} from "../origins/auras.mjs"
+import {castEnchant} from "../origins/enchant.mjs"
+import {bloom} from "../origins/hit-dice.mjs"
 import {runOrigin} from "../origins/actions.mjs"
 import {explainOpponent} from "../combat/master-tactics.mjs"
 import {targetedRule} from "./tactical-value.mjs"
@@ -137,6 +144,8 @@ function attack(ctx, target, source=null) {
         if (key==="acid-arrow" && !hit && !damage(ctx,target,spellAmount(ctx,formula,"acid",target),"acid",.5) &&
             target.srdFeyCharm) feyHarm(ctx,target)
         if (!hit || target.dead) continue
+        if (key==="ray-of-sickness" && !save(ctx,target,"con") && applyCondition(ctx,target,"poisoned"))
+            attach(ctx,target,{condition:"poisoned",remaining:1,expireEnd:true})
         if (key === "acid-arrow") attach(ctx, target, { delayed: (2 + up) + "d4", remaining: 1 })
         if (key === "ray-of-frost") {
             attach(ctx,target,{remaining:1})
@@ -149,6 +158,7 @@ function attack(ctx, target, source=null) {
 
 function resolveSave(ctx, targets) {
     const { key, action, actor, rule, roller, state, sim } = ctx
+    if (key==="wither-and-bloom") targets=bloom(ctx,targets)
     if (key==="sunburst") dispelDarkness(ctx,targets[0])
     const parts = saveParts(ctx)
     if (parts.some(p=>p.type==="fire")) igniteArea(ctx)
@@ -160,9 +170,12 @@ function resolveSave(ctx, targets) {
         damageDoubles(ctx,rolled)
     }
     for (const target of targets) {
+        const hand=key==="maximilians-earthen-grasp" && effect(actor,key)
+        const squeeze=hand?.held?.target===target && !hand.held.removed
+        if(hand?.held && !squeeze)detach(ctx,hand.held)
         const disadvantage=spellSaveDisadvantage(key,target)
         const success = save(ctx, target, rule.ability, action.saveDC, { disadvantage })
-        const half = Boolean(action.spellLevel) && key !== "disintegrate" || !action.spellLevel && knows(actor, "potent-cantrip")
+        const half = Boolean(action.spellLevel) && key !== "disintegrate" && (!hand || squeeze) || !action.spellLevel && knows(actor, "potent-cantrip")
         const multiplier=key==="befuddlement" ? 1 : !action.spellLevel && half ?
             success ? .5 : 1 : half ? saveMultiplier(ctx,target,success,rule.ability) : success ? 0 : 1
         if (!multiplier && target.srdFeyCharm) feyHarm(ctx,target)
@@ -174,7 +187,7 @@ function resolveSave(ctx, targets) {
             const before=target.currentHP+target.tempHP
             const alive=!target.dead
             sim.applyDamage(state, actor, target, action, amount, ctx.roundStats, { adjusted: true, roller, parts:result.adjustedParts })
-            if (key==="harm" && !success && !immuneToDisease(target)) {
+            if (key==="harm" && !success && !immuneToDisease(target) && !preservesLife(target)) {
                 const loss=before-target.currentHP-target.tempHP
                 if (loss>0 && loss>=(effect(target,key)?.hpLoss ?? 0)) {
                     attach(ctx,target,{hpLoss:loss,remaining:600})
@@ -194,6 +207,15 @@ function resolveSave(ctx, targets) {
             if (target.summonedById) dismissSummon(ctx, target)
         }
         if (target.dead || !target.currentHP) continue
+        if (key==="tidal-wave")applyCondition(ctx,target,"prone")
+        if (key==="mind-spike"){
+            attach(ctx,target,{remaining:600,onDetach(){delete target.spikeBy}})
+            target.spikeBy=actor.id
+        }
+        if (hand && !squeeze && applyCondition(ctx,target,"restrained"))
+            hand.held=attach(ctx,target,{condition:"restrained",remaining:hand.remaining,escape:"str"})
+        if (key==="tashas-mind-whip")target.originWhip=attach(ctx,target,{remaining:1,expireOnTarget:true,
+            onDetach(){delete target.originWhip}})
         if (key === "thunderwave") push(ctx, target, 10)
         if (key === "vicious-mockery") attach(ctx, target, { remaining: 1, expireOnTarget: true })
         if (key === "befuddlement") feeblemind(ctx,target)
@@ -236,6 +258,8 @@ function control(ctx, target) {
     if (!condition) ctx.sim.involveTarget(ctx.state,actor,target,"контроль")
     if (key==="faerie-fire") return true
     const entry = attach(ctx, target, {condition,remaining:key==="wand-of-paralysis"?ctx.action.srd.rounds:controlDuration(ctx)})
+    if (key==="compelled-duel")bindChallenge(entry)
+    if (key==="crown-of-madness")bindCrown(entry)
     if (key==="bestow-curse") setCurse(ctx,entry)
     if (key==="enthrall") entry.onPhase=next=>{
         if (!next.sim.canAct(actor) || !canHear(next,target,actor,Infinity)) detach(next,entry)
@@ -439,7 +463,7 @@ function strike(ctx, targets) {
 
 function follow(ctx) {
     const { actor, key, action } = ctx
-    const slot = ["sunbeam", "call-lightning", "vampiric-touch", "flame-blade", "eyebite", "telekinesis", "telekinetic-ring", "produce-flame"].includes(key) ? "action" : "bonus"
+    const slot = ["maximilians-earthen-grasp", "sunbeam", "call-lightning", "vampiric-touch", "flame-blade", "eyebite", "telekinesis", "telekinetic-ring", "produce-flame"].includes(key) ? "action" : "bonus"
     const next = new action.constructor({
         ...action, id: action.id + "-repeat", actionSlot: slot, costs: [], uses: 0, consumesSpellSlot: false,
         requiresSpellSlot: false, tags: ["repeat", key], srd: { ...action.srd, follow: true, vocal: false, level: ctx.slot }
@@ -591,7 +615,7 @@ function resolvePaidAction(ctx,candidates,placement) {
         destroyForce(ctx)
         return true
     }
-    if (rule.concentration && !action.srd.follow && !(key==="bestow-curse" && slot>=5) && !(key==="major-image" && slot>=6)) {
+    if (rule.concentration && !action.srd.noConcentration && !action.srd.follow && !(key==="bestow-curse" && slot>=5) && !(key==="major-image" && slot>=6)) {
         if (actor.concentration) sim.endConcentration(state, actor, { reason: action.name })
         ctx.concentrationId = actor.id + "-" + action.id + "-" + (state.srdSerial = (state.srdSerial || 0) + 1)
         actor.concentration = { id: ctx.concentrationId, actionName: action.name, level: slot }
@@ -612,6 +636,7 @@ function resolvePaidAction(ctx,candidates,placement) {
         return true
     }
     let targets = guardSpell(ctx,placement ?? selectTargets(ctx, candidates),candidates)
+    if(action.tags.includes("spell"))challengeSpell(ctx,targets)
     if (ctx.areaFrame) ctx.areaFrame.targetId=targets[0]?.id
     if (targets[0] && state.options.showDecisionReasons && targetedRule(rule) && targets[0].team!==actor.team)
         explainOpponent(ctx,targets[0],rule.ability)
@@ -642,6 +667,27 @@ function resolvePaidAction(ctx,candidates,placement) {
     if (rule.repeat && !action.srd.follow) follow(ctx)
     if (action.srd.follow) ctx.concentrationId = effect(actor, key)?.concentrationId
     switch (rule.family) {
+        case "grant":
+            if(key==="aura-of-life" || key==="aura-of-purity")registerSpellAura(ctx,attach(ctx,actor))
+            else if(key==="wall-of-water")raiseWaterWall(ctx,targets[0])
+            else if(key==="warding-wind"){
+                const entry=attach(ctx,actor,{anchor:actor,follows:true,
+                    zone:{kind:"difficultTerrain",position:{...actor.position},radius:10,size:actor.size,
+                        blockedByWalls:true,exceptId:actor.id,auraBody:true,wardingWind:true}})
+                registerSpellAura(ctx,entry)
+                clearWind(ctx,entry)
+            }else if(key==="aura-of-vitality"){
+                if(action.srd.follow)healTargets({...ctx,slot:action.srd.level},targets.slice(0,1))
+            }else if(key==="earthbind"){
+                if(!save(ctx,targets[0],"str")){
+                    const entry=attach(ctx,targets[0])
+                    onFlightEnd(ctx,entry)
+                    earthboundDescent(ctx,entry)
+                }
+            }else if(key==="gust"){
+                if(!save(ctx,targets[0],"str"))push(ctx,targets[0],5)
+            }else castEnchant(ctx,targets[0])
+            break
         case "scene":
             if (ctx.scenePlan?.voice) raiseVoice(ctx)
             else if (ctx.scenePlan?.flame || ctx.scenePlan?.dismiss) changeBrightness(ctx)

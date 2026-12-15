@@ -24,7 +24,9 @@ export function enchantable(target,key) {
     for (const attack of target.actions) {
         if (attack.type!=="attack" || attack.actionSlot!=="action" || attack.disabled || !isWeapon(attack) ||
             attack.tags.includes("spell") || attack.tags.includes("unarmed")) continue
-        if (key==="magic-weapon" && (attack.tags.includes("magicWeapon") || enchantment(target,attack,sacred))) continue
+        if ((key==="magic-weapon" || key==="elemental-weapon") && (attack.tags.includes("magicWeapon") ||
+            enchantment(target,attack,sacred) || enchantment(target,attack,"magic-weapon") ||
+            enchantment(target,attack,"elemental-weapon"))) continue
         if (!chosen || attack.averageDamage>chosen.averageDamage) chosen=attack
     }
     return chosen

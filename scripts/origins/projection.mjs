@@ -46,7 +46,9 @@ function spellModes(actor,item,action,Action){
     const uses=item.system.uses
     const level=Number(item.system.level)
     const info={...action.srd,grant:g.grant,...g.self&&{selfOnly:true},...g.noSun&&{noSun:true},
-        ...g.target&&{originTarget:g.target},...g.mode&&{originMode:g.mode}}
+        ...g.target&&{originTarget:g.target},...g.mode&&{originMode:g.mode},
+        ...g.noConcentration && g.grant==="magic-weapon" && {noConcentration:true},
+        ...g.mode==="enlarge" && {sizeMode:g.self?"self-enlarge":"enlarge"}}
     const price="uses:"+itemId(item)
     const other=action.costs.filter(c=>c.key!==price)
     const paid=level>0 && g.slots
@@ -61,6 +63,10 @@ function spellModes(actor,item,action,Action){
     }
     const result=[new Action({...action,srd:info,costs,uses:0,usesRemaining:0,consumesResource:!!costs.length,
         consumesSpellSlot:false,requiresSpellSlot:false,atWill:!costs.length})]
+    const ward=g.grant==="blade-ward" && originRule(actor,"quick-ward")
+    if(ward?.resource && info.key==="blade-ward")result.push(new Action({...result[0],id:action.id+"-quick",
+        actionSlot:"bonus",atWill:false,consumesResource:true,srd:{...info,quickWard:true},
+        costs:[...costs,{key:ward.resource,cost:1,remaining:actor.pools[ward.resource],label:item.name}]}))
     if(paid && !actor.actions.some(a=>a.sourceId===action.sourceId && a.consumesSpellSlot))
         result.push(new Action({...action,srd:info,id:action.id+"-slot",costs:other,spellLevel:level,uses:0,usesRemaining:0,
             consumesResource:true,requiresSpellSlot:true,consumesSpellSlot:true,atWill:false}))

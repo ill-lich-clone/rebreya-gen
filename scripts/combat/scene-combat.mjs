@@ -1,3 +1,4 @@
+import {duelMove} from "../origins/compulsion.mjs"
 import {getTacticalIntelligence,usesDirectTactics} from "./tactics.mjs"
 import {avoidDanger} from "../srd/compulsion.mjs"
 import {landForSearch} from "../srd/levitation.mjs"
@@ -335,6 +336,7 @@ export function travelStep(sim,state,actor,step,roller,stats,left,destination,vo
     const validate=step.teleport ? state.world.canPlace :
         state.world.canStep ?? (step.passageCost ? state.world.canPass : state.world.canPlace)
     if (!validate(actor,next,state.combatants,!!step.passageCost)) return false
+    if (actor.originDuel && !step.teleport && !duelMove({sim,state,actor,roller,roundStats:stats,event:srdEvent},next))return false
     const origin=actor.position
     if (step.cost>left(step)+EPS) return false
     if (step.teleport && state.srdZones?.length && !srdEvent({sim,state,actor,roller,roundStats:stats},"teleport",{position:next})) {

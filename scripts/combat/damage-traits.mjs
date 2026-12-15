@@ -1,3 +1,4 @@
+import {purified,preservesLife} from "../origins/auras.mjs"
 import {underwater} from "../scene/water.mjs"
 
 const IMMUNE = 1
@@ -13,6 +14,7 @@ function defenses(target, type, magical, material) {
     if (petrified && (type==="poison" || type==="disease") || type==="thunder" && target.srdSilenced) return IMMUNE
     let flags=petrified || type==="fire" && underwater(target) ? RESISTANT : 0
     if (!type) return flags
+    if (type==="poison" && purified(target) || type==="necrotic" && preservesLife(target)) flags|=RESISTANT
     if (type==="fire" && target.srd?.frostBrands?.some(i=>!target.srdDropped?.has(i.sourceId))) flags|=RESISTANT
     const direct=physical.has(type)
     const magic=magical && direct && target.srd?.magicBypass
@@ -50,7 +52,7 @@ export function adjustDamageForTraits(amount,type,target,magical=false,material,
     return adjusted(amount,ignoreResistance ? flags & ~RESISTANT : flags)
 }
 
-export function applyDamageTraits(parts,target,enabled) {
+export function applyDamageTraits(parts,target,enabled,weaponWard=false) {
     // Keep the original parts in the log, but round together dice of
     // the same type from this hit that were subject to identical defences.
     let total=0,immune=false,other=false
@@ -58,6 +60,7 @@ export function applyDamageTraits(parts,target,enabled) {
     for (const part of parts) {
         const type=part.type?.toLowerCase()
         let flags=enabled ? defenses(target,type,part.magical,part.material) : 0
+        if (weaponWard && enabled && physical.has(type))flags|=RESISTANT
         if (part.ignoreResistance) flags &= ~RESISTANT
         let prior=0
         if (groups && (flags & RESISTANT)) {

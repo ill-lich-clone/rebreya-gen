@@ -93,7 +93,7 @@ export function originSpells(ctx,sources,makeId){
             item._id=makeId(path+"-"+i+"-"+g.id)
             tune(item,g,level)
             ;(item.flags??={})["rebreya-gen"]={...item.flags["rebreya-gen"],origin:{source:origin.source,id:origin.id,role:"spell",parent:parent._id,
-                grant:g.id,slots:!!g.slots,self:!!g.self,mode:g.mode,target:g.target,noSun:g.noSun}}
+                grant:g.id,slots:!!g.slots,self:!!g.self,mode:g.mode,target:g.target,noSun:g.noSun,...g.concentration===false&&{noConcentration:true}}}
             actor.items.push(item)
         }
     }

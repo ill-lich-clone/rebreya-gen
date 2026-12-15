@@ -66,3 +66,48 @@ export function additionalSpell(id){
             range:range==="touch"?{units:"touch"}:range?{value:String(range),units:"ft"}:{units:"self"},
             uses:{max:"",spent:0,recovery:[]},activities:{[activityId]:a}}}
 }
+
+// Grant documents use their own stable catalog IDs. They never claim an SRD pack UUID.
+const extraRules=new Map()
+function combat(id,extra={}){
+    const [number,name,level,,range,,r]=definitions[id]
+    const [shape,size,width]=r.area??[]
+    const [n,die,damage]=r.damage??[]
+    const family=r.attack?"attack":n?"save":"grant"
+    extraRules.set(id,Object.freeze({id:"genSpellData"+String(number).padStart(4,"0"),type:"spell",name,level,
+        family,range:range==="touch"?5:range||0,slot:r.bonus?"bonus":"action",ability:r.save,
+        damage,dice:n?n+"d"+die:undefined,scale:r.scale??0,shape,size,width,
+        score:n?n*(die+1)/2:8,concentration:!!r.focus,rounds:r.hour?600:r.focus?r.focus*10:1,
+        status:"active",reason:"Заклинание происхождения",...extra}))
+}
+for(const id of ["ray-of-sickness","aganazzars-scorcher","tidal-wave","mind-spike","tashas-mind-whip",
+    "conjure-barrage","wither-and-bloom","gust"])combat(id)
+combat("maximilians-earthen-grasp",{repeat:true})
+combat("earthbind",{score:14})
+combat("cause-fear",{family:"condition",condition:"frightened",repeatSave:"wis"})
+export const grantSpellRule=key=>extraRules.get(key)
+export function grantedSpell(item){
+    if(item.type!=="spell" || item.system?.source?.rules!=="2014")return
+    const key=item.system.identifier,rule=extraRules.get(key)
+    const flag=item.flags?.["rebreya-gen"]
+    if(!rule || flag?.catalogId!=="origin-spell-"+key || flag.origin && flag.origin.grant!==key ||
+        item._stats?.compendiumSource || item.flags?.core?.sourceId)return
+    const acts=item.system?.activities
+    const all=acts?.contents??(acts instanceof Map?[...acts.values()]:Object.values(acts??{}))
+    if(!all.some(a=>!a.disabled && a.type!=="forward"))return
+    return {key,id:rule.id,type:rule.type,level:rule.level,status:rule.status,reason:rule.reason}
+}
+
+for(const id of ["searing-smite","branding-smite","armor-of-agathys","blade-ward"])
+    combat(id,{self:true,score:id==="blade-ward"?4:id==="armor-of-agathys"?9:12})
+combat("elemental-weapon",{ally:true,score:10})
+
+for(const id of ["aura-of-purity","aura-of-life","aura-of-vitality"])
+    combat(id,{self:true,shape:undefined,size:0,range:30,repeat:id==="aura-of-vitality",score:12})
+
+combat("compelled-duel",{family:"condition",score:8})
+combat("crown-of-madness",{family:"condition",condition:"charmed",repeatSave:"wis",score:16})
+
+combat("warding-wind",{self:true,shape:undefined,size:0,score:10})
+
+combat("wall-of-water",{shape:undefined,size:0,score:9})

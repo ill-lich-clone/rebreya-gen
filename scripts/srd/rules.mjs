@@ -1,5 +1,6 @@
 // SRD 2014 rules. Only an explicit entry here can create a new combat action.
 // A "partial" rule still carries out its defined steps and reports the missing part.
+import {grantSpellRule} from "../origins/additional-spells.mjs"
 import { srdSources } from "./sources.mjs"
 import {itemSummons} from "./summon-item-sources.mjs"
 import { spaceRules } from "./space-rules.mjs"
@@ -397,7 +398,7 @@ export function describeSrdItem(item) {
 }
 
 export function srdRule(key) {
-    return rules.get(key)
+    return rules.get(key) ?? grantSpellRule(key)
 }
 
 register("cunning-action step-of-the-wind escape-the-horde lands-stride feral-instinct thiefs-reflexes", "engine", "Тактика передвижения, инициатива и действия участника")

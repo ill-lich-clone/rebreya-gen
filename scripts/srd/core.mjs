@@ -1,3 +1,4 @@
+import {rememberSpellAuras,windDeaf} from "../origins/auras.mjs"
 import {touchPoison} from "../origins/strikes.mjs"
 import {damageRules} from "../origins/damage.mjs"
 import {closeDefense} from "../origins/strikes.mjs"
@@ -21,6 +22,7 @@ export const knows = (actor, key) => actor?.srd?.features?.[key] === true
 // removal. Only their consequences pause while an ally is in an active aura.
 const auraContexts = new WeakMap()
 export function rememberAuras(state,target) {
+    rememberSpellAuras(state,target)
     if (target.srd?.monster?.horror) (state.srdHags??=new Set()).add(target)
     if (state.auraSources?.length) auraContexts.set(target,state)
     else auraContexts.delete(target)
@@ -53,7 +55,7 @@ export function suppressed(target,id,incoming=false) {
 }
 // An order changes targeting, never ownership in the result or death-save rules.
 export const originalTeam = target => target.srdGiant?.team ?? target.srdOrder?.team ?? target.srdEffects?.find(e=>e.key==="possessed")?.original?.team ?? target.team
-export const has = (target, id) => target?.conditions?.some(c => c.id === id) && !suppressed(target,id)
+export const has = (target, id) => id==="deafened" && windDeaf(target) || target?.conditions?.some(c => c.id === id) && !suppressed(target,id)
 export const effect = (target, key) => target?.srdEffects?.find(e => e.key === key)
 export const kind = target => target.srd?.kind || target.creatureType || ""
 export const extraplanar = source => !!source?.srd?.feySpirit || ["aberration","celestial","elemental","fey","fiend","undead"].includes(kind(source))
@@ -75,7 +77,7 @@ export function canSee({state,sim},actor,target,eyesOnly=false) {
     if (!eyesOnly && senses?.blindsight>0 && sim.distance(state,actor,target)<=senses.blindsight &&
         (!actor.srd?.monster?.echolocation || canHear({sim,state},actor,target,senses.blindsight))) return true
     if (has(actor,"blinded") || actor.sight?.visionMode==="blindness") return false
-    if (actor===target || outlined(target) || target.houndOwner && target.houndOwner===actor.id || !target.invisible && (!has(target,"invisible") || veilSuppressed(target)) &&
+    if (actor===target || target.originBranded || target.spikeBy && target.spikeBy===actor.id && ethereal(actor)===ethereal(target) || outlined(target) || target.houndOwner && target.houndOwner===actor.id || !target.invisible && (!has(target,"invisible") || veilSuppressed(target)) &&
         !target.activeEffects?.some(e=>e.kind==="greater-invisibility")) return true
     const reach=Math.max(senses?.seeInvisibility || 0,senses?.truesight || 0,knows(actor,"witch-sight") ? 30 : 0)
     return reach>0 && sim.distance(state,actor,target)<=reach
@@ -153,6 +155,9 @@ function drainTarget(actor,target,drain) {
 }
 
 export function srdCanTarget(actor, target, action) {
+    if(action?.srd?.selfOnly && actor!==target && actor.id!==target.id)return false
+    if(action?.srd?.originTarget==="snake" && (kind(target)!=="beast" ||
+        !/^(?:giant-)?(?:poisonous-|venomous-|constrictor-|flying-)?snake$/.test(target.srd?.species || target.srd?.identifier)))return false
     if (action?.srd?.wingAttack && actor===target ||
         action?.srd?.disruptLife && (actor===target || kind(target)==="undead")) return false
     if (target.srd?.monster?.immutableForm && ["polymorph","true-polymorph","enlarge-reduce","flesh-to-stone",
@@ -192,7 +197,7 @@ export function react(ctx,actor,key,prefer) {
 }
 
 export function canReact(actor) {
-    if (!actor?.reactionAvailable || actor.originShell || actor.srdOrder?.key==="aboleth-enslave" || has(actor,"surprised") || actor.srdGhostHost) return false
+    if (!actor?.reactionAvailable || actor.originShell || actor.originWhip || actor.srdOrder?.key==="aboleth-enslave" || has(actor,"surprised") || actor.srdGhostHost) return false
     let leader=actor.srdReactionLeader
     if (!leader) return true
     const seen=new Set([actor])

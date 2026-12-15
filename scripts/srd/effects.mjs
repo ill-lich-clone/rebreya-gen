@@ -1,3 +1,5 @@
+import {readHitDice} from "../origins/hit-dice.mjs"
+import {grantedSpell} from "../origins/additional-spells.mjs"
 import {demonType} from "../combat/pulse-origin.mjs"
 import {handSource,validHandSource} from "./hand-source.mjs"
 import {projectileKind} from "../combat/monster-ammunition.mjs"
@@ -181,7 +183,7 @@ export function applySrdFeatures(combatant, actor, options = {}) {
             if (resistance && !combatant.resistances.includes(resistance)) combatant.resistances.push(resistance)
             continue
         }
-        let source = describeSrdItem(item)
+        let source = describeSrdItem(item) ?? grantedSpell(item)
         const element=actor.type==="npc" && item.type==="spell" && spellMethod(item)==="innate" &&
             fixedElement(actor,item,source)
         if (element && !source) source=describeSrdItem({type:"spell",_id:"1LkZvINag7KqBmDR"})
@@ -257,6 +259,7 @@ export function applySrdFeatures(combatant, actor, options = {}) {
         evasion: known.has("evasion")
     }
     const pools = poolsFor(combatant, known, grants, actor, options)
+    readHitDice(combatant,actor,items)
     const Action = CombatActionModel ?? combatant.actions[0]?.constructor
     const additions = []
     const freeCasts=new Map()
@@ -329,7 +332,7 @@ export function applySrdFeatures(combatant, actor, options = {}) {
             consumesSpellSlot, requiresSpellSlot: consumesSpellSlot, targetCount: rule.count || (rule.size ? 20 : 1),
             tags: [spell ? "spell" : "feature", row.key], range: key === "eldritch-blast" && known.has("eldritch-spear") ? 300 : rule.range, isAoE: Boolean(rule.size),
             aoeShape: rule.shape, areaOrigin: ["cone", "line"].includes(rule.shape) || key === "thunderwave" ? "self" : "",
-            areaSize: rule.size, areaWidth: 5, aoeAngle: 90, saveDC: stats?.saveDC ?? spellDC,
+            areaSize: rule.size, areaWidth: rule.width??5, aoeAngle: 90, saveDC: stats?.saveDC ?? spellDC,
             saveAbility: rule.ability, attackBonus: stats?.attackBonus ?? castMod + combatant.proficiencyBonus, damageType: rule.damage,
             srd: { key: row.key, origin: key, castMod, castAbility:spellAbility || ability, baseLevel: row.level, castTurns: minuteCast.has(row.key) ? 10 : 1,
                 ...(stats?.attackBonus!=null && {preparedAttack:true}),

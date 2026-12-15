@@ -1,3 +1,4 @@
+import {windDeaf} from "../origins/auras.mjs"
 import {handCover,blocked,interpositions} from "./interposition.mjs"
 import {freeMovement,spiderShoes} from "../srd/movement-effects.mjs"
 import {vegetation} from "./vegetation.mjs"
@@ -24,9 +25,9 @@ export { captureScene } from "./capture.mjs"
 const compiled = new WeakMap()
 const noDoors = Object.freeze([])
 const editable = wall => wall?.door === 1 && wall.ds !== 2
-const has = (actor, status) => actor.conditions?.some(c => (c.id ?? c) === status)
+const has = (actor, status) => status==="deafened" && windDeaf(actor) || actor.conditions?.some(c => (c.id ?? c) === status)
 const invisible = actor => (actor.invisible || has(actor,"invisible") && !veilSuppressed(actor) ||
-    actor.activeEffects?.some(e=>e.kind==="greater-invisibility")) && !outlined(actor)
+    actor.activeEffects?.some(e=>e.kind==="greater-invisibility")) && !outlined(actor) && !actor.originBranded
 const enchanted = (actor, key) => actor.srdEffects?.some(e => e.key === key && !e.removed)
 const sheltered = actor => enchanted(actor, "rope-trick") || enchanted(actor, "demiplane") || enchanted(actor, "meld-into-stone")
 const rawDistance = (p, q, grid) => Math.hypot((p.x - q.x) * grid.feet, (p.y - q.y) * grid.feet, (p.elevation ?? 0) - (q.elevation ?? 0))
@@ -184,6 +185,16 @@ export function createSceneRuntime(snapshot) {
                 case "passage": passages.push(z); break
                 case "portal": portals.push(z); break
                 case "stoneDeck": decks.push(z); break
+                case "waterWall":
+                    for(const part of z.sections){
+                        if(part.hp===null)terrainZones.push({kind:"difficultTerrain",band:part.band,center:z.center})
+                        else if(part.hp>0){
+                            const panel={kind:"iceWall",center:{...z.center,elevation:part.base},segment:part.c,height:part.height}
+                            iceWalls.push(panel)
+                            movementZones.push(panel)
+                        }
+                    }
+                    break
                 case "iceWall": case "stoneWall": {
                     if (!z.sections || z.shell) {
                         iceWalls.push(z)
@@ -641,9 +652,10 @@ export function createSceneRuntime(snapshot) {
             (!actor.srd?.monster?.echolocation || canHear(actor,target,senses.blindsight)) &&
             ray(a, b, "sight", null, { ignoreThreshold: true }) && !barrierBetween(a, b)) return true
         if(actor.srd?.origins?.rules["blind-beyond"])return false
-        if((hiding || target.sneaking && (!target.sneakingFrom || target.sneakingFrom.has(actor.id))) && actor!==target &&
+        const marked=target.spikeBy && target.spikeBy===actor.id && here===there
+        if(!marked && (hiding || target.sneaking && (!target.sneakingFrom || target.sneakingFrom.has(actor.id))) && actor!==target &&
             target.srd?.origins?.rules["mask-of-wild"] && lightlyObscured(actor,target))return false
-        if ((hiding || target.sneaking && (!target.sneakingFrom || target.sneakingFrom.has(actor.id))) &&
+        if (!marked && (hiding || target.sneaking && (!target.sneakingFrom || target.sneakingFrom.has(actor.id))) &&
             actor!==target && target.srd?.features?.["naturally-stealthy"] &&
             screened(actor,target,a,b,target.srd.sizeRank ?? 1)) return false
         const sight = actor.sight ?? source?.sight
@@ -651,7 +663,7 @@ export function createSceneRuntime(snapshot) {
         if (!inCone(a, b, actor.rotation ?? source?.rotation ?? 0, sight?.angle)) return false
         if (here && there) return !barrierBetween(a,b) &&
             !borderZones.some(z=>(z.kind==="fog" && !z.clearFor?.includes(actor.id) || z.prism || z.band?.opaque || z.kind==="illusion" && !actor.ignoresIllusions && z.id!==ignoreImage && !z.clearFor?.includes(actor.id)) && crossesZone(z,a,b)) &&
-            (!invisible(target) || target.houndOwner && target.houndOwner===actor.id ||
+            (marked || !invisible(target) || target.houndOwner && target.houndOwner===actor.id ||
             senses.truesight>0 && senses.truesight>=d || senses.seeInvisibility>0 && senses.seeInvisibility>=d)
         if (!hasSightRay(actor, a, b)) return false
         if (zones.some(z => (z.kind === "fog" && !z.clearFor?.includes(actor.id) || z.prism || z.band?.opaque) && crossesZone(z, a, b) &&
@@ -659,7 +671,7 @@ export function createSceneRuntime(snapshot) {
         if (senses.truesight > 0 && senses.truesight >= d) return true
         if (!actor.ignoresIllusions && zones.some(z => z.kind === "illusion" && z.id!==ignoreImage && !z.clearFor?.includes(actor.id) && crossesZone(z, a, b))) return false
         let lampLight
-        if (invisible(target) && !(target.houndOwner && target.houndOwner===actor.id) && !(senses.seeInvisibility>0 && senses.seeInvisibility>=d) &&
+        if (!marked && invisible(target) && !(target.houndOwner && target.houndOwner===actor.id) && !(senses.seeInvisibility>0 && senses.seeInvisibility>=d) &&
             !(actor.srd?.features?.["witch-sight"] && d<=30)) {
             if (!hasLantern && !flame?.lantern) return false
             lampLight=lightAt(b,flame,false,true)

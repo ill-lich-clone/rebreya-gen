@@ -241,3 +241,61 @@ test("a preset cannot give a goblin a forged extended reach",()=>{
     delete hero.actions[0].srd.turnReach
     assert.ok(save())
 })
+
+run("преген считывает остаток Костей Хитов класса и изолирует расход между прогонами",async()=>{
+    const a=await raw("dndsu-291")
+    const cls=a.items.find(i=>i.type==="class")
+    cls.system.hd={denomination:"d10",spent:2}
+    const hero=Adapter.fromActor(a,{team:"party",trial:true})
+    assert.equal(hero.pools["hd:d10"],3)
+    const copy=hero.cloneForRun()
+    copy.pools["hd:d10"]--
+    assert.equal(hero.pools["hd:d10"],3)
+})
+
+import {srdTargets,srdActionScore} from "../../scripts/srd/effects.mjs"
+import {srdCanTarget,effect} from "../../scripts/srd/core.mjs"
+const innate=async(id,variant,name,level=5)=>{
+    const c=duel(importHero(await raw(id,{[id+"-variant"]:variant},"fighter",level)))
+    c.actor.position={x:1,y:1}
+    c.target.position={x:2,y:1}
+    c.actor.actionSlotsRemaining=1
+    c.state.turn={actor:c.actor}
+    c.action=c.actor.actions.find(a=>a.srd?.grant===name)
+    assert.ok(c.action,name)
+    return c
+}
+run("Реальный преген дженази земли получает Защиту от оружия и расходуемое бонусное действие, оба сохраняются в повторе",async()=>{
+    const c=await innate("dndsu-291","earth","blade-ward")
+    const [base,quick]=c.actor.actions.filter(a=>a.srd?.key==="blade-ward").sort((a,b)=>a.actionSlot.localeCompare(b.actionSlot))
+    assert.deepEqual([base?.actionSlot,quick?.actionSlot],["action","bonus"])
+    assert.equal(c.actor.pools[quick.costs[0].key],3)
+    assert.ok(c.sim.resolveTurnAction(c.state,c.actor,quick,c.roller,c.roundStats))
+    assert.equal(c.actor.pools[quick.costs[0].key],2)
+})
+run("Врождённая магия дуэргара с PHB/SCAG не даёт увеличить противника или обойти запрет прямого солнечного света",async()=>{
+    const c=await innate("dndsu-78","duergar","enlarge-reduce")
+    assert.equal(c.action.srd.sizeMode,"self-enlarge")
+    assert.equal(srdCanTarget(c.actor,c.target,c.action),false)
+    assert.deepEqual(srdTargets(c).map(t=>t.id),[c.actor.id])
+    c.state.world={sunlight:()=>true}
+    assert.deepEqual(srdTargets(c),[])
+})
+run("Дружба с животными юань-ти ограничена змеями по ID бестиария, имя не влияет",async()=>{
+    const c=await innate("dndsu-189","","animal-friendship")
+    c.target.srd.kind="beast"
+    c.target.name="Змея"
+    c.target.srd.identifier="wolf"
+    assert.ok(!srdCanTarget(c.actor,c.target,c.action))
+    c.target.name="Другое"
+    c.target.srd.identifier="poisonous-snake"
+    assert.ok(srdCanTarget(c.actor,c.target,c.action))
+})
+run("Метка создания даёт Магическое оружие на час без снятия текущей концентрации",async()=>{
+    const c=await innate("dndsu-81","making","magic-weapon",1)
+    c.actor.concentration={id:"another",actionName:"Важная магия"}
+    assert.ok(srdActionScore(c)>0)
+    assert.ok(c.sim.resolveTurnAction(c.state,c.actor,c.action,c.roller,c.roundStats))
+    assert.equal(c.actor.concentration.id,"another")
+    assert.equal(effect(c.actor,"magic-weapon").remaining,600)
+})

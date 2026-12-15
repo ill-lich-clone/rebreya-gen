@@ -1,3 +1,7 @@
+import {crossesWaterWall} from "../origins/water-wall.mjs"
+import {clearWind} from "./weather.mjs"
+import {puritySave,spellAura,inWardingWind} from "../origins/auras.mjs"
+import {enchantHit,sear} from "../origins/enchant.mjs"
 import {lavaTurn,desertWind} from "../origins/growth.mjs"
 import {defendAsh,senseBoundary} from "../origins/senses.mjs"
 import {songTurn,deathSong} from "../origins/songs.mjs"
@@ -39,7 +43,7 @@ import {coverLight} from "./light-sources.mjs"
 import {prismReach} from "./prismatic.mjs"
 import {breath} from "./underwater.mjs"
 import {markDropped} from "../combat/hunters-mark.mjs"
-import { checkFlight } from "./flight.mjs"
+import { checkFlight,earthboundDescent } from "./flight.mjs"
 import { settleFalls } from "./falling.mjs"
 import { offerTemporaryHP } from "../combat/temporary-hp.mjs"
 import {attackWall,breach,permanentStone} from "./structures.mjs"
@@ -75,11 +79,13 @@ function chance(ctx, actor, key) {
     return ctx.roller.die(key === "resistance" ? 4 : bardDie(entry.actor))
 }
 
-function mode(ctx, phase, { target, action, mode, ability, caster, repeatCondition, sight }) {
+function mode(ctx, phase, { target, action, attackPart, mode, ability, caster, repeatCondition, sight }) {
     const { actor, state } = ctx
     if (knows(actor,"lucky")) mode.rerollOne=true
     if (state.options.useAdvantage === false) return
     if (phase === "saveMode") {
+        if(state.spellAuras?.size && puritySave(actor,repeatCondition ?? action?.conditionPayload?.id ??
+            action?.srd?.control ?? srdRule(keyOf(action))?.condition))mode.advantage=true
         if(actor.srd?.origins && saveAdvantage(actor,ability,action,repeatCondition))mode.advantage=true
         if (actor.srd?.monster?.duergarResilience && duergarSave(action,repeatCondition)) mode.advantage=true
         if (wardSave(actor,action) || keyOf(action)==="entangle" && knows(actor,"lands-stride")) mode.advantage=true
@@ -119,6 +125,10 @@ function mode(ctx, phase, { target, action, mode, ability, caster, repeatConditi
         return
     }
     if(actor.srdEffects?.length || target?.srdEffects?.length)controlAttackMode(ctx,target,mode)
+    if(actor.originDuel && actor.originDuel.actor!==target)mode.disadvantage=true
+    if((state.spellAuras?.size || state.waterWalls?.size) && (isWeapon(action) || isWeapon(attackPart)) &&
+        (attackPart?.tags ?? action?.tags)?.some(t=>t==="rwak" || t==="ranged") &&
+        (inWardingWind(actor) || inWardingWind(target) || crossesWaterWall(state,actor,target)))mode.disadvantage=true
     if (actor.originWet || actor.srd?.monster?.fireAversion && effect(actor,"fire-aversion")) mode.disadvantage=true
     if (actor.srd?.monster?.packTactics && packAdvantage(ctx,target)) {
         mode.advantage=true
@@ -282,6 +292,7 @@ function hitParts(ctx, details) {
         else add("1d4",attackPart.damageParts?.[0]?.type || attackPart.damageType || action.damageType)
     }
     const magic=enchantment(actor,action,"magic-weapon")
+    if(actor.srdEffects?.length)enchantHit(ctx,details,ranged,add)
     if (magic) add(magic.bonus)
     if (magic || enchantment(actor,action,"channel-divinity-sacred-weapon")) details.magical=true
     if (effect(actor, "shining-smite")) {
@@ -348,6 +359,8 @@ function afterDamage(ctx, { target, damage: value, action, parts }) {
         // Damage from an existing spell need not include a new attack or cast.
         breakSanctuary(ctx)
     }
+    if(value>0 && !environmental && target.originDuel && target.originDuel.actor!==actor &&
+        target.originDuel.actor.team===actor.team)detach(ctx,target.originDuel)
     if (target.srdFeyCharm) feyHarm(ctx,target,true)
     if (value>0 && target.srdLured && (environmental || actor!==target.srdLured.actor)) repeatMelody(ctx,target)
     if (value>0 && target.srd?.wards?.cloak) target.displacementLost=true
@@ -490,6 +503,8 @@ function triggerZones(ctx, phase) {
     const { actor, state } = ctx
     if (!state.srdZones?.length) return
     if (phase==="move") moveLinkedZones(ctx)
+    if(phase==="move" && state.spellAuras?.size)for(const {entry} of state.spellAuras)
+        if(entry.zone?.wardingWind && (entry.actor===actor || actor.light?.flame))clearWind(ctx,entry)
     for (const entry of state.srdZones) {
         if (entry.removed || !entry.rule?.when || !entry.occupants) continue
         const { rule, key, action } = entry
@@ -577,6 +592,10 @@ function boundary(ctx, phase) {
     const { actor, state, roller } = ctx
     if (phase==="start") {
         state.srdTurn=(state.srdTurn || 0)+1
+        if(actor.currentHP===0 && !actor.dead && state.spellAuras?.size){
+            const caster=spellAura(actor,"aura-of-life")
+            if(caster)heal({...ctx,actor:caster},actor,1)
+        }
         if (actor.srdStomach || actor.srdSwallowed) stomachStart(ctx)
         if (actor.srd?.monster?.tactic) actor.pools[actor.srd.monster.tactic.pool]=1
         if (actor.srdWounds) bleed({...ctx,event:srdEvent})
@@ -643,6 +662,7 @@ function boundary(ctx, phase) {
                     detach(ctx, entry)
                 }
             }
+            if (phase==="start" && entry.actor===actor && key==="earthbind")earthboundDescent(ctx,entry)
             if (phase === "start" && entry.target === actor) {
                 if (key === "heroism" && entry.actor.srd.mod > actor.tempHP) {
                     offerTemporaryHP(actor,entry.actor.srd.mod,entry)
@@ -750,6 +770,7 @@ export function srdEvent(ctx, phase, details = {}) {
         }
         if(phase==="start" && (actor.srdHold || actor.srdEffects?.length))contactTurn({...ctx,event:srdEvent})
         if(phase==="start" && state.originMagma?.size)lavaTurn({...ctx,event:srdEvent})
+        if(phase==="start" && actor.srdEffects?.length)sear({...ctx,event:srdEvent})
         if(phase==="end" && actor.srd?.origins?.rules["stone-guard"])defensiveLayer(ctx)
         if(phase==="end" && actor.srd?.origins?.rules.revelation)formEnd({...ctx,event:srdEvent})
         if(phase==="end" && actor.srdEffects?.length)repeatPoison({...ctx,event:srdEvent},actor)
@@ -785,7 +806,7 @@ export function srdEvent(ctx, phase, details = {}) {
     if (phase === "attackBonus") {
         let bonus = effect(actor, "bane") ? -roller.die(4) : 0
         if (isWeapon(action)) bonus += (actor.originBeat?.attack||0) + (enchantment(actor,action,"magic-weapon")?.bonus || 0) +
-            (enchantment(actor,action,"channel-divinity-sacred-weapon")?.bonus || 0)
+            (enchantment(actor,action,"channel-divinity-sacred-weapon")?.bonus || 0) + (enchantment(actor,action,"elemental-weapon")?.bonus || 0)
         if (target.srdDefense && target.srdDefense.turn===state.srdTurn && target.srdDefense.sources.has(actor.id)) bonus-=4
         if (details.d20===1 || details.d20===20 || details.automatic) return bonus
         const inspiration = effect(actor,"bardic-inspiration")

@@ -1,6 +1,6 @@
 // Rebuild from the current body's unmodified movement only when a relevant
 // effect changes. A previous spell's speed must never become the new base.
-const changes=new Set(["slow","slowing-breath","stone-golem-slow","ray-of-frost","longstrider","fly","irresistible-dance",
+const changes=new Set(["slow","slowing-breath","stone-golem-slow","ray-of-frost","longstrider","fly","earthbind","irresistible-dance",
     "freedom-of-movement","climbing","boots-of-speed","wings-of-flying","spider-climb","gaseous-form","dragon-wings","alter-self"])
 // Older simulations store only the slow flag. Monster slow shares action
 // restrictions with the spell but has no AC penalty or casting delay.
@@ -52,6 +52,10 @@ export function refreshMovement(actor) {
             modes.climb=Math.max(modes.climb || 0,modes.walk)
         if (wards?.wingedBoots) modes.fly=Math.max(modes.fly || 0,modes.walk)
         if (fast || wards?.wingedBoots) actor.speed=Math.max(actor.speed,modes.fly || 0,modes.walk)
+    }
+    if (!free && keys.has("earthbind")) {
+        modes.fly=0
+        actor.speed=Math.max(modes.walk || 0,modes.swim || 0,modes.climb || 0)
     }
     actor.movement=modes
     actor.flying=gas || base.flying
