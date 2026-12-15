@@ -121,6 +121,7 @@ export function lostAlterWeapon(actor,action) {
 }
 
 export function srdAllowed(actor, action, withinSequence=false) {
+    if(actor?.chainTether?.bindsHands && (action?.srd?.somatic || action?.tags?.includes("rwak")))return false
     if(actor?.nausea && action.tags?.includes("potion"))return false
     if (actor?.originShell && !actor.originShell.trait.cover &&
         !(action?.srd?.originKey==="shell" && action.srd.originVariant==="leave")) return false

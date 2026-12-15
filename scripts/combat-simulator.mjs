@@ -26,6 +26,7 @@ import {challenge,exposeCover,oath,sacredWeapon,weavePayment} from "./origins/oa
 import {balance} from "./origins/moons.mjs"
 import {returnSummon} from "./origins/summoner.mjs"
 import {extendMagic,strongSlot} from "./origins/spellcraft.mjs"
+import {extendedHit,readyChain} from "./origins/reach.mjs"
 import {swingTarget,whirlOthers,whirlSpeed} from "./origins/sweep.mjs"
 import {windup,windResult} from "./origins/momentum.mjs"
 import {flameRoll,afterFlame} from "./origins/heat.mjs"
@@ -1688,6 +1689,7 @@ class EncounterSimulator {
 
     prepareMovementForAction(state, actor, action, roller, roundStats, reconsider, betweenTarget=null, forced=false) {
         if (!actor?.position || (!action && !state.world) || state.turn?.direction && !state.turn.direction.entry.removed) return false
+        if(actor.foldedChain && !forced)readyChain({sim:this,state,actor,action})
         if(!betweenTarget && !forced && actor.srd?.origins && action?.type==="attack" &&
             (actor.srd.origins.rules["border-step"] || actor.srd.origins.rules.lunge) && isMeleeAction(action) &&
             prepareReach({sim:this,state,actor,action,roller,roundStats},getActionRangeFeet(action)))return true
@@ -3757,6 +3759,8 @@ class EncounterSimulator {
             srdEvent(ctx,"miss",{target,action,attackPart,attackTotal})
             if(ctx.circle)whirlSpeed(ctx,target)
             if(ctx.wind)windResult(ctx,false,attackTotal)
+            if(!ranged && actor.srd?.origins?.rules["extended-hit"] && action.tags.includes("reach"))
+                extendedHit(ctx,target,attackPart,false)
             if(action.srd?.mastery)masteryMiss(ctx,target,attackPart)
             if(target.srd?.origins?.rules["blade-master"] && !noRoll && d20!==1 && attackTotal>=armor &&
                 attackTotal<getArmorClass(target,cover))riposte(ctx,target)
@@ -3876,6 +3880,8 @@ class EncounterSimulator {
         if(actor.srd?.origins?.rules.brawler && state.turn?.actor===actor)attemptedGrip(actor,target,action,attackPart,true)
         if(ctx.circle)whirlSpeed(ctx,target,result.total)
         if(ctx.wind)windResult(ctx,true,attackTotal)
+        if(!ranged && actor.srd?.origins?.rules["extended-hit"] && action.tags.includes("reach"))
+            extendedHit(ctx,target,attackPart,true)
         if(action.srd?.mastery)masteryHit(ctx,target,attackPart,critical,result.total,lastInAction,attackTotal)
         if (!ranged && actor.srd?.origins) rushOnHit(ctx,target,attackPart,lastInAction)
         if(ctx.rollAway)finishRoll(ctx,target)

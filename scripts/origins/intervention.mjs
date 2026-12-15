@@ -16,7 +16,7 @@ export function rememberDefenders(state,a,distance){
         state.flanks??=new Map()
         ;(state.flankTeams??=new Set()).add(a.team)
     }
-    if(r?.["polearm-master"])(state.polearms??=new Set()).add(a)
+    if(r?.["polearm-master"] || r?.chain)(state.polearms??=new Set()).add(a)
     if(r?.["oath-channel"]){
         const name=r.oath?.[0]?.name
         if(name==="devotion")(state.holyGuards??=new Set()).add(a)

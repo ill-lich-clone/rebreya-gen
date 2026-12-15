@@ -1,3 +1,4 @@
+import {catchChain} from "./reach.mjs"
 import {active,canReact,canSee,nearby} from "../srd/core.mjs"
 import {halt} from "./sentinel.mjs"
 import {originRule,originRules} from "./rules.mjs"
@@ -31,6 +32,10 @@ export function poleEntry(ctx,previous){
     if(!t.currentHP || t.team==="neutral" || t.engaged===false || t.dead)return
     const avoids=t.disengaged || t.flying && t.srd?.monster?.flyby
     for(const a of state.polearms){
+        if(a.foldedChain && a.team!==t.team && catchChain(ctx,a,previous)){
+            if(!t.currentHP || t.dead)return
+            continue
+        }
         if(a.team===t.team || !canReact(a) || !active(ctx,a) || avoids && !originRule(a,"sentinel") ||
             !a.poleGuard && (!previous || !originRules(a,"polearm-master").some(r=>r.mode==="enter")))continue
         const before=previous?sim.distance(state,a,{...t,position:previous}):Infinity
