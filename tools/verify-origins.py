@@ -16,6 +16,7 @@ def main():
     parser.add_argument("--feats", action="store_true", help="Build a legal example for every available Rebreya feat")
     parser.add_argument("--variants", action="store_true", help="Exercise each individual nested choice")
     parser.add_argument("--consumables", action="store_true", help="Build every spell gem and spellwrought tattoo")
+    parser.add_argument("--encounters", action="store_true", help="Mixed parties on the SRD maps and five versus five")
     parser.add_argument("--json", action="store_true", help="Print the full catalogue with evidence paths")
     args = parser.parse_args()
     os.chdir(Path(__file__).resolve().parents[1])
@@ -42,6 +43,9 @@ def main():
     if args.consumables:
         for kind in ("gem", "tattoo"):
             run("consumables", args.rounds, kind)
+    if args.encounters:
+        for group in ("goblins", "medium"):
+            run("encounters", group)
     for level in dict.fromkeys(args.levels or []):
         run("trials", level, args.rounds)
 
