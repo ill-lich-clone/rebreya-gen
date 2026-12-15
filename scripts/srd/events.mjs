@@ -894,6 +894,12 @@ export function srdEvent(ctx, phase, details = {}) {
     if (phase === "attackBonus") {
         let bonus = effect(actor, "bane") ? -roller.die(4) : 0
         if(actor.gruumsh?.blessing===1)bonus+=2
+        if(actor.srd?.origins?.rules["firearm-master"] && action.tags?.includes("firearm") && isWeapon(action)){
+            const rounds=actor.preparedShots??=new Map()
+            const id=action.sourceId||action.id
+            if(!rounds.has(id))rounds.set(id,state.round)
+            if(state.round-rounds.get(id)<10)bonus++
+        }
         if(actor.srdHold && action.tags?.includes("twoHanded") && !originRule(actor,"trunk") && originRule(actor,"grapple-bonus"))bonus-=2
         if (isWeapon(action)) bonus += (actor.originBeat?.attack||0) + (enchantment(actor,action,"magic-weapon")?.bonus || 0) +
             (enchantment(actor,action,"channel-divinity-sacred-weapon")?.bonus || 0) + (enchantment(actor,action,"elemental-weapon")?.bonus || 0)

@@ -2323,6 +2323,7 @@ function getWeaponPropertyTags(item,context={},actor) {
     const firearm=/firearm|pistol|musket/i.test(base) || rawProperties.includes("fir") ||
         item.system?.ammunition?.type==="firearmBullet"
     if(firearm)tags.push("firearm")
+    if(firearm && rawProperties.includes("scatter"))tags.push("scatter")
     if (rawProperties.includes("thr")) tags.push("thrown")
     const expert=context.originKeys?.has("crossbow-expert") && /crossbow/i.test(base) &&
         getItemProficiencyBonus(item,actor,context)>0

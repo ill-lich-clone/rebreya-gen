@@ -38,7 +38,7 @@ export const majorRules={
     1787:e("reactive-shove",{uses:1,recovery:"sr"}),1796:e("rituals"),1802:{mana:[2,3,5,6,7,9,10,11,13],...e("expanded-source")},
     1817:e("demoralize",pb),1824:e("order-attack",{range:30,...pb}),1831:e("supporting-cry",{range:30,...pb}),
     1838:e("burn-body"),1869:e("sentinel"),1875:e("choke"),1882:e("fear-master"),1889:e("infection-control",one),
-    1898:e("strong-magic",pb),1905:e("fusilier"),1911:e("extra-attack"),1917:e("crossbow-expert"),
+    1898:e("strong-magic",pb),1905:{effects:[power("fusilier")]},1911:e("extra-attack"),1917:e("crossbow-expert"),
     1924:e("extended-hit"),1929:e("scatter"),1934:e("overheat"),1940:e("backswing"),1947:e("versatile"),
     1953:e("turret-master"),1960:e("elven-accuracy",{abilities:["dex","int","wis","cha"]}),1965:e("titan")
 }

@@ -53,5 +53,14 @@ export const multiclassRules={
     2276:grant("uncanny-dodge","evasion","sneak-plus"),2282:{senses:{blindsight:10},...e("reliable-talent")},
     2288:{...e("metamagic",{points:2,uses:2,recovery:"lr"}),choices:[metaChoice(1),metaChoice(2)]},
     2293:{effects:[{key:"metamagic",points:4},{key:"magical-guidance"}]},
-    2300:e("gunslinger"),2306:e("critical-shot")
+    2300:{choices:[
+        ...alternatives("gunStyle","Боевой стиль стрелка",[
+            ["archery","Стрельба",e("archery",{bonus:"half-pb"})],
+            ...[["bandit","Однорукий бандит"],["scatter","Дробовики"],["akimbo","Акимбо"]]
+                .map(([mode,label])=>[mode,label,e("gunslinger",{mode})])
+        ]).choices,
+        ...alternatives("gunTraining","Владение оружием",[
+            ["pistol","Пистолет",{weapons:["pistol"]}],["musket","Мушкет",{weapons:["musket"]}]
+        ]).choices
+    ]},2306:grant("critical-shot","initiative-advantage")
 }

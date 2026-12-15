@@ -25,8 +25,10 @@ export function powerAttack(actor,action,part){
     if(!isWeapon(action) || action.tags.includes("unarmed") || action.srd?.untrained)return
     const tags=part.tags??action.tags
     for(const r of originRules(actor,"power-attack")){
-        const valid=r.mode==="heavy"?tags.includes("heavy") && !ranged(tags):tags.includes("rwak") && !tags.includes("thrown")
-        if(valid)return {name:r.mode==="heavy"?"Мастер большого оружия":"Меткий стрелок",
+        const valid=r.mode==="heavy"?tags.includes("heavy") && !ranged(tags):
+            r.mode==="fusilier"?tags.includes("firearm") && !tags.includes("scatter") && !tags.includes("offhand"):
+                tags.includes("rwak") && !tags.includes("thrown")
+        if(valid)return {name:r.mode==="heavy"?"Мастер большого оружия":r.mode==="fusilier"?"Фузилёр":"Меткий стрелок",
             attackPenalty:-originAmount(actor,r.penalty,r),damageBonus:originAmount(actor,r.damage,r)}
     }
 }

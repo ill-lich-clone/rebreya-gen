@@ -26,6 +26,8 @@ export function expirePrecision({actor,state}){
 }
 export function criticalRange({actor,action,state},t,mode){
     let amount=actor.gruumsh?.blessing===5?1:0
+    if(action.tags?.includes("firearm") && isWeapon(action) && originRule(actor,"critical-shot"))
+        amount+=Math.max(0,Math.min(20,actor.srd.criticalThreshold??20)-(actor.level>=17?18:19))
     if(actor.expertMark && expertTarget(actor,t))amount++
     if(actor.originHunt?.foe===t && actor.level>=6 && isWeapon(action))amount++
     if(actor.originAim && ranged(action)){
@@ -70,4 +72,26 @@ export function maximumCritical(actor){
     if(actor.precisionSpent || !originRule(actor,"precise-critical"))return
     actor.precisionSpent=true
     return maximum
+}
+
+// Roll the base group once. Record the lowest actual die before deciding on the optional reroll.
+export function individualReroll({actor,state,action,roller}){
+    if(!isWeapon(action))return
+    const turn=state.srdTurn??0
+    const war=originRule(actor,"holy-path")?.god==="war" && actor.warReroll!==turn
+    const scatter=action.tags.includes("scatter") && originRule(actor,"gunslinger")?.mode==="scatter"
+    if(!war && !scatter)return
+    const floor=weaponMinimum(actor,action),retry=!floor && action.tags.includes("rerollWeaponDice")
+    return (formula,critical)=>{
+        let low=Infinity,size
+        const amount=formulaValue(formula,{critical,die:sides=>{
+            const raw=roller.die(sides)
+            const result=retry && raw<=2?roller.die(sides):Math.max(floor,raw)
+            if(result<low && !(retry && raw<=2)){low=result;size=sides}
+            return result
+        }})
+        if(!size || low>(size/2))return amount
+        if(!scatter)actor.warReroll=turn
+        return Math.max(0,amount-low+Math.max(floor,roller.die(size)))
+    }
 }

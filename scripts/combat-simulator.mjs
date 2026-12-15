@@ -17,7 +17,7 @@ import {beforeCast,concentrationMode,battleSpell} from "./origins/casters.mjs"
 import {bastion} from "./origins/giants.mjs"
 import {burnUnarmed} from "./origins/genasi.mjs"
 import {fearPenalty} from "./origins/lineage.mjs"
-import {criticalRange,lethal,weaponMinimum,improveWeaponDice,maximumCritical} from "./origins/precision.mjs"
+import {criticalRange,lethal,weaponMinimum,improveWeaponDice,maximumCritical,individualReroll} from "./origins/precision.mjs"
 import {orcReprisal,earnedStrike} from "./origins/weapon-gifts.mjs"
 import {ninthLife,secondChance,luckOnOne} from "./origins/heritage.mjs"
 import {spendReckless} from "./origins/training.mjs"
@@ -3613,7 +3613,7 @@ class EncounterSimulator {
         }
         const riderParts = this.collectOnHitRiders(state, actor, target, action, attackPart, { critical, strike:ctx })
         const powerAttackParts = powerAttack ? [{ formula: String(powerAttack.damageBonus), type: powerAttack.damageType }] : []
-        const hitDetails={target,action,attackPart,critical,
+        const hitDetails={target,action,attackPart,critical,margin:actor.srd?.origins?.rules.gunslinger?attackTotal-getArmorClass(target,cover):0,
             paired:paired && paired.main && paired.second && (paired.roll.value>=threshold ||
                 paired.roll.value+paired.next.attackBonus+activeAttackBonus.total>=getArmorClass(target,cover)),
             advantage:rollMode.advantage && !rollMode.disadvantage,disadvantage:rollMode.disadvantage && !rollMode.advantage}
@@ -3630,6 +3630,8 @@ class EncounterSimulator {
             ? mergeDamageSourceWithRiders(attackPart, action, extraParts)
             : attackPart
         const maximize=critical && actor.srd?.origins && maximumCritical(actor)
+        if(!maximize && !firstPart && (actor.srd?.origins?.rules["holy-path"] || actor.srd?.origins?.rules.gunslinger))
+            firstPart=individualReroll(ctx)
         const rolledParts = this.rollDamageParts(roller, damageSource, action, { actor, critical, firstPart, maximize, enchanted:hitDetails.magical })
         if(actor.srd?.origins && !maximize)improveWeaponDice(ctx,rolledParts[0],critical,firstPart)
         if(actor.srd?.origins && state.options.useResistances!==false && attackPart.tags?.includes("unarmed"))

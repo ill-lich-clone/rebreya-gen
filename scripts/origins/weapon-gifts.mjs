@@ -17,6 +17,12 @@ export function earnedStrike({state,actor,action},critical=false){
 export function weaponGifts(ctx,d,tags,add){
     const {actor,state}=ctx,{target,action,attackPart=action}=d
     if(d.critical)earnedStrike({...ctx,action},true)
+    if(tags.includes("firearm") && !tags.includes("twoHanded") && !actor.srd.carriesShield &&
+        !actor.srd.shieldBonus && !actor.srdHold && !action.srd?.offhand && !tags.includes("offhand") &&
+        actor.banditRound!==state.round && d.margin>=5 && originRule(actor,"gunslinger")?.mode==="bandit"){
+        const die=weaponDie(attackPart)
+        if(die){add("1d"+die);actor.banditRound=state.round}
+    }
     if(attackPart.guardStrike || d.paired){
         const die=weaponDie(attackPart)
         if(die)add("1d"+die)
