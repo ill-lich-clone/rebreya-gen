@@ -1,3 +1,4 @@
+import {pairedArmor} from "../origins/paired.mjs"
 import {spellSlow} from "./movement-effects.mjs"
 // A base-AC calculation and a minimum on the final result are different rules.
 // Re-evaluate both against the current body, including changes during a form.
@@ -7,6 +8,7 @@ export function mageArmorClass(actor) {
 
 export function getArmorClass(actor,cover=0,temporary=actor.tempACBonus) {
     let base=actor.AC, minimum=0
+    if(actor.dualStance==="defense")base+=pairedArmor(actor)
     if (actor.srdEffects?.length) for (const {key} of actor.srdEffects) {
         if (key==="barkskin") minimum=16
         if ((key==="mage-armor" || key==="armor-of-shadows") && !actor.srd?.armored)

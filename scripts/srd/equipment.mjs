@@ -608,7 +608,7 @@ function secondWeapon(actor, item, action, mainHand, Action) {
 }
 
 /** Only this boundary reads documents. All dispatch during combat uses copied values and item IDs. */
-export function applyEquipment(actor, document, known, Action, origins, proficiency, items=rows(document.items)) {
+export function applyEquipment(actor, document, known, Action, origins, proficiency, items=rows(document.items),originKeys) {
     origins ??= deviceSources(items).origins
     const system = document.system ?? {}
     const srd = actor.srd
@@ -679,7 +679,9 @@ export function applyEquipment(actor, document, known, Action, origins, proficie
     }
     const pact = known.has("pact-of-the-blade") && ([...weapons.values()].find(i => i.flags?.dnd5e?.pactWeapon && !isUnarmed(i)) ?? melee[0])
     if (pact) srd.pactWeapon=itemId(pact)
-    const light = shield || document.type==="npc" && actor.actions.some(action=>action.components?.length) ? [] : melee.filter(i => property(i, "lgt"))
+    const paired=originKeys?.has("dual-wielder")
+    const light = shield || document.type==="npc" && actor.actions.some(action=>action.components?.length) ? [] :
+        melee.filter(i => paired?!property(i,"two"):property(i,"lgt"))
     if (light.length === 1 && (light[0].system.quantity ?? 1) < 2) light.length = 0
     const appliedDueling = known.has("dueling") && (transfer(known.get("dueling"), "system.bonuses.mwak.damage")
         || Number(system.bonuses?.mwak?.damage) === 2)

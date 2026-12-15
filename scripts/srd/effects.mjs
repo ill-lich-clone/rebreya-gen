@@ -359,7 +359,7 @@ export function applySrdFeatures(combatant, actor, options = {}) {
         combatant.srd.trainedArts=true
     }
     if(options.originKeys?.has("ki-empowered-strikes"))combatant.srd.features["empowered-strikes"]=true
-    applyEquipment(combatant, actor, known, Action, origins, options.proficiency, items)
+    applyEquipment(combatant, actor, known, Action, origins, options.proficiency, items,options.originKeys)
     addMetamagic(combatant,grants,known,pools.get("font-of-magic"),Action)
     for (const row of coverage) {
         if (row.available && ["gap", "partial", "excluded"].includes(row.status)) combatant.warnings.push(row.name + " — " + row.reason)

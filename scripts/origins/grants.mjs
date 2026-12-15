@@ -22,9 +22,9 @@ const simple={club:"Дубинка",dagger:"Кинжал",greatclub:"Палиц�
     lighthammer:"Лёгкий молот",mace:"Булава",quarterstaff:"Боевой посох",sickle:"Серп",spear:"Копьё",
     lightcrossbow:"Лёгкий арбалет",dart:"Дротик",shortbow:"Короткий лук",sling:"Праща"}
 const weaponNames={...martial,...simple}
-const groups={
+export const groups={
     rogue:"dagger rapier shortsword handcrossbow",brute:"club greatclub mace morningstar",
-    polearm:"glaive halberd pike quarterstaff spear",sword:"longsword shortsword greatsword scimitar rapier",
+    polearm:"glaive halberd pike quarterstaff spear lance trident",sword:"longsword shortsword greatsword scimitar rapier",
     hammer:"warhammer maul lighthammer",axe:"battleaxe greataxe handaxe",chain:"flail whip"
 }
 export function proficiencyGroups(traits,tools) {

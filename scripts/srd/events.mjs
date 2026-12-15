@@ -1,3 +1,5 @@
+import {chooseStance} from "../origins/paired.mjs"
+import {poleEntry,poleStart} from "../origins/pole.mjs"
 import {holyShield,oathStart,vengeance} from "../origins/oaths.mjs"
 import {whiteWard} from "../origins/moons.mjs"
 import {commandLive} from "../origins/summoner.mjs"
@@ -660,6 +662,11 @@ function boundary(ctx, phase) {
         if(actor.originHunt)hunterTurn(ctx)
         if(actor.srd?.origins?.rules["swift-action"])swiftStart(ctx)
         if(actor.originOneHand)delete actor.originOneHand
+        if(actor.srd?.origins?.rules["dual-wielder"]){
+            chooseStance(actor)
+            actor.dualStarted=false
+        }
+        if(actor.srd?.origins?.rules["polearm-master"])poleStart(actor)
         if(actor.srd?.origins?.rules["combat-hardening"])rally(ctx)
         if(actor.originBarbs || actor.srd?.origins?.rules["reptile-regeneration"])heritageTurn(ctx)
         if (actor.srdStomach || actor.srdSwallowed) stomachStart(ctx)
@@ -857,6 +864,7 @@ export function srdEvent(ctx, phase, details = {}) {
         equipmentEvent(ctx, phase, details)
         if (phase === "move" && effect(actor, "one-with-shadows")) detach(ctx, effect(actor, "one-with-shadows"))
         boundary({ ...ctx, event: srdEvent }, phase)
+        if(phase==="start" && state.polearms)poleEntry({...ctx,event:srdEvent})
         if(phase!=="move" && (state.originSongs?.size || actor.originBeat))songTurn(ctx,phase)
         return
     }

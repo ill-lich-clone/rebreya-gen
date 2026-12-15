@@ -1,3 +1,5 @@
+import {pairRoll} from "./origins/paired.mjs"
+import {poleEntry,poleStrike} from "./origins/pole.mjs"
 import {bindLaw} from "./origins/law.mjs"
 import {finishSmite,smiteOption} from "./origins/oath-smite.mjs"
 import {challenge,exposeCover,oath,sacredWeapon,weavePayment} from "./origins/oaths.mjs"
@@ -909,7 +911,7 @@ class EncounterSimulator {
             roundStats:state.turn?.roundStats ?? this.createRoundStats(state)},actor)
     }
 
-    moved(state,actor,roller,roundStats,movedFeet,jump=false,quiet=false) {
+    moved(state,actor,roller,roundStats,movedFeet,jump=false,quiet=false,previous=null) {
         if (actor.srdLocatedBy) actor.srdLocatedBy=undefined
         if(actor.originWhip && state.turn?.actor===actor && actor.movementSpent>0)commitWhipMovement(actor)
         if (actor.srdTight) expandBody(state,actor)
@@ -923,6 +925,7 @@ class EncounterSimulator {
         if (quiet || actor.srdQuietStep) actor.srdQuietStep=quiet
         observe(this,state,actor,quiet?0:10)
         this.emit(state,"move",actor)
+        if(previous && state.polearms)poleEntry({sim:this,state,actor,roller,roundStats,event:srdEvent},previous)
     }
 
     returnToScene(state,actor,ctx={}) {
@@ -2327,7 +2330,8 @@ class EncounterSimulator {
         let best=null, value=-1
         for (const pair of getOpportunityAttackPairs(actor)) {
             const {action,attack}=pair
-            const reach=getAttackReachFeet(action,attack)-(state.turn?.actor===actor?0:action.srd?.turnReach??0)
+            const reach=getAttackReachFeet(action,attack)-(state.turn?.actor===actor?0:action.srd?.turnReach??0)-
+                (actor.poleLong?0:action.srd?.poleReach??0)
             const leaves=action.srd?.bloodiedDice ? overlaps(state,actor,target) &&
                 (!destination || !overlaps(state,actor,destination)) : before<=reach && after>reach
             if (!leaves || !isActionForSlot(action) ||
@@ -2368,6 +2372,8 @@ class EncounterSimulator {
         const ownTurn=!state.turn?.actor || state.turn.actor===movingActor
         const avoids=movingActor.gruumsh?.curse!==3 && (ownTurn && movingActor.disengaged || movingActor.flying && movingActor.srd?.monster?.flyby)
         if (avoids && !state.sentries) return
+        if(state.polearms && movingActor.position===newPosition && voluntary!==false && !state.world)
+            poleEntry({sim:this,state,actor:movingActor,roller,roundStats,event:srdEvent},oldPosition)
         const enemies = this.aliveTeam(state, opposingTeam(movingActor.team))
         const before=movingActor.position===oldPosition?movingActor:{...movingActor,position:oldPosition}
         const after=movingActor.position===newPosition?movingActor:{...movingActor,position:newPosition}
@@ -3467,6 +3473,8 @@ class EncounterSimulator {
         if (target.srdEffects?.length) interruptMemory(ctx,target)
         if (aim) aim.target=target
         this.activateRecklessAttack(state, actor, action, attackPart)
+        if(actor.srd?.origins?.rules["polearm-master"] && action.actionSlot==="action" && state.turn?.actor===actor && !attackPart.opportunity)
+            poleStrike(actor,action)
         if (ranged && state.turn?.actor===actor && action.tags.includes("rwak") && !attackPart.opportunity)
             state.turn.shot=action
         const sight=state.options.useAdvantage ? {
@@ -3523,7 +3531,7 @@ class EncounterSimulator {
         let d20 = noRoll ? 0 : attackRoll.value
         let d20Label = noRoll ? "без броска" : describeD20Result(attackRoll)
         const activeAttackBonus = noRoll ? {total:0,label:""} : this.rollActiveAttackBonus(state, actor, roller)
-        const baseBonus = attackBonus + activeAttackBonus.total + (!noRoll && actor.biteBonus ? takeBiteBonus(actor) : 0)
+        let baseBonus = attackBonus + activeAttackBonus.total + (!noRoll && actor.biteBonus ? takeBiteBonus(actor) : 0)
         const armor = getArmorClass(target,cover)
         if(!noRoll && actor.srd?.origins?.rules["red-moon"] && balance(actor,d20,armor-baseBonus)){
             d20=10
@@ -3531,6 +3539,19 @@ class EncounterSimulator {
         }
         const threshold=state.options.useCriticalHits ? Math.max(2,
             (actor.srd?.criticalThreshold<20 && isWeaponAttackAction(action,attackPart)?actor.srd.criticalThreshold:20)-expansion):20
+        const paired=actor.dualStance==="attack" && !noRoll && !ranged &&
+            pairRoll(ctx,target,attackPart,rollMode,threshold,armor,d20,baseBonus)
+        if(paired){
+            d20Label+=" · "+paired.other.name+" "+describeD20Result(paired.roll)
+            if(paired.better){
+                d20=paired.roll.value
+                baseBonus+=paired.delta
+            }
+            if(paired.useOther){
+                action=ctx.action=paired.other
+                attackPart=paired.next
+            }
+        }
         // Armor may downgrade a critical hit, but cannot turn it into a miss.
         const automatic = () => d20>=threshold
         const bonus = noRoll ? 0 : baseBonus + (srdEvent(ctx,"attackBonus",{target,action,d20,automatic:automatic(),margin:d20+baseBonus-armor}) || 0)
@@ -3586,6 +3607,8 @@ class EncounterSimulator {
         const riderParts = this.collectOnHitRiders(state, actor, target, action, attackPart, { critical, strike:ctx })
         const powerAttackParts = powerAttack ? [{ formula: String(powerAttack.damageBonus), type: powerAttack.damageType }] : []
         const hitDetails={target,action,attackPart,critical,
+            paired:paired && paired.main && paired.second && (paired.roll.value>=threshold ||
+                paired.roll.value+paired.next.attackBonus+activeAttackBonus.total>=getArmorClass(target,cover)),
             advantage:rollMode.advantage && !rollMode.disadvantage,disadvantage:rollMode.disadvantage && !rollMode.advantage}
         const additional = srdEvent(ctx,"attack",hitDetails)
         if (critical && d20===20 && action.srd?.natural20) {
@@ -6333,9 +6356,11 @@ function actionAvailable(action, options, actor = null, familiarOrder = false, c
     if (action?.srd?.ammunition && shotsLeft(actor,action)<1) return false
     if (!component && limitedActions(actor) && actor.turnSpellCast && (actor.bonusSpent || !hasActionAvailable(actor))) return false
     if (actor?.bonusSpent && action?.actionSlot==="bonus") return false
+    if(action.srd?.haftBonus && (actor?.poleAttack!==action.sourceId ||
+        !actor?.srd?.origins?.rules["polearm-master"]?.some(r=>r.mode==="butt")))return false
     if(action.srd?.crossbowBonus && (!actor?.originOneHand || !originRule(actor,"crossbow-expert")))return false
     if (actor && (action.srd?.key==="mace-of-terror" || action.srd?.specialThrow || action.srd?.key==="coat-venom" || action.srd?.key==="adjust-hood" || action.srd?.key==="wings-of-flying" || action.srd?.dose?.kind==="climbing") && !hasActionAvailable(actor)) return false
-    if (action?.tags?.includes("offhand") && (!actor?.srdOffhandReady || actor.srdOffhandReady!==action.srd?.mainHand ||
+    if (action?.tags?.includes("offhand") && (actor?.dualStarted || !actor?.srdOffhandReady || actor.srdOffhandReady!==action.srd?.mainHand ||
         action.sourceId===action.srd.mainHand && !actor.srdOffhandPair)) return false
     if (action?.executable !== true || (actor && !srdAllowed(actor,action,component))) return false
     if (action.disabled === true || !canUseActionWithTurnSpellRule(actor, action)) return false

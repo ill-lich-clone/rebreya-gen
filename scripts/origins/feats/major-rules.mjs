@@ -15,8 +15,14 @@ export const majorRules={
         ["thrice","Лучшая из трёх костей",{hitDieRolls:3}]]),
     1436:e("bonus-spell-limit",pb),1441:e("rogue-weapon"),
     1453:{effects:[power("heavy"),{key:"great-weapon-bonus"}]},1458:e("bulky-weapon"),1464:e("brute-weapon"),
-    1472:master("Два оружия","dual-wielder",[["attack","Атакующий"],["defense","Защитный"]]),
-    1480:master("Древковое оружие","polearm-master",[["butt","Дополнительная атака"],["guard","Контроль досягаемости"]]),
+    1472:master("Два оружия","dual-wielder",[["auto","Автоматически в начале хода"],["attack","Атакующий"],["defense","Защитный"]]),
+    1480:{choices:[
+        ...master("Древковое оружие","polearm-master",[["butt","Атака древком"],["reach","Увеличенная досягаемость"]]).choices,
+        ...alternatives("poleReaction","Древковое оружие · реакция",[
+            ["enter","Атака при приближении",e("polearm-master",{mode:"enter"})],
+            ["guard","Стойка древка",e("polearm-master",{mode:"guard"})]
+        ]).choices
+    ]},
     1490:e("blade-master"),1501:e("whirlwind"),1511:e("hunter-master"),1517:{attunementBonus:1},1520:e("hammer-master"),
     1532:e("force-strike"),1538:alternatives("necromancy","Маг смерти",[
         ["attack","Атаки заклинаниями",e("spell-attack",{bonus:1})],

@@ -11,6 +11,7 @@ export function rememberDefenders(state,a,distance){
         state.shieldDistance??=distance
     }
     if(r?.sentinel)(state.sentries??=new Set()).add(a)
+    if(r?.["polearm-master"])(state.polearms??=new Set()).add(a)
     if(r?.["oath-channel"]){
         const name=r.oath?.[0]?.name
         if(name==="devotion")(state.holyGuards??=new Set()).add(a)

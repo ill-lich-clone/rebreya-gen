@@ -1,3 +1,4 @@
+import {armaments} from "./arms.mjs"
 import {addMetamagic} from "../srd/metamagic.mjs"
 import {spellModifiers} from "./spellcraft.mjs"
 import {training} from "./training.mjs"
@@ -146,6 +147,7 @@ export function projectOrigins(doc,hero,race,items,Action){
         const variants=spellModes(hero,item,action,Action)
         return modify?variants.flatMap(a=>spellModifiers(hero,item,a,Action)):variants
     })
+    armaments(hero,items,Action)
     if(originRule(hero,"spell-sniper"))hero.actions=hero.actions.map(a=>{
         if(!a.tags.includes("spell") || a.isAoE || a.range<=5 || a.srd?.selfOnly || a.tags.includes("self"))return a
         return new Action({...a,range:a.range*2,attacks:a.attacks.map(p=>({...p,range:p.range*2}))})

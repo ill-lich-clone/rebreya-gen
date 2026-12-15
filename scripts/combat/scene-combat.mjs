@@ -396,7 +396,8 @@ export function travelStep(sim,state,actor,step,roller,stats,left,destination,vo
     actor.movementSpent = (actor.movementSpent ?? 0) + step.cost
     if (actor.srd?.monster?.body==="fire")
         fireStep({sim,state,actor,roller,roundStats:stats},origin,movedFeet)
-    sim.moved(state,actor,roller,stats,movedFeet,step.jump,boots && walking)
+    sim.moved(state,actor,roller,stats,movedFeet,step.jump,boots && walking,
+        state.polearms && !step.teleport && voluntary!==false?origin:null)
     if (dragged) sim.moved(state,carried,roller,stats,movedFeet)
     if (draggedSecond) sim.moved(state,second,roller,stats,movedFeet)
     if (actor.srdCarryingSphere) followCarrier({actor,state,sim,roller,roundStats:stats},origin,step)

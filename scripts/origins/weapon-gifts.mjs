@@ -17,6 +17,10 @@ export function earnedStrike({state,actor,action},critical=false){
 export function weaponGifts(ctx,d,tags,add){
     const {actor,state}=ctx,{target,action,attackPart=action}=d
     if(d.critical)earnedStrike({...ctx,action},true)
+    if(attackPart.guardStrike || d.paired){
+        const die=weaponDie(attackPart)
+        if(die)add("1d"+die)
+    }
     if(actor.originCharger && spendCharge(state,actor,target,action,attackPart)){
         const die=weaponDie(attackPart)
         if(die)add("1d"+die)
