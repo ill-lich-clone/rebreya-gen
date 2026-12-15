@@ -101,3 +101,72 @@ test("Аспекты нефилима на одном Item имеют незав
     assert.equal(left(replay(actor),"healing-hands"),0)
     assert.equal(left(actor,"true-sight"),1)
 })
+
+import {inspectOrigins} from "../../scripts/origins/snapshot.mjs"
+
+test("Решения двух черт из choiceConfig читаются с основного Item, родственные записи из архива их не удваивают",()=>{
+    const title=feat(71)
+    const config=title.flags["rebreya-main"].choiceConfig={type:"multiple",
+        selectedValues:["polished-etiquette","aristocratic-charm","historical-references"]}
+    const old=feat(71)
+    old.id="child"
+    old.flags["rebreya-main"].featId="aristokratichnost-aristocratic-charm"
+    const armor=feat(241)
+    armor.flags["rebreya-main"].choiceConfig={type:"single",selectedValue:"med"}
+    const items=[title,armor,old]
+    const hero=replay(equipped(items).actor)
+    assert.equal(originRules(hero,"aristocratic-charm").length,1)
+    assert.ok(originRule(hero,"etiquette"))
+    assert.ok(originRule(hero,"social-history"))
+    assert.equal(inspectOrigins({},items,9).rows.find(r=>r.root.ix===241).parts[1].id,"znatok-dospehov-med")
+    config.selectedValues=["aristocratic-charm","aristocratic-charm","wrong"]
+    assert.equal(originRules(equipped(items).actor,"aristocratic-charm").length,0)
+    assert.ok(!originRule(equipped([old]).actor,"aristocratic-charm"))
+})
+
+test("Указанный отдельным предметом вариант важнее оставшегося в родителе старого ответа",()=>{
+    const root=race("кирисан").features[0],options=root.choices[0].options
+    for(const extra of [0,1]){
+        const parent=feature(root,{path:options[extra].id})
+        const child=feature(options[0])
+        for(const items of [[child,parent],[parent,child]]){
+            const f=replay(equipped([species("кирисан"),...items]).actor)
+            assert.deepEqual(originRules(f,"revelation").map(r=>r.mode),["shroud"])
+        }
+    }
+    assert.equal(originRule(equipped([species("кирисан"),feature(root,{path:options[2].id})]).actor,"revelation")?.mode,options[2].effects[0].mode)
+})
+
+test("Ручной лист нефилима с «Меньшим из зол» использует усиления и предел аспектов на этом уровне",()=>{
+    const n=feature(race("нефилимы").features[0],{"Крылья":"demon","Глаза":"true-sight","Руки":"healing-hands"})
+    const gift=feat(2702)
+    for(const items of [[n,gift],[gift,n]]){
+        const apply=l=>replay(equipped([species("нефилимы"),...items],l).actor)
+        assert.equal(originRule(apply(6),"true-sight").range,30)
+        assert.ok(!originRule(apply(6),"healing-hands"))
+        assert.equal(originRule(apply(17),"healing-hands").amount,"level")
+        assert.equal(originRule(apply(5),"true-sight").range,10)
+    }
+    gift.disabled=true
+    assert.equal(originRule(equipped([species("нефилимы"),n,gift]).actor,"true-sight").range,10)
+})
+
+test("Особенности внутри общего документа Main не пропадают и не раздаются листу без этого источника",()=>{
+    const centaur=race("кентавры")
+    const hooves=equipped([species(centaur.mainId),feature(centaur.features[0])]).actor
+    assert.equal(originRule(replay(hooves),"natural-attack")?.die,6)
+    assert.ok(!originRule(equipped([species(centaur.mainId)]).actor,"natural-attack"))
+    const leon=feature(race("леониды").features[0])
+    const imported=()=>replay(equipped([species("леониды"),leon]).actor)
+    assert.ok(!originRule(imported(),"daunting-roar"))
+    spend(leon,"195g26o1xh4o6j00",2)
+    assert.equal(left(imported(),"daunting-roar"),2)
+    const a=imported()
+    const moves=a.actions.filter(x=>x.srd?.originKey==="daunting-roar")
+    assert.deepEqual(moves.map(x=>x.srd.originVariant).sort(),["attack","bonus"])
+    assert.ok(moves.every(x=>x.costs[0].key===originRule(a,"daunting-roar").resource))
+    const horns=feature(race("минотавры").features[1])
+    const minotaur=l=>replay(equipped([species("минотавры"),horns],l).actor)
+    assert.ok(!originRule(minotaur(2),"demon-form"))
+    assert.equal(left(minotaur(3),"demon-form"),1)
+})

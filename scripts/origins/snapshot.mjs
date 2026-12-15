@@ -1,6 +1,6 @@
 import {projectCurses} from "./curses.mjs"
 import {countGrants} from "./capacity.mjs"
-import {originById,resolveParts,proficiency} from "./selection.mjs"
+import {originById,resolveParts} from "./selection.mjs"
 import {featById} from "./feats.mjs"
 import {mainResources} from "./main-uses.mjs"
 import {grantLevel,mainRaces,mainSource,originReference} from "./registry.mjs"
@@ -96,19 +96,73 @@ function acquisition(item,row,level,owners,fighter){
     return level
 }
 
+// Main mirrors the native ItemChoice answers on its two parent feats.
+// Values identify children of that specific feat, never standalone grants.
+function mainAnswers(row,item){
+    const flag=item.flags?.["rebreya-main"],config=flag?.choiceConfig
+    const answers={...flag?.choices}
+    if(!config)return answers
+    if(row.ix===241 && typeof config.selectedValue==="string"){
+        const id=row.id+"-"+config.selectedValue
+        if(row.choices[0].options.some(o=>o.id===id))answers.armor=id
+    }
+    if(row.ix===71 && Array.isArray(config.selectedValues)){
+        const valid=new Set(row.choices[0].options.map(o=>o.id))
+        const ids=new Set()
+        for(const value of config.selectedValues){
+            if(typeof value==="string" && valid.has(row.id+"-"+value))ids.add(row.id+"-"+value)
+        }
+        for(const c of row.choices)delete answers[c.id]
+        if(ids.size>=2 && ids.size<=row.choices.length)
+            Array.from(ids).forEach((id,i)=>{answers[row.choices[i].id]=id})
+    }
+    return answers
+}
+
+function mainParts(info,found,level,inherited,enhanced,fighter){
+    const {row,item,at}=info
+    if(!row.choices?.length)return [row]
+    const answers=mainAnswers(row,item)
+    for(const c of row.choices){
+        // If the selected child is already an embedded Item it owns the
+        // counter. Replaying the parent's stale answer would give both paths.
+        if(c.options.some(o=>o.packId && found.has(o)))delete answers[c.id]
+    }
+    const decisions={}
+    const parts=resolveParts(row,row.id,null,level,{cost:"asi",elapsed:level-at,replay:answers,
+        inherited,decisions,enhanced:enhanced && row.raceId==="нефилимы"})
+    for(const c of row.choices){
+        if(c.at>level || c.optional || c.mainOnly || decisions[c.id] || c.options.every(o=>o.packId))continue
+        note(fighter,row.name+" · нужен выбор варианта на листе · "+c.name)
+    }
+    return parts
+}
+
+// These source Items bundle an additional rule without a standalone grant in
+// the world pack. A leonin's vision alone is not evidence of a roar.
+function appendBundled(race,info,parts,level){
+    if(!race || !race.mythic || info.kind!=="raceFeature")return
+    const key=info.row.mainId
+    let id
+    if(key==="кентавры::кентавры-ability-1")id="hooves"
+    if(key==="минотавры::минотавры-ability-2")id="demon-form"
+    if(key==="леониды::леониды-ability-1"){
+        const acts=info.item.system?.activities
+        if(acts?.get?.("195g26o1xh4o6j00") || acts?.["195g26o1xh4o6j00"])id="daunting-roar"
+    }
+    if(!id)return
+    const part=race.features.find(f=>f.id===id)
+    if(part && !(part.at>level))parts.push(part)
+}
+
 function fromMain(items,raceDoc,level,fighter){
     const race=mainSource(raceDoc??{})?.row
     const stamp=raceDoc?.flags?.["rebreya-main"]
     const raceId=race?.mainId??(stamp?.sourceType==="race" && stamp.raceId==="дампир"?stamp.raceId:undefined)
     const rows=race?[{root:race,item:raceDoc,parts:[race]}]:[]
     const inherited={...raceDoc?.flags?.["rebreya-main"]?.choices}
-    if(race)for(const item of items){
-        if(item.type!=="feat" || item.disabled===true)continue
-        const flag=item.flags?.["rebreya-main"]
-        if(flag?.sourceType==="raceFeature" && flag.raceId===race.mainId && mainSource(item)?.kind==="raceFeature")
-            for(const key of ["element","tribe"])if(flag.choices?.[key])inherited[key]=flag.choices[key]
-    }
-    const found=new Map()
+    const found=new Map(),active=[]
+    let enhanced=false
     let byId
     const owners=()=>byId??=new Map(items.map(i=>[id(i),i]))
     for(const item of items){
@@ -125,23 +179,17 @@ function fromMain(items,raceDoc,level,fighter){
         if(kind==="feat" && row.requires?.races && !row.requires.races.includes(raceId))continue
         if((found.get(row)??0)>=(row.limit??1))continue
         found.set(row,(found.get(row)??0)+1)
-        const parts=[row]
         const at=kind==="feat"?acquisition(item,row,level,owners,fighter):1
-        // Missing choices on older sheets never select the first option implicitly.
-        const choice=item.flags?.["rebreya-main"]?.choices
-        const taken=new Set()
-        for(const c of row.choices??[]){
-            if(c.at>level)continue
-            if(c.optional && (!choice?.[c.id] || choice[c.id]==="none"))break
-            if(c.mainOnly && !choice?.[c.id])continue
-            const p=c.options.find(p=>p.id===(c.inherited?inherited:choice)?.[c.id] &&
-                (!c.distinctFrom || p.id!==choice?.[c.distinctFrom]))
-            if(p && (p.at??1)<=level && !(p.minPB>proficiency(level)) && !(p.after>level-at) && !(c.distinct && taken.has(p.id))){
-                taken.add(p.id)
-                parts.push(...resolveParts(p,p.id,null,level,{replay:choice??{},inherited}))
-            }
-            else if(!c.options.every(o=>o.packId))note(fighter,row.name+" · нужен выбор варианта на листе")
-        }
+        active.push({row,item,kind,at})
+        if(row.ix===2702)enhanced=true
+        const choices=item.flags?.["rebreya-main"]?.choices
+        if(choices && kind==="raceFeature" && race)
+            for(const key of ["element","tribe"])if(choices[key])inherited[key]=choices[key]
+    }
+    for(const info of active){
+        const {row,item,kind,at}=info
+        const parts=mainParts(info,found,level,inherited,enhanced,fighter)
+        appendBundled(race,info,parts,level)
         rows.push({root:kind==="raceFeature"?mainRaces.get(row.raceId):row,item,parts,taken:at,
             attribute:item.flags?.["rebreya-main"]?.ability})
     }
