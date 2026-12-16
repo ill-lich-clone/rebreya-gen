@@ -1,3 +1,4 @@
+import {getSaveBonus} from "../combat/actor-stats.mjs"
 import {resistsCondition} from "../origins/fear.mjs"
 import {hearsMelody,immuneToSong,lure} from "./harpy-song.mjs"
 import {srdRule} from "./rules.mjs"
@@ -90,7 +91,7 @@ export function pulseScore(ctx,key,rule) {
             const advantage=!!action.srd.magical && !!t.srd?.monster?.magicResistance ||
                 rule.condition==="frightened" && (knows(t,"brave") || knows(t,"steel-will"))
             const mode=sim.saveRollMode(t,ability,state,{action,advantage})
-            const bonus=t.saveBonuses?.[ability] ?? t.abilityMods?.[ability] ?? 0
+            const bonus=getSaveBonus(t,ability)
             value=1-d20Chance(action.saveDC-bonus,mode)
         }
         total+=friend ? -1.5*value : value

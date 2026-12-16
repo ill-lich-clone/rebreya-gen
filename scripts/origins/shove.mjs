@@ -1,3 +1,4 @@
+import {effectSuppressed} from "../scene/space-guards.mjs"
 import {gripSize} from "./grip.mjs"
 import {body,hitsBody} from "../scene/geometry.mjs"
 import {gridDirections} from "../scene/path.mjs"
@@ -57,7 +58,7 @@ const shoveShield={
     score:({actor:a,sim,state})=>sim.isRangedOrCaster(a,state.options)?7:2,
     run(ctx,[t]){shove(ctx,t)}
 }
-const haste=a=>!a.hasteSpent && !a.srdSlowed && !a.srdFetid && !a.originWhip && a.activeEffects?.some(e=>e.hastedWeaponAttack)
+const haste=a=>!a.hasteSpent && !a.srdSlowed && !a.srdFetid && !a.originWhip && a.activeEffects?.some(e=>e.hastedWeaponAttack && !effectSuppressed(a,e))
 const extra=a=>charged(a,originRule(a,"reactive-shove")) || originRule(a,"reactive-shove") && haste(a)
 const force={
     data:()=>({name:"Сильный толчок",range:5}),

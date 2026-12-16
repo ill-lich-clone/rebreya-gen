@@ -330,3 +330,25 @@ check("antimagic removes a transferred archery bonus only where the actor actual
         assert.deepEqual(parts(),original)
     }
 })
+
+check("dnd5e 6 prepared wand accuracy applies once and disappears after dropping the item",()=>{
+    const c=mage({change:(w,b,d)=>{
+        w.effects=[{transfer:true,active:true,system:{changes:[{key:"system.rolls.attack.rsak.bonus",type:"add",value:"2"}]}}]
+        d.system.rolls={attack:{rsak:{bonus:"2"}}}
+        activity(b).labels={modifier:"+7"}
+    }})
+    assert.equal(c.a.attackBonus,7)
+    assert.equal(c.chance(),.8)
+    dropObject(c,c.actor,c.actor.srd.heldObjects[0])
+    assert.equal(c.chance(),.6)
+})
+
+check("dnd5e 6 prepared bracer damage is not applied twice",()=>{
+    const b=bow({change:(pair,weapon,doc)=>{
+        pair.effects=[{transfer:true,active:true,system:{changes:[{key:"system.rolls.damage.rwak.bonus",type:"add",value:"2"}]}}]
+        doc.system.rolls={damage:{rwak:{bonus:"2"}}}
+        activity(weapon).labels={damages:[{formula:"6",type:"piercing"}]}
+    }})
+    assert.equal(b.roll()[0].amount,6)
+    assert.equal(b.a.srd.archeryBracers.bonus,0)
+})

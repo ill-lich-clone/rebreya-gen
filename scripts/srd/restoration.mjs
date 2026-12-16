@@ -1,3 +1,4 @@
+import {wardsFor} from "./protective-items.mjs"
 import {purified} from "../origins/auras.mjs"
 import {hasStrengthLoss,removeStrengthLoss} from "./giant-strength.mjs"
 import {unbindAxe} from "./cursed-weapons.mjs"
@@ -30,7 +31,7 @@ const treatments = {
     "mass-heal":["disease","blinded","deafened"]
 }
 
-export const immuneToDisease=target=>purified(target) || !!target.srd?.wards?.health || target.conditionImmunities.includes("diseased") ||
+export const immuneToDisease=target=>purified(target) || !!wardsFor(target)?.health || target.conditionImmunities.includes("diseased") ||
     target.conditionImmunities.includes("disease") || knows(target,"divine-health") ||
     knows(target,"purity-of-body") || knows(target,"natures-ward")
 

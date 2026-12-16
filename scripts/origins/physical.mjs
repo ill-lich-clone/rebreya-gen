@@ -1,3 +1,4 @@
+import {getSaveBonus} from "../combat/actor-stats.mjs"
 import {attach,canRegainHP,heal,kind,mod,push,save} from "../srd/core.mjs"
 import {offerTemporaryHP} from "../combat/temporary-hp.mjs"
 import {originAmount,originRule,originRules,charged,expend} from "./rules.mjs"
@@ -34,7 +35,7 @@ const area={
             const type=action.damageType
             const factor=ctx.state.options.useResistances===false || !type?1:t.immunities?.includes(type)?0:
                 t.resistances?.includes(type)?.5:t.vulnerabilities?.includes(type)?2:1
-            const success=Math.max(0,Math.min(1,(21+(t.saveBonuses[action.saveAbility]??mod(t,action.saveAbility))-action.saveDC)/20))
+            const success=Math.max(0,Math.min(1,(21+getSaveBonus(t,action.saveAbility)-action.saveDC)/20))
             value+=(t.team===actor.team?-1.3:1)*factor*amount*(1-success*(action.tags.includes("saveHalf")?.5:1))
         }
         return value>0?value+(r.slot==="attack"?Math.max(0,maxStrikes(actor)-1)*5:0):0

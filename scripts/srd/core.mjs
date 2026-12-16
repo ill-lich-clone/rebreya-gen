@@ -1,3 +1,5 @@
+import {getSaveBonus} from "../combat/actor-stats.mjs"
+import {magicFlags} from "../combat/magic.mjs"
 import {isJoint,endJoint} from "../origins/cooperation.mjs"
 import {share} from "../origins/rounding.mjs"
 import {giftSave} from "../origins/talents.mjs"
@@ -25,7 +27,7 @@ import { body } from "../scene/geometry.mjs"
 import { webCell } from "../scene/web.mjs"
 import { srdRule } from "./rules.mjs"
 import { spellCheck } from "./checks.mjs"
-import { antimagicAt, ethereal, outlined, spaceAllowed, spaceCanTarget, veilSuppressed, songSuppressed } from "../scene/space-guards.mjs"
+import { antimagicAt, effectSuppressed, ethereal, outlined, spaceAllowed, spaceCanTarget, songSuppressed } from "../scene/space-guards.mjs"
 
 export const sizeRank = actor => actor.srd?.sizeRank ?? Math.ceil(Math.max(actor.size.width,actor.size.height)) + 1
 export const knows = (actor, key) => actor?.srd?.features?.[key] === true
@@ -39,6 +41,8 @@ export function rememberAuras(state,target) {
     else auraContexts.delete(target)
 }
 export function suppressed(target,id,incoming=false) {
+    if (!incoming && target.conditions?.some(c=>c.id===id && c.magical) &&
+        target.conditions.every(c=>(c.id ?? c)!==id || effectSuppressed(target,c))) return true
     if (restrictsMovement(id)) return !!freeMovement(target) &&
         target.conditions.every(c=>c.id!==id || c.magical)
     if (!incoming && (id==="charmed" || id==="incapacitated") && target.srdLured && songSuppressed(target) &&
@@ -54,7 +58,7 @@ export function suppressed(target,id,incoming=false) {
     if (id!=="charmed" && id!=="frightened") return false
     if (!incoming && target.conditions?.some(c=>c.id===id && c.calmId) &&
         target.conditions.every(c=>c.id!==id || c.calmId)) return true
-    if (knows(target,"mindless-rage") && target.activeEffects?.some(e=>e.kind==="rage")) return true
+    if (knows(target,"mindless-rage") && target.activeEffects?.some(e=>e.kind==="rage" && !effectSuppressed(target,e))) return true
     const state=auraContexts.get(target)
     if (!state) return false
     const team=target.srdEffects?.find(e=>e.team)?.team ?? target.team
@@ -67,7 +71,7 @@ export function suppressed(target,id,incoming=false) {
 // An order changes targeting, never ownership in the result or death-save rules.
 export const originalTeam = target => target.srdGiant?.team ?? target.srdOrder?.team ?? target.srdEffects?.find(e=>e.key==="possessed")?.original?.team ?? target.team
 export const has = (target, id) => id==="deafened" && windDeaf(target) || target?.conditions?.some(c => c.id === id) && !suppressed(target,id)
-export const effect = (target, key) => target?.srdEffects?.find(e => e.key === key)
+export const effect = (target, key) => target?.srdEffects?.find(e => e.key===key && !effectSuppressed(target,e))
 export const kind = target => target.srd?.kind || target.creatureType || ""
 export const extraplanar = source => !!source?.srd?.feySpirit || ["aberration","celestial","elemental","fey","fiend","undead"].includes(kind(source))
 export const warded = target => !!effect(target,"protection-from-evil-and-good") || knows(target,"purity-of-spirit")
@@ -88,8 +92,8 @@ export function canSee({state,sim},actor,target,eyesOnly=false) {
     if (!eyesOnly && senses?.blindsight>0 && sim.distance(state,actor,target)<=senses.blindsight &&
         (!actor.srd?.monster?.echolocation || canHear({sim,state},actor,target,senses.blindsight))) return true
     if (has(actor,"blinded") || actor.sight?.visionMode==="blindness") return false
-    if (actor===target || target.originBranded || target.oathBranded || target.spikeBy && target.spikeBy===actor.id && ethereal(actor)===ethereal(target) || outlined(target) || target.houndOwner && target.houndOwner===actor.id || !target.invisible && (!has(target,"invisible") || veilSuppressed(target)) &&
-        !target.activeEffects?.some(e=>e.kind==="greater-invisibility")) return true
+    if (actor===target || target.originBranded || target.oathBranded || target.spikeBy && target.spikeBy===actor.id && ethereal(actor)===ethereal(target) || outlined(target) || target.houndOwner && target.houndOwner===actor.id || !target.invisible && !has(target,"invisible") &&
+        !target.activeEffects?.some(e=>e.kind==="greater-invisibility" && !effectSuppressed(target,e))) return true
     const reach=Math.max(senses?.seeInvisibility || 0,senses?.truesight || 0,knows(actor,"witch-sight") ? 30 : 0)
     return reach>0 && sim.distance(state,actor,target)<=reach
 }
@@ -378,7 +382,7 @@ export function save(ctx, target, ability, dc = ctx.action?.saveDC, options = {}
     const event = (phase, extra) => ctx.event({ ...ctx, actor: target }, phase, { mode, ability, action, caster:actor, dc, ...extra })
     if (mode.autoFail) return !!target.srd?.monster?.legendaryResistance && event("saveFailed")
     event("saveMode")
-    const base = target.saveBonuses[ability] ?? mod(target, ability)
+    const base = getSaveBonus(target,ability)
     const origin=ctx.saveOrigin ?? (ctx.areaCenter ? {position:ctx.areaCenter,etherealPlane:ethereal(actor)} : actor)
     const cover=ability==="dex" && !options.ignoreCover && !["sacred-flame","fireball","meteor-swarm"].includes(keyOf(action)) ?
         coverBetween(state,origin,target):0
@@ -494,6 +498,7 @@ export function refreshSilence(state,entrants) {
 }
 
 export function inside(state, field, actor) {
+    if (effectSuppressed(actor,field)) return false
     const { position, radius } = field.zone
     const etherealPlane=field.zone.etherealPlane ?? ethereal(field.actor)
     if (!actor.position || !position || actor.srdIsolated || ethereal(actor)!==etherealPlane) return false
@@ -580,6 +585,7 @@ export function detach(ctx, entry) {
     if (target.temporaryHPSource===entry.id) {
         target.tempHP=0
         target.temporaryHPSource=null
+        delete target.tempHPOrigin
     }
     if (entry.concentrationId && actor.concentration?.id === entry.concentrationId &&
         ![...state.srdEffects].some(e => e.concentrationId === entry.concentrationId)) endJoint(state,actor)
@@ -598,11 +604,12 @@ export function attach(ctx, target, extra = {}) {
     const { actor, state, action } = ctx
     const key = extra.key ?? keyOf(action)
     const rule = srdRule(key)
-    const existing = key==="palm-mark" ? actor.srdPalm : effect(target,key)
+    const existing = key==="palm-mark" ? actor.srdPalm : target.srdEffects?.find(e=>e.key===key)
     if (existing && !action.srd?.pulse && !extra.summon && !extra.hound && !extra.flame && !extra.zone && !extra.wind && key!=="grapple" &&
         key!=="horror-nimbus" && key!=="horrific-appearance" && key!=="frightful-presence" && key!=="dreadful-glare") detach(ctx, existing)
     const id = "srd-" + (state.srdSerial = (state.srdSerial || 0) + 1)
     const entry = {
+        ...magicFlags(extra,action),
         key, id, actor, actorId: actor.id, target, action, level: ctx.slot || action.spellLevel, concentrationId: ctx.concentrationId,
         castDamage:ctx.castDamage, castSaves:ctx.castSaves,
         remaining: rule?.rounds ?? 10, condition: rule?.condition, repeatSave: rule?.repeatSave,
@@ -623,14 +630,17 @@ export function attach(ctx, target, extra = {}) {
     if (key === "sleep" || key==="sleep-breath" || key === "hypnotic-pattern" || key==="eyebite" && entry.condition==="unconscious")
         (state.srdWakeable ??= new Set()).add(entry)
     ;(target.srdEffects ??= []).push(entry)
+    if (state.srdAntimagic?.size && entry.magical && !entry.antimagicImmune)
+        (state.mobilityUsers??=new Set()).add(target)
     if(key==="grapple"){
         if(actor.srd?.origins?.rules["poison-skin"])touchPoison(ctx,actor,target,true)
         if(target.srd?.origins?.rules["poison-skin"])touchPoison(ctx,target,actor,true)
     }
     if (changesMovement(entry)) refreshMovement(target)
-    if (entry.activeEffect) target.activeEffects.push({ kind: key, sourceId: id, ...entry.activeEffect })
+    if (entry.activeEffect) target.activeEffects.push({ kind:key, sourceId:id, ...entry.activeEffect, ...magicFlags(entry.activeEffect,entry) })
     if (entry.zone) {
         entry.zone.id = entry.id
+        if (entry.magical && !entry.antimagicImmune && key!=="antimagic-field") entry.zone.magical=true
         entry.zone.etherealPlane=ethereal(actor)
         ;(state.srdZones ??= []).push(entry)
         if (ctx.holdLights) {

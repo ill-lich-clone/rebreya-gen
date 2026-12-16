@@ -1,3 +1,4 @@
+import {changesMovement} from "./movement-effects.mjs"
 import {syncMobility} from "./mobility-gear.mjs"
 import {earthquake} from "./earthquake.mjs"
 import {castStride,stridePlan} from "./tree-stride.mjs"
@@ -146,7 +147,11 @@ function field(ctx, kind, anchor, radius, extra = {}) {
     const entry = attach(ctx, actor, { zone, rule: ctx.rule, anchor, occupants: new Set(), triggered: new Map() })
     if (kind==="antimagic") {
         ;(state.srdAntimagic??=new Set()).add(entry)
-        if (state.srdZones.some(e=>e.outlines || e.key==="darkness-aura")) syncZones(state)
+        if (state.srdAntimagic.size===1) for (const e of state.srdEffects) {
+            if (e.magical && !e.antimagicImmune && (changesMovement(e) || e.blocksReactions))
+                (state.mobilityUsers??=new Set()).add(e.target)
+        }
+        if (state.srdZones.some(e=>e.outlines || e.key==="darkness-aura" || e.zone.kind==="silence")) syncZones(state)
         entry.follows=true
         entry.castRound=state.round
         entry.onDetach=next=>{

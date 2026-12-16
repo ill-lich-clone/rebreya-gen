@@ -23,7 +23,9 @@ import {source} from "../combat/item-origin.mjs"
 import {drinkPotion,importDose} from "./potions.mjs"
 import {drawFrostBrand} from "../combat/scene-interactions.mjs"
 import {weaponRider} from "./magic-weapons.mjs"
-import {armorValue,preparedSave,statValue} from "../combat/actor-stats.mjs"
+import {fieldException,isMagicalEffect} from "../combat/magic.mjs"
+import {applicable} from "../combat/foundry-effects.mjs"
+import {armorEnchantment,armorValue,fixedArmorClass,legacyRollKey,preparedSave,rollBonus,statValue} from "../combat/actor-stats.mjs"
 import {npcProjectile,projectileKind} from "../combat/monster-ammunition.mjs"
 import { availableWeapon, equipped, inStock, intrinsicWeapon, isUnarmed, untrained } from "../combat/equipped.mjs"
 import { feetPerUnit } from "../scene/units.mjs"
@@ -159,28 +161,33 @@ function equipmentTrait(actor,document,field,key,value) {
     if (!traits.includes(value)) traits.push(value)
 }
 
-// Apply only static transferred defenses on eligible SRD gear. Keep the
+// Recognize SRD gear and explicitly marked transferred defenses. Keep the
 // prepared actor totals intact and retain the contribution for Mage Armor.
 function importDefenses(actor,document,item,id) {
     const srd=actor.srd
-    const changes=rows(item.effects).filter(e=>e.transfer && !e.disabled && !e.isSuppressed)
-        .flatMap(e=>rows(e.system?.changes ?? e.changes))
+    const artifact=fieldException(item)
+    const changes=rows(item.effects).filter(e=>e.transfer && applicable(e) && (id || isMagicalEffect(e)))
+        .flatMap(e=>rows(e.system?.changes ?? e.changes).map(c=>({change:c,retained:artifact || fieldException(e)})))
     const ac=document.system?.attributes?.ac
-    const unprepared=statValue(ac?.value,statValue(ac?.flat,null))==null
-    for (const c of changes) {
+    const unprepared=statValue(ac?.value,null)==null
+    const fixed=fixedArmorClass(ac)
+    for (const {change:c,retained} of changes) {
         if (c.type!=="add") continue
         if (c.key==="system.traits.dr.value" && typeof c.value==="string" && /^[a-z]+$/.test(c.value)) {
             equipmentTrait(actor,document,"resistances","dr",c.value)
+            if (retained) (srd.retainedDR??=[]).push(c.value)
             continue
         }
         const n=statValue(c.value,0)
         if (!n) continue
         if (c.key==="system.attributes.ac.bonus") {
-            if (id==="DSHi7yT6OUyDoCcu" && (srd.armored || srd.carriesShield)) continue
+            if (fixed || id==="DSHi7yT6OUyDoCcu" && (srd.armored || srd.carriesShield)) continue
             srd.itemAC=(srd.itemAC ?? 0)+n
+            if (retained) srd.retainedAC=(srd.retainedAC ?? 0)+n
             if (unprepared) actor.AC+=n
         } else if (c.key==="system.bonuses.abilities.save" || c.key==="system.rolls.ability.save.bonus") {
             srd.itemSave=(srd.itemSave ?? 0)+n
+            if (retained) srd.retainedSave=(srd.retainedSave ?? 0)+n
             for (const key of Object.keys(actor.abilityMods))
                 if (preparedSave(document.system?.abilities?.[key])==null)
                     actor.saveBonuses[key]=(actor.saveBonuses[key] ?? actor.abilityMods[key] ?? 0)+n
@@ -255,11 +262,11 @@ function importDevices(actor, document, items, Action, origins,originKeys) {
             importResistanceArmor(actor,item,id,rows)
             strength=Math.max(strength,strengthSource(item,id))
         }
-        if (id && item.type!=="consumable" && s.magicAvailable!==false &&
-            (item.effects?.length || item.effects?.size || item.effects?.contents?.length) && !defenses?.has(id)) {
+        if (item.type!=="consumable" && s.source?.rules!=="2024" && s.magicAvailable!==false &&
+            (item.effects?.length || item.effects?.size || item.effects?.contents?.length) && !defenses?.has(id || item)) {
             importDefenses(actor,document,item,id)
             defenses ??= new Set()
-            defenses.add(id)
+            defenses.add(id || item)
         }
         if (requirement && deviceAction(id,document,item,rows(s.activities),add)) continue
         if (id===wonderWand) {
@@ -428,8 +435,8 @@ export function wandExtraCharges({actor,action,state,rule,key},targets) {
 }
 
 function transfer(item, key) {
-    return rows(item?.effects).some(e => e.transfer && !e.disabled && !e.isSuppressed &&
-        (e.system?.changes ?? e.changes ?? []).some(c => c.key === key))
+    return rows(item?.effects).some(e => e.transfer && applicable(e) &&
+        (e.system?.changes ?? e.changes ?? []).some(c => legacyRollKey(c.key) === key))
 }
 
 export function makeAction(Action, original, attacks, patch = {}) {
@@ -635,9 +642,21 @@ export function applyEquipment(actor, document, known, Action, origins, proficie
     if (known.has("rage")) srd.heavyArmor=armor.some(i=>i.system.type?.value==="heavy")
     const worn=armor.filter(i=>["light","medium","heavy"].includes(i.system.type?.value))
     const armored=srd.armored=worn.length>0
+    const ac=system.attributes?.ac
+    const prepared=statValue(ac?.value,null)!=null
+    const fixed=fixedArmorClass(ac)
+    if (prepared && !fixed && ac.min>0) srd.armorFloor=statValue(ac.min,0)
     srd.wingOpenings=worn.some(i=>i.flags?.["rebreya-gen"]?.wingOpenings===true)
     if (armored) {
         if (worn.some(i=>untrained(document,i))) srd.untrainedArmor=true
+        // A prepared Actor selects one armor and one shield. Raw totals use
+        // the same order and maximum as equipmentAC in the adapter.
+        const selected=prepared ? ac.equippedArmor ?? worn[0] : worn.findLast(i=>armorValue(i)>0)
+        const formula=ac?.activeFormula?.formula ?? ac?.formula
+        const usesArmor=!fixed && (!prepared || (formula ? formula.includes("@attributes.ac.armor") :
+            !ac.calc || ac.calc==="armored" || ac.calc==="default"))
+        const bonus=armorEnchantment(selected)
+        if (bonus && usesArmor) srd.magicArmor=bonus
         srd.metalArmor=worn.some(isMetal)
         srd.stopCritical=worn.some(i=>property(i,"ada") && i.system.magicAvailable!==false)
         srd.noisyArmor=worn.some(i=>property(i,"stealthDisadvantage"))
@@ -645,7 +664,14 @@ export function applyEquipment(actor, document, known, Action, origins, proficie
     if (shield) {
         if (shields.some(i=>untrained(document,i))) srd.untrainedShield=true
         srd.carriesShield=true
-        srd.shieldBonus=Math.max(...shields.map(i=>armorValue(i,2) || 2))
+        let full=0, ordinary=0
+        for (const i of prepared ? [ac.equippedShield ?? shields[0]] : shields) {
+            const value=armorValue(i,2) || 2
+            full=Math.max(full,value)
+            ordinary=Math.max(ordinary,value-armorEnchantment(i))
+        }
+        srd.shieldBonus=full
+        if (!fixed && full!==ordinary) srd.magicShield=full-ordinary
         srd.metalShield=armor.some(i=>i.system.type?.value==="shield" && isMetal(i))
     }
     if (known.has("defense")) {
@@ -693,12 +719,12 @@ export function applyEquipment(actor, document, known, Action, origins, proficie
         melee.filter(i => paired?!property(i,"two"):property(i,"lgt"))
     if (light.length === 1 && (light[0].system.quantity ?? 1) < 2) light.length = 0
     const appliedDueling = known.has("dueling") && (transfer(known.get("dueling"), "system.bonuses.mwak.damage")
-        || Number(system.bonuses?.mwak?.damage) === 2)
+        || Number(rollBonus(system,"mwak","damage")) === 2)
     const info = {
         items, origins, character:document.type==="character", npc:document.type==="npc", light, shield, pact: pact && itemId(pact),
         bracers:archeryBracers(armor,origins,transfer,rows,document),proficiency,
         archery: known.has("archery") && !transfer(known.get("archery"), "system.bonuses.rwak.attack")
-            && Number(system.bonuses?.rwak?.attack) !== 2,
+            && Number(rollBonus(system,"rwak","attack")) !== 2,
         dueling: known.has("dueling") && !appliedDueling,
         removeDueling: appliedDueling
     }

@@ -7,7 +7,21 @@ import { readPacks, packDirectory, heroPackMap } from "./heroes/srd-fixture.mjs"
 const path = new URL("../scripts/heroes/hero-factory.mjs", import.meta.url);
 const run = existsSync(packDirectory) ? test : test.skip;
 let factory, data, catalog, snapshot;
-const digest = () => createHash("sha256").update(JSON.stringify(data)).digest("hex");
+// Hash the same JSON bytes in pack order, without a second complete SRD
+// in memory alongside the catalog, actor fixtures and Node test runner.
+function digest() {
+  const hash = createHash("sha256").update("{");
+  for (const [index, [key, docs]] of Object.entries(data).entries()) {
+    if (index) hash.update(",");
+    hash.update(JSON.stringify(key)).update(":[");
+    for (const [i, doc] of docs.entries()) {
+      if (i) hash.update(",");
+      hash.update(JSON.stringify(doc) ?? "null");
+    }
+    hash.update("]");
+  }
+  return hash.update("}").digest("hex");
+}
 const saved = [];
 class TestActor {
   constructor(source) { Object.assign(this, source); }

@@ -1,3 +1,5 @@
+import {fieldException} from "../combat/magic.mjs"
+import {inAntimagic} from "../scene/space-guards.mjs"
 import { magicalCondition } from "./movement-effects.mjs"
 import { feetPerUnit } from "../scene/units.mjs"
 
@@ -39,6 +41,7 @@ export function importWard(actor,document,id,addTrait,item,rows) {
     if (key==="health" && item.system.type?.value!=="trinket") return
     const wards=actor.srd.wards ??= {}
     wards[key]=true
+    if (fieldException(item)) (actor.srd.retainedWards??={})[key]=true
     switch (key) {
         case "brooch": addTrait(actor,document,"resistances","dr","force"); break
         case "poison":
@@ -53,8 +56,13 @@ export function importWard(actor,document,id,addTrait,item,rows) {
     }
 }
 
-export function wardSave(target,action) {
+export function wardsFor(target) {
     const wards=target?.srd?.wards
+    return wards && inAntimagic(target) ? target.srd.retainedWards : wards
+}
+
+export function wardSave(target,action) {
+    const wards=wardsFor(target)
     return !!(wards && (wards.dragonScale && action?.srd?.dragonAction ||
         wards.shield && target.srd.carriesShield && magicalCondition(action) ||
         wards.mantle && (action?.tags?.includes("spell") || action?.srd?.spellEffect) ||

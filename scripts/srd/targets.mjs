@@ -1,3 +1,4 @@
+import {wardsFor} from "./protective-items.mjs"
 import {share} from "../origins/rounding.mjs"
 import {willingToReplace} from "../origins/casters.mjs"
 import {resistsCondition} from "../origins/fear.mjs"
@@ -152,7 +153,7 @@ function revivalPossible({sim,state,actor,action},target) {
 
 function legalTarget(ctx, rule, key, target) {
     const { actor } = ctx
-    if (key==="magic-missile" && target.srd?.wards?.brooch) return false
+    if (key==="magic-missile" && wardsFor(target)?.brooch) return false
     if (key==="shimmering-shield" && (target.currentHP<=0 || (target!==actor && !canSee(ctx,actor,target)))) return false
     if (key==="monster-web" && (target.srd?.webWalker || ctx.action.srd.largeOnly && sizeRank(target)>3)) return false
     if (target.team === "neutral" || target.engaged === false) return false

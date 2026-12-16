@@ -238,7 +238,8 @@ export function transform(ctx, target) {
                 mod:original.srd.mod-loss,spellDC:original.srd.spellDC-loss}),
             // Retained spell attacks may still include Foundry's equipment bonus.
             warWands:original.srd?.wandInAttack ? [] : undefined,
-            itemAC:0, itemSave:0, itemResistances:undefined, itemImmunities:undefined, stopCritical:false, noisyArmor:false,
+            itemAC:0, itemSave:0, magicShield:0, magicArmor:0, armorFloor:0, retainedAC:0, retainedSave:0,
+            itemResistances:undefined, itemImmunities:undefined, stopCritical:false, noisyArmor:false,
             elementalRings:undefined, holyAvengers:undefined, maceLights:undefined, powerGear:undefined, hammer:undefined, frostBrands:undefined, webWalker:b.webWalker,
             swim:body.movement.swim || 0, hover:b.hover, noBreath:b.noBreath, aquatic:b.aquatic, weight:undefined,
             load:undefined,carryingCapacity:undefined,overCapacity:false,

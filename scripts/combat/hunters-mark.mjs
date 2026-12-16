@@ -1,3 +1,5 @@
+import {effectSuppressed} from "../scene/space-guards.mjs"
+import {magicFlags} from "./magic.mjs"
 import {canSee} from "../srd/core.mjs"
 
 // Track only active marks. Dropping a marked target is the trigger, even
@@ -28,7 +30,7 @@ export function clearExpert(state,actor){
 }
 export function expertTarget(actor,t){
     return actor.expertMark?.mark.targetId===t.id && actor.activeEffects.some(e=>e.kind==="hunters-mark" &&
-        e.targetId===t.id && e.tags.includes("expertMark") && e.remainingRounds>0)
+        e.targetId===t.id && !effectSuppressed(actor,e,t) && e.tags.includes("expertMark") && e.remainingRounds>0)
 }
 function holder(actor){
     return actor.expertMark??actor.concentration
@@ -60,11 +62,12 @@ function targets(sim,state,actor,action) {
 }
 
 export function moveMarkChoice(sim,state,actor) {
-    if (actor.bonusSpent || !transferable(state,actor)) return null
+    const effect=transferable(state,actor)
+    if (actor.bonusSpent || !effect) return null
     const {id,mark}=holder(actor)
     const action={id:"transfer-"+id,transferMark:id,name:"Перенос метки охотника",type:"effect",
         actionSlot:"bonus",executable:true,targetMode:"enemy",targetCount:1,range:mark.range,
-        tags:["mark"],consumesSpellSlot:false}
+        tags:["mark"],consumesSpellSlot:false,...magicFlags(effect)}
     return sim.isActionAvailable(action,state.options,actor) && targets(sim,state,actor,action).length ? action : null
 }
 

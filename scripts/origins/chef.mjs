@@ -1,3 +1,4 @@
+import {getSaveBonus} from "../combat/actor-stats.mjs"
 import {active,nearby} from "../srd/core.mjs"
 import {offerTemporaryHP} from "../combat/temporary-hp.mjs"
 import {originRule} from "./rules.mjs"
@@ -36,7 +37,7 @@ export function serve(ctx,give){
 
 // A single portion was eaten at the last long rest. Only the decision is
 // stored in the preset. The beneficiary is resolved on the run's own roster.
-const conSave=t=>t.saveBonuses?.con??t.abilityMods?.con??0
+const conSave=t=>getSaveBonus(t,"con")
 export function serveMeal(ctx){
     const {actor:a,state,sim}=ctx
     if(a.level<4)return

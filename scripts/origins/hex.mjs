@@ -49,7 +49,7 @@ function relocation(sim,state,actor){
     if(h?.afterTurn==null || !sim.canAct(actor) || state.turn?.actor && state.turn.actor!==actor ||
         !free(h) && (actor.bonusSpent || h.afterTurn>=(state.srdTurn??0)))return
     const id=actor.concentration.id
-    const action={id:"transfer-hex-"+id,transferHex:id,name:"Перенос Сглаза",type:"effect",
+    const action={id:"transfer-hex-"+id,transferHex:id,name:"Перенос Сглаза",type:"effect",magical:true,
         actionSlot:"bonus",executable:true,targetMode:"enemy",targetCount:1,range:h.range,tags:["mark"]}
     const e=actor.activeEffects.find(e=>e.kind==="hex" && e.concentrationId===id && e.remainingRounds>0)
     if(!e || !free(h) && !sim.isActionAvailable(action,state.options,actor))return

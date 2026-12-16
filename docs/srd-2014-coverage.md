@@ -47,7 +47,7 @@ Rebreya Gen · dnd5e 6.0.6 · 12 декабря 2026 года
 | Compendium.dnd5e.spells.Item.oyE5nVppa5mde5gT | animate-dead | 3 | Действие или реакция | Поднятие зомби из тел и скелетов из костей, приказ и продление контроля на сутки |
 | Compendium.dnd5e.spells.Item.ATo0Eb63TDtnu6iA | animate-objects | 5 | Действие или реакция | Предметы сцены пяти размеров, приказ бонусным действием и возврат. Без карты предполагаются Крошечные предметы |
 | Compendium.dnd5e.spells.Item.wXzkqpeFP8eWgJzK | antilife-shell | 5 | Частично | Оболочка сдерживает приближение живых существ. Особые виды естественной досягаемости не различаются. |
-| Compendium.dnd5e.spells.Item.Eon0jzGzQRNluTPQ | antimagic-field | 8 | Частично | Действуют запрет заклинаний, защита целей и временное исчезновение призывов. Прочие длительные чары и свойства предметов подавляются частично. |
+| Compendium.dnd5e.spells.Item.Eon0jzGzQRNluTPQ | antimagic-field | 8 | Частично | Поле подавляет магические эффекты, бонусы снаряжения и призывы. Концентрация и отсчёт времени сохраняются. Сложные превращения, изменения местности и особые свойства предметов учитываются частично. |
 | Compendium.dnd5e.spells.Item.GJ2WYm3SQFR0winH | antipathy-sympathy | 8 | Вне модели отдельного боя | Наложение занимает один час |
 | Compendium.dnd5e.spells.Item.ImlCJQwR1VL40Qem | arcane-eye | 4 | Вне модели отдельного боя | Сведения, общение или маскировка на листе персонажа |
 | Compendium.dnd5e.spells.Item.a2KJHCIbY5Mi4Dmn | arcane-hand | 5 | Действие или реакция | Бросок атаки и урон |

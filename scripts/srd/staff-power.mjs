@@ -1,3 +1,5 @@
+import {fixedArmorClass,legacyRollKey,rollBonus} from "../combat/actor-stats.mjs"
+import {applicable} from "../combat/foundry-effects.mjs"
 import {antimagicAt} from "../scene/space-guards.mjs"
 
 // One copy provides the passive bonus. Power Strike and Cast always refer
@@ -10,19 +12,19 @@ export function registerPower(actor,doc,item,rows) {
         s.powerGear.ids.push(id)
         return
     }
-    const changes=rows(item.effects).filter(e=>e.transfer && !e.disabled && !e.isSuppressed)
+    const changes=rows(item.effects).filter(e=>e.transfer && applicable(e))
         .flatMap(e=>rows(e.system?.changes ?? e.changes)).filter(c=>c.type==="add")
-    const value=key=>Number(changes.find(c=>c.key===key)?.value)||0
-    const gear=s.powerGear={ids:[id],active:true,ac:value("system.attributes.ac.bonus"),
+    const value=key=>Number(changes.find(c=>legacyRollKey(c.key)===key)?.value)||0
+    const gear=s.powerGear={ids:[id],active:true,ac:fixedArmorClass(doc.system?.attributes?.ac) ? 0 : value("system.attributes.ac.bonus"),
         save:value("system.bonuses.abilities.save") || value("system.rolls.ability.save.bonus"),
         rsak:value("system.bonuses.rsak.attack"),msak:value("system.bonuses.msak.attack")}
     if (gear.rsak || gear.msak) s.warWands??=[]
     // The aim calculation subtracts transferred effects from a prepared
     // spell roll before adding the bonuses of items still held.
     for (const key of ["rsak","msak"]) {
-        const total=doc.system?.bonuses?.[key]?.attack
+        const total=rollBonus(doc.system,key,"attack")
         const raw=doc._source?.system ?? doc.system?._source
-        if (!gear[key] || !total || total==="0" || raw && raw.bonuses?.[key]?.attack===total) continue
+        if (!gear[key] || !total || total==="0" || raw && rollBonus(raw,key,"attack")===total) continue
         const already=s.wandInAttack??={}
         already[key]=(already[key] || 0)+gear[key]
     }

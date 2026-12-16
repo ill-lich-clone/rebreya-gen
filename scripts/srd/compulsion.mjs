@@ -1,3 +1,4 @@
+import {effectSuppressed} from "../scene/space-guards.mjs"
 import {spellSlow} from "./movement-effects.mjs"
 import { gridDirections } from "../scene/path.mjs"
 import { dropHeld } from "./objects.mjs"
@@ -65,13 +66,43 @@ export function blockReactions(entry) {
     entry.blocksReactions = true
     lockReactions(target)
     entry.onDetach = () => {
-        if (key==="slow") target.AC+=2
+        if (key==="slow" && !entry.slowMuted) target.AC+=2
         if (key==="fetid-poison") delete target.srdFetid
         if ((key==="slow" || key==="slowing-breath" || key==="stone-golem-slow") &&
             !target.awakeAtZero && !effect(target,"slow") && !effect(target,"slowing-breath") && !effect(target,"stone-golem-slow"))
             delete target.srdSlowed
-        if (target.srdEffects?.some(e => e.blocksReactions)) return
+        if (target.srdEffects?.some(e => e.blocksReactions && !effectSuppressed(target,e))) return
+        if (target.srdSavedReaction===undefined) return
         target.reactionAvailable = target.srdSavedReaction
+        delete target.srdSavedReaction
+    }
+}
+
+// A suppressed ban must neither consume a saved reaction nor refund a spent one.
+export function syncControl(target) {
+    let slow=false,slowed=false,locked=false,changed=false
+    for (const e of target.srdEffects ?? []) {
+        if (!e.blocksReactions) continue
+        const muted=effectSuppressed(target,e)
+        if (e.magical && !e.antimagicImmune) changed=true
+        if (e.key==="slow" && !!e.slowMuted!==muted) {
+            target.AC+=muted ? 2 : -2
+            e.slowMuted=muted
+        }
+        if (e.key==="slow" || e.key==="slowing-breath" || e.key==="stone-golem-slow") {
+            slow=true
+            if (!muted) slowed=true
+        }
+        if (!muted) locked=true
+    }
+    if (!changed) return
+    if (slow) {
+        if (slowed || target.awakeAtZero) target.srdSlowed=true
+        else delete target.srdSlowed
+    }
+    if (locked) lockReactions(target)
+    else if (target.srdSavedReaction!==undefined) {
+        target.reactionAvailable=target.srdSavedReaction
         delete target.srdSavedReaction
     }
 }
@@ -155,7 +186,7 @@ export function completeDirection(ctx) {
 }
 
 export function directiveFor(actor) {
-    return actor.srdEffects?.find(e => e.directive && (!e.condition || has(actor,e.condition)))
+    return actor.srdEffects?.find(e => e.directive && !effectSuppressed(actor,e) && (!e.condition || has(actor,e.condition)))
 }
 
 export function obeyCommand(ctx, entry) {

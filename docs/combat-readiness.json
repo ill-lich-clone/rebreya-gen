@@ -1,20 +1,20 @@
 {
-  "checked": "2026-12-15T23:01:27+00:00",
+  "checked": "2026-12-16T01:03:41+00:00",
   "foundry": "14.369",
-  "gen": "1.8.0",
+  "gen": "1.8.1",
   "main": "1.6.54",
   "system": "6.0.6",
-  "codeHash": "8c5d8a7927e5704dfbf304209d10d72f9180b43a4d38187e9832b1e8f1741533",
+  "codeHash": "7346a3a617a1b72f5b3a8086bdcce0394713d7d6fa67d42022de31ee6a48b934",
   "tests": {
-    "total": 4230,
-    "passed": 4230,
+    "total": 4304,
+    "passed": 4304,
     "failed": 0,
     "cancelled": 0,
     "skipped": 0,
     "todo": 0,
     "failures": []
   },
-  "fingerprint": "53ee19e70b8673b397c2375de73b8bf941b0067fae9e48f7fa79fa2cd3c83225",
+  "fingerprint": "cd0a22047681b0e18c421e38dc410012db70af642d1e208184f2cdbf50aaea1f",
   "summonBaseline": {
     "profiles": 117,
     "defence": 3,
@@ -15478,7 +15478,7 @@
       "level": 8,
       "context": "spell",
       "status": "partial",
-      "reason": "Действуют запрет заклинаний, защита целей и временное исчезновение призывов. Прочие длительные чары и свойства предметов подавляются частично."
+      "reason": "Поле подавляет магические эффекты, бонусы снаряжения и призывы. Концентрация и отсчёт времени сохраняются. Сложные превращения, изменения местности и особые свойства предметов учитываются частично."
     },
     {
       "id": "GJ2WYm3SQFR0winH",
@@ -41221,13 +41221,12 @@
       "actions": {
         "Bless": 1,
         "Thaumaturgy": 1,
-        "Breath Weapon - White": 1,
-        "Guiding Bolt": 2
+        "Guiding Bolt": 2,
+        "Mace": 1
       },
-      "resources": 4,
+      "resources": 3,
       "resourceUses": {
-        "Ячейка 1 ур.": 3,
-        "Breath Weapon - White": 1
+        "Ячейка 1 ур.": 3
       },
       "choices": [
         {
@@ -41251,15 +41250,6 @@
           "spent": 0
         },
         {
-          "id": "Actor.cleric2.Item.vWo0CO4uYJ8XRnRi.Activity.dnd5eactivity000",
-          "kind": "basic",
-          "sourceId": "vWo0CO4uYJ8XRnRi",
-          "slot": "action",
-          "actorId": "Actor.cleric2-0",
-          "spellSlot": 0,
-          "spent": 1
-        },
-        {
           "id": "srd-pZMrJb3AXiRYO5E8",
           "kind": "spell",
           "key": "guiding-bolt",
@@ -41268,6 +41258,15 @@
           "actorId": "Actor.cleric2-0",
           "spellSlot": 1,
           "spent": 1
+        },
+        {
+          "id": "Actor.cleric2.Item.iLKpfoGF7rGpvNWD.Activity.dnd5eactivity000",
+          "kind": "basic",
+          "sourceId": "iLKpfoGF7rGpvNWD",
+          "slot": "action",
+          "actorId": "Actor.cleric2-0",
+          "spellSlot": 0,
+          "spent": 0
         },
         {
           "id": "srd-pZMrJb3AXiRYO5E8",
@@ -41320,11 +41319,12 @@
         "Healing Word": 2,
         "Breath Weapon - White": 1,
         "Aid": 1,
-        "Mace +1": 3
+        "Mace +1": 1,
+        "Guiding Bolt": 1
       },
-      "resources": 9,
+      "resources": 10,
       "resourceUses": {
-        "Ячейка 1 ур.": 3,
+        "Ячейка 1 ур.": 4,
         "Ячейка 2 ур.": 2,
         "Breath Weapon - White": 1,
         "Spiritual Weapon": 3
@@ -41429,13 +41429,14 @@
           "spent": 1
         },
         {
-          "id": "Actor.cleric3.Item.iLKpfoGF7rGpvNWD.Activity.dnd5eactivity000",
-          "kind": "basic",
-          "sourceId": "iLKpfoGF7rGpvNWD",
+          "id": "srd-pZMrJb3AXiRYO5E8",
+          "kind": "spell",
+          "key": "guiding-bolt",
+          "sourceId": "pZMrJb3AXiRYO5E8",
           "slot": "action",
           "actorId": "Actor.cleric3-0",
-          "spellSlot": 0,
-          "spent": 0
+          "spellSlot": 1,
+          "spent": 1
         },
         {
           "id": "srd-JbxsYXxSOTZbf9I0-repeat",
@@ -41446,15 +41447,6 @@
           "actorId": "Actor.cleric3-0",
           "spellSlot": 0,
           "spent": 1
-        },
-        {
-          "id": "Actor.cleric3.Item.iLKpfoGF7rGpvNWD.Activity.dnd5eactivity000",
-          "kind": "basic",
-          "sourceId": "iLKpfoGF7rGpvNWD",
-          "slot": "action",
-          "actorId": "Actor.cleric3-0",
-          "spellSlot": 0,
-          "spent": 0
         }
       ],
       "costVerified": true
@@ -41493,19 +41485,19 @@
       ],
       "presetVerified": true,
       "winner": "party",
-      "rounds": 5,
+      "rounds": 4,
       "actions": {
         "Bless": 1,
         "Thaumaturgy": 1,
-        "Spiritual Weapon": 4,
+        "Spiritual Weapon": 3,
         "Aid": 1,
-        "Mace +1": 1
+        "Guiding Bolt": 1
       },
       "resources": 6,
       "resourceUses": {
-        "Ячейка 1 ур.": 1,
+        "Ячейка 1 ур.": 2,
         "Ячейка 2 ур.": 2,
-        "Spiritual Weapon": 3
+        "Spiritual Weapon": 2
       },
       "choices": [
         {
@@ -41569,22 +41561,13 @@
           "spent": 1
         },
         {
-          "id": "Actor.cleric4.Item.iLKpfoGF7rGpvNWD.Activity.dnd5eactivity000",
-          "kind": "basic",
-          "sourceId": "iLKpfoGF7rGpvNWD",
+          "id": "srd-pZMrJb3AXiRYO5E8",
+          "kind": "spell",
+          "key": "guiding-bolt",
+          "sourceId": "pZMrJb3AXiRYO5E8",
           "slot": "action",
           "actorId": "Actor.cleric4-0",
-          "spellSlot": 0,
-          "spent": 0
-        },
-        {
-          "id": "srd-JbxsYXxSOTZbf9I0-repeat",
-          "kind": "feature",
-          "key": "spiritual-weapon",
-          "sourceId": "JbxsYXxSOTZbf9I0",
-          "slot": "bonus",
-          "actorId": "Actor.cleric4-0",
-          "spellSlot": 0,
+          "spellSlot": 1,
           "spent": 1
         }
       ],
@@ -41627,20 +41610,18 @@
       ],
       "presetVerified": true,
       "winner": "party",
-      "rounds": 5,
+      "rounds": 4,
       "actions": {
         "Bless": 1,
         "Thaumaturgy": 1,
-        "Spiritual Weapon": 4,
-        "Aid": 1,
-        "Breath Weapon - White": 1
-      },
-      "resources": 7,
-      "resourceUses": {
-        "Ячейка 1 ур.": 1,
-        "Ячейка 2 ур.": 2,
         "Spiritual Weapon": 3,
-        "Breath Weapon - White": 1
+        "Guiding Bolt": 1
+      },
+      "resources": 5,
+      "resourceUses": {
+        "Ячейка 1 ур.": 2,
+        "Ячейка 2 ур.": 1,
+        "Spiritual Weapon": 2
       },
       "choices": [
         {
@@ -41684,32 +41665,13 @@
           "spent": 1
         },
         {
-          "id": "srd-Opwh2PdX4runSBlm",
+          "id": "srd-pZMrJb3AXiRYO5E8",
           "kind": "spell",
-          "key": "aid",
-          "sourceId": "Opwh2PdX4runSBlm",
+          "key": "guiding-bolt",
+          "sourceId": "pZMrJb3AXiRYO5E8",
           "slot": "action",
           "actorId": "Actor.cleric5-0",
-          "spellSlot": 2,
-          "spent": 1
-        },
-        {
-          "id": "srd-JbxsYXxSOTZbf9I0-repeat",
-          "kind": "feature",
-          "key": "spiritual-weapon",
-          "sourceId": "JbxsYXxSOTZbf9I0",
-          "slot": "bonus",
-          "actorId": "Actor.cleric5-0",
-          "spellSlot": 0,
-          "spent": 1
-        },
-        {
-          "id": "Actor.cleric5.Item.vWo0CO4uYJ8XRnRi.Activity.dnd5eactivity000",
-          "kind": "basic",
-          "sourceId": "vWo0CO4uYJ8XRnRi",
-          "slot": "action",
-          "actorId": "Actor.cleric5-0",
-          "spellSlot": 0,
+          "spellSlot": 1,
           "spent": 1
         },
         {
@@ -41765,20 +41727,19 @@
       ],
       "presetVerified": true,
       "winner": "party",
-      "rounds": 5,
+      "rounds": 4,
       "actions": {
         "Bless": 1,
         "Thaumaturgy": 1,
-        "Spiritual Weapon": 4,
-        "Breath Weapon - White": 1,
-        "Aid": 1,
-        "Mace +2": 1
-      },
-      "resources": 7,
-      "resourceUses": {
-        "Ячейка 1 ур.": 1,
-        "Ячейка 2 ур.": 2,
         "Spiritual Weapon": 3,
+        "Breath Weapon - White": 1,
+        "Guiding Bolt": 1
+      },
+      "resources": 6,
+      "resourceUses": {
+        "Ячейка 1 ур.": 2,
+        "Ячейка 2 ур.": 1,
+        "Spiritual Weapon": 2,
         "Breath Weapon - White": 1
       },
       "choices": [
@@ -41842,33 +41803,14 @@
           "spent": 1
         },
         {
-          "id": "srd-Opwh2PdX4runSBlm",
+          "id": "srd-pZMrJb3AXiRYO5E8",
           "kind": "spell",
-          "key": "aid",
-          "sourceId": "Opwh2PdX4runSBlm",
+          "key": "guiding-bolt",
+          "sourceId": "pZMrJb3AXiRYO5E8",
           "slot": "action",
           "actorId": "Actor.cleric6-0",
-          "spellSlot": 2,
+          "spellSlot": 1,
           "spent": 1
-        },
-        {
-          "id": "srd-JbxsYXxSOTZbf9I0-repeat",
-          "kind": "feature",
-          "key": "spiritual-weapon",
-          "sourceId": "JbxsYXxSOTZbf9I0",
-          "slot": "bonus",
-          "actorId": "Actor.cleric6-0",
-          "spellSlot": 0,
-          "spent": 1
-        },
-        {
-          "id": "Actor.cleric6.Item.iLKpfoGF7rGpvNWD.Activity.dnd5eactivity000",
-          "kind": "basic",
-          "sourceId": "iLKpfoGF7rGpvNWD",
-          "slot": "action",
-          "actorId": "Actor.cleric6-0",
-          "spellSlot": 0,
-          "spent": 0
         }
       ],
       "costVerified": true
@@ -42371,25 +42313,23 @@
       ],
       "presetVerified": true,
       "winner": "party",
-      "rounds": 6,
+      "rounds": 7,
       "actions": {
         "Bless": 1,
         "Thaumaturgy": 1,
-        "Spiritual Weapon": 4,
+        "Spiritual Weapon": 5,
         "Contagion": 1,
         "Guardian of Faith": 1,
-        "Mace +2": 1,
-        "Healing Word": 1,
-        "Breath Weapon - White": 1
+        "Mace +2": 2,
+        "Healing Word": 1
       },
       "resources": 9,
       "resourceUses": {
         "Ячейка 1 ур.": 2,
         "Ячейка 2 ур.": 1,
-        "Spiritual Weapon": 3,
+        "Spiritual Weapon": 4,
         "Ячейка 5 ур.": 1,
-        "Ячейка 4 ур.": 1,
-        "Breath Weapon - White": 1
+        "Ячейка 4 ур.": 1
       },
       "choices": [
         {
@@ -42492,10 +42432,20 @@
           "spent": 1
         },
         {
-          "id": "Actor.cleric10.Item.vWo0CO4uYJ8XRnRi.Activity.dnd5eactivity000",
+          "id": "Actor.cleric10.Item.iLKpfoGF7rGpvNWD.Activity.dnd5eactivity000",
           "kind": "basic",
-          "sourceId": "vWo0CO4uYJ8XRnRi",
+          "sourceId": "iLKpfoGF7rGpvNWD",
           "slot": "action",
+          "actorId": "Actor.cleric10-0",
+          "spellSlot": 0,
+          "spent": 0
+        },
+        {
+          "id": "srd-JbxsYXxSOTZbf9I0-repeat",
+          "kind": "feature",
+          "key": "spiritual-weapon",
+          "sourceId": "JbxsYXxSOTZbf9I0",
+          "slot": "bonus",
           "actorId": "Actor.cleric10-0",
           "spellSlot": 0,
           "spent": 1

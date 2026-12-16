@@ -1,3 +1,6 @@
+import {temporaryArmor} from "./armor.mjs"
+import {wardsFor} from "./protective-items.mjs"
+import {getSaveBonus} from "../combat/actor-stats.mjs"
 import {share} from "../origins/rounding.mjs"
 import {master,readOpponent} from "../combat/master-tactics.mjs"
 import {coverBetween} from "../scene/interposition.mjs"
@@ -72,7 +75,7 @@ function adjusted(ctx,target,amount,type=ctx.rule.damage) {
     return adjustDamageForTraits(amount,type,target,true)
 }
 export function missileValue(ctx,target) {
-    if (target.tempACBonus>=5 || target.srd?.wards?.brooch) return 0
+    if (temporaryArmor(target)>=5 || wardsFor(target)?.brooch) return 0
     if (master(ctx.state,ctx.actor) && readOpponent(ctx,target).shield) return 0
     const n=hitCount(ctx),hp=remaining(target)
     const weight=resourceWeight(ctx.action,ctx.slot,ctx)
@@ -121,7 +124,7 @@ function chanceToSave(ctx,target,disadvantage) {
     const ability=rule.ability
     const mode=sim.saveRollMode(target,ability,state,{action,disadvantage:disadvantage || castSaves?.heightened===target.id})
     if (mode.autoFail) return 0
-    const bonus=target.saveBonuses?.[ability] ?? target.abilityMods?.[ability] ?? 0
+    const bonus=getSaveBonus(target,ability)
     const origin=ctx.areaCenter ? {position:ctx.areaCenter} : actor
     const cover=ability==="dex" && key!=="sacred-flame" && key!=="fireball" && key!=="meteor-swarm" ?
         coverBetween(state,origin,target) : 0
@@ -139,7 +142,7 @@ export function damageValue(ctx,target,ranking=false) {
         const perHit=adjusted(ctx,target,plan.amount)
         const suppression=suppressionValue(target,rule.damage,perHit,key)
         if (!perHit && !suppression) return 0
-        const shield=master(state,actor) ? Math.max(0,readOpponent(ctx,target).shield-(target.tempACBonus||0)) : 0
+        const shield=master(state,actor) ? Math.max(0,readOpponent(ctx,target).shield-temporaryArmor(target)) : 0
         const chance=sim.estimatedAttackChance(state,actor,target,action,isRangedSpellAttack(ctx),ctx.pressure,ctx.decision,shield)
         const miss=key==="acid-arrow" ? perHit*.5 : 0
         const value=Math.min(hp,plan.hits*(chance*Math.min(hp,perHit)+(1-chance)*Math.min(hp,miss)))

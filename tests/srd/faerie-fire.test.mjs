@@ -261,11 +261,12 @@ test("previously suppressed lights meet Darkness again on both movement and with
         const c=battle({extra:[mage,shadow,other]})
         const {actor,target,cast,move,sim,state,light}=c
         assert.ok(resolveSrdAction(c))
-        assert.ok(mark(target) && mark(other))
+        const stored=mark(target)
+        assert.ok(stored && mark(other))
         move(other,18)
         assert.ok(cast(mage,"antimagic-field"))
         move(mage,7)
-        assert.ok(mark(target)?.zone.dormant)
+        assert.ok(!mark(target) && stored.zone.dormant && target.srdEffects.includes(stored))
         assert.ok(cast(shadow,"darkness",{lightPoint:pos(11)}))
         assert.equal(light(11),"magicalDarkness")
         assert.equal(light(18),"dim")
@@ -284,12 +285,15 @@ test("a suppressed outline cannot be targeted at a fictitious edge outside antim
     const {target,cast,move}=c
     assert.ok(resolveSrdAction(c))
     assert.ok(cast(mage,"antimagic-field"))
+    const stored=mark(target)
+    const markId=stored.id
     move(mage,8)
-    const markId=mark(target).id
-    assert.ok(mark(target).zone.dormant)
+    assert.ok(!mark(target) && stored.zone.dormant && target.srdEffects.includes(stored))
     const old=priest.spellSlots[3].value
     assert.equal(cast(priest,"dispel-magic",{effectId:markId}),false)
     assert.equal(priest.spellSlots[3].value,old)
+    assert.ok(stored.zone.dormant && target.srdEffects.includes(stored))
+    move(mage,17)
     assert.equal(mark(target)?.id,markId)
 })
 

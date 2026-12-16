@@ -1,3 +1,6 @@
+import {effectSuppressed,inAntimagic} from "../scene/space-guards.mjs"
+import {magicalSource} from "../combat/magic.mjs"
+
 // Rebuild from the current body's unmodified movement only when a relevant
 // effect changes. A previous spell's speed must never become the new base.
 // Сдержанный may halve speed or remove a fixed number of feet. BETA
@@ -7,8 +10,8 @@ const changes=new Set(["conscious-dying","origin-hampered","origin-tendon","orig
     "freedom-of-movement","climbing","boots-of-speed","wings-of-flying","spider-climb","gaseous-form","dragon-wings","alter-self"])
 // Older simulations store only the slow flag. Monster slow shares action
 // restrictions with the spell but has no AC penalty or casting delay.
-export const spellSlow=t=>t.srdSlowed && (!!t.awakeAtZero || !t.srdEffects?.some(e=>e.key==="slowing-breath" || e.key==="stone-golem-slow") ||
-    t.srdEffects.some(e=>e.key==="slow"))
+export const spellSlow=t=>t.srdSlowed && (!!t.awakeAtZero || !t.srdEffects?.some(e=>(e.key==="slowing-breath" || e.key==="stone-golem-slow") && !effectSuppressed(t,e)) ||
+    t.srdEffects.some(e=>e.key==="slow" && !effectSuppressed(t,e)))
 export const changesMovement=entry=>entry.form || entry.flight || entry.speedChange || changes.has(entry.key)
 
 export function resetMovement(actor) {
@@ -22,6 +25,7 @@ export function refreshMovement(actor) {
     const keys=new Set()
     let bonus=0,penalty=0
     for (const e of actor.srdEffects ?? []) {
+        if (effectSuppressed(actor,e)) continue
         if(changes.has(e.key) || e.speedChange || e.flight)keys.add(e.key)
         if(e.speedChange){
             if(hindered.has(e.key))penalty=Math.max(penalty,-e.speedChange)
@@ -36,16 +40,16 @@ export function refreshMovement(actor) {
     const fast=!gas && wards?.["boots-of-speed"] && keys.has("boots-of-speed")
     const bat=keys.has("origin-bat")
     const modes=gas ? {walk:0,fly:10} : bat ? {...base.movement,walk:5,fly:30} : {...base.movement}
-    if(!gas)for(const e of actor.srdEffects??[])if(e.flight)modes.fly=Math.max(modes.fly||0,e.flight)
+    if(!gas)for(const e of actor.srdEffects??[])if(e.flight && !effectSuppressed(actor,e))modes.fly=Math.max(modes.fly||0,e.flight)
     if (!gas && wards?.["wings-of-flying"] && keys.has("wings-of-flying")) modes.fly=Math.max(60,modes.fly || 0)
     if (!gas && keys.has("dragon-wings") && actor.srd?.features?.["dragon-wings"]) modes.fly=Math.max(base.speed,modes.fly || 0)
     if (!gas && keys.has("fly")) {
-        const walking=actor.srdEffects.find(e=>e.key==="fly")?.flyWalking
+        const walking=actor.srdEffects.find(e=>e.key==="fly" && !effectSuppressed(actor,e))?.flyWalking
         modes.fly=Math.max(walking ? modes.walk ?? base.speed : 60,modes.fly || 0)
     }
-    if (!gas && keys.has("alter-self") && actor.srdEffects.some(e=>e.aquatic)) modes.swim=Math.max(modes.swim || 0,modes.walk)
-    if (!gas && actor.srd?.wards?.mantaUp) modes.swim=Math.max(modes.swim || 0,60)
-    const free=actor.srd?.wards?.freeAction || keys.has("freedom-of-movement")
+    if (!gas && keys.has("alter-self") && actor.srdEffects.some(e=>e.aquatic && !effectSuppressed(actor,e))) modes.swim=Math.max(modes.swim || 0,modes.walk)
+    if (!gas && wards?.mantaUp) modes.swim=Math.max(modes.swim || 0,60)
+    const free=wards?.freeAction || keys.has("freedom-of-movement")
     const delta=bonus+(keys.has("longstrider") ? 10 : 0) - (!free && keys.has("ray-of-frost") ? 10 : 0)
     const half=keys.has("origin-hampered") || keys.has("origin-tendon") || keys.has("origin-renounce")
     const divisor=keys.has("conscious-dying") || keys.has("origin-frost-slow") || keys.has("origin-vortex-slow") || keys.has("slowing-breath") || !free && (keys.has("slow") || keys.has("stone-golem-slow")) ? 2 : 1
@@ -86,14 +90,12 @@ export function suspendMovement(target,entry,enable) {
     refreshMovement(target)
 }
 
-export const magicalCondition=action=>action?.srd?.magical===true || action?.srd?.spellEffect===true ||
-    action?.conditionPayload?.magical===true ||
-    !!action?.tags?.some(tag=>tag==="spell" || tag==="magicItem" || tag==="magical" || tag==="magicEffect")
+export const magicalCondition=action=>action?.conditionPayload?.magical===true || magicalSource(action)
 export const restrictsMovement=id=>id==="restrained" || id==="paralyzed"
 // The ring only shares the magical protection. Free escapes and swimming
 // are separate benefits of the spell.
-export const freeMovement=t=>t.srd?.wards?.freeAction ||
-    t.srdEffects?.some(e=>e.key==="freedom-of-movement" && !e.removed)
+export const freeMovement=t=>t.srd?.wards?.freeAction && !inAntimagic(t) ||
+    t.srdEffects?.some(e=>e.key==="freedom-of-movement" && !e.removed && !effectSuppressed(t,e))
 export const freedomApplies=(target,id,action)=>restrictsMovement(id) && magicalCondition(action) && freeMovement(target)
 
 export function freeFromRestraints(ctx,detach) {

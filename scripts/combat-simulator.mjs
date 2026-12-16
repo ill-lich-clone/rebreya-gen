@@ -1,3 +1,4 @@
+import {magicFlags} from "./combat/magic.mjs"
 import {distributePouches} from "./origins/preparation.mjs"
 import {jointPlan,cooperate,supportSpell,endJoint} from "./origins/cooperation.mjs"
 import {placeServant} from "./origins/servant.mjs"
@@ -93,7 +94,7 @@ import {planStride,stride,planLegendSpell,legendaryOrigin} from "./srd/legendary
 import {keepHost,leaveHost} from "./srd/ghost-possession.mjs"
 import {drainLife} from "./srd/monster-control.mjs"
 import {replaceBite} from "./srd/swallow.mjs"
-import {outlined} from "./scene/space-guards.mjs"
+import {effectSuppressed,fieldStopsTargeting,inAntimagic,outlined,registerFields} from "./scene/space-guards.mjs"
 import {openingGlare} from "./srd/monster-glare.mjs"
 import {recordHide,searchLead,resolveDetect} from "./srd/monster-detection.mjs"
 import {beforeMultiattack} from "./srd/monster-presence.mjs"
@@ -133,15 +134,16 @@ import {drowning,waterAttack,waterSpeed} from "./scene/water.mjs"
 import { distinctParticipants, copyCount, copyId } from "./combat/identity.mjs"
 import {markTarget,clearMark,clearExpert,moveMark,moveMarkChoice} from "./combat/hunters-mark.mjs"
 import { sceneFrame } from "./combat/replay-snapshot.mjs"
-import { getArmorClass } from "./srd/armor.mjs"
-import { offerTemporaryHP } from "./combat/temporary-hp.mjs"
+import {getArmorClass,grantShield,temporaryArmor} from "./srd/armor.mjs"
+import {getSaveBonus} from "./combat/actor-stats.mjs"
+import {availableTempHP,offerTemporaryHP} from "./combat/temporary-hp.mjs"
 import { prepareTimeTurn,releaseTime,selfAction } from "./srd/time-stop.mjs"
 import { hitPointPool, sleepEligible } from "./srd/hit-point-pool.mjs"
 import { absorbOne, adjustDamageForTraits, applyDamageTraits, attackMaterial, magicalAttack, resistsDamage, immuneToDamage } from "./combat/damage-traits.mjs"
 import { floatForAction } from "./srd/levitation.mjs"
 import { checkFlight, flyForAction, wingLift } from "./srd/flight.mjs"
 import { freedomApplies, magicalCondition } from "./srd/movement-effects.mjs"
-import { wardSave } from "./srd/protective-items.mjs"
+import {wardSave,wardsFor} from "./srd/protective-items.mjs"
 import { orderedTurn } from "./srd/domination.mjs"
 import { effect, lostAlterWeapon, canSee, canReact, canRegainHP, healableHP, detach, interruptCountercharm, releaseGrips, inside, knows, nearby, originalTeam, protectedFromControl, rememberAuras, sizeRank, spellParts, spendReaction, suppressed, takeReaction, usePool } from "./srd/core.mjs"
 import { linkFamiliars } from "./srd/possession.mjs"
@@ -187,7 +189,7 @@ import { normalizeCombatBehaviorSettings } from "./combat-behavior-settings.mjs"
 class CombatActionModel {
     constructor(data = {}) {
         const hasDeclaredDamage = hasDeclaredDamagePayload(data)
-        const seedConditionPayload = normalizeConditionPayload(data.conditionPayload ?? data.condition)
+        const seedConditionPayload = normalizeConditionPayload(data.conditionPayload ?? data.condition, data)
         this.srd = data.srd ? structuredClone(data.srd) : null
         if (data.hitSave) this.hitSave=structuredClone(data.hitSave)
         this.id = data.id ?? createId("action")
@@ -234,7 +236,9 @@ class CombatActionModel {
         this.condition = data.condition ?? ""
         this.conditionPayload = seedConditionPayload
         this.reaction = data.reaction && typeof data.reaction === "object" ? { ...data.reaction } : null
-        this.effect = data.effect && typeof data.effect === "object" ? normalizeActiveEffect(data.effect) : null
+        if (data.magical===true || data.system?.magical===true) this.magical=true
+        if (data.antimagicImmune===true) this.antimagicImmune=true
+        this.effect = data.effect && typeof data.effect === "object" ? normalizeActiveEffect(data.effect,data) : null
         this.disabled = data.disabled === true
         this.img = data.img ?? data.sourceImg ?? ""
         this.sourceImg = data.sourceImg ?? data.img ?? ""
@@ -1436,7 +1440,7 @@ class EncounterSimulator {
         for (const { actor, effect } of providers) {
             if (!isCombatantInEffectArea(actor, combatant, effect)) continue
             const amount = Math.max(0, Math.floor(roller.roll(effect.endOfTurnTempHpFormula)))
-            if (!offerTemporaryHP(combatant,amount)) continue
+            if (!offerTemporaryHP(combatant,amount,effect)) continue
             this.log(state, `${actor.name} grants ${combatant.name} ${amount} temp HP (${effect.label || effect.sourceName || effect.kind})`)
         }
     }
@@ -1648,6 +1652,7 @@ class EncounterSimulator {
                 }
                 if (distance>(normalRangeFeet(action) || action.range)+.001) continue
                 const free=Object.create(actor)
+                if (state.srdRegisteredFields) registerFields(state,[free])
                 free.srd=Object.assign(Object.create(actor.srd),{carriesShield:false})
                 if (this.isActionAvailable(action,state.options,free)) canShoot=true
             }
@@ -2008,6 +2013,7 @@ class EncounterSimulator {
         const path=world.path(actor,threat,0,state.combatants,budget,null,dangerousPath(state,actor))
         if (!path?.length) return false
         const projected=Object.create(actor)
+        if (state.srdRegisteredFields) registerFields(state,[projected])
         let moved=false
         for (const step of path) {
             // No speculative door, portal or transit through an occupied cell on a voluntary retreat.
@@ -2592,6 +2598,8 @@ class EncounterSimulator {
     refreshStartOfTurnDefenses(combatant) {
         combatant.reactionAvailable = true
         combatant.tempACBonus = 0
+        if (combatant.shieldOrigin) delete combatant.shieldOrigin
+        if (combatant.resistanceOrigin) delete combatant.resistanceOrigin
         combatant.temporaryResistances = []
         combatant.turnRiderUses = {}
         if (Array.isArray(combatant.activeEffects) && combatant.activeEffects.some(effect => effect.kind === "reckless-attack" || effect.kind === "dodge")) {
@@ -2644,7 +2652,7 @@ class EncounterSimulator {
     effectRecipients(state,actor,action,allies,enemies) {
         const eligible=getEffectTargetCandidates(action,actor,
             allies ?? this.aliveTeam(state,actor.team),enemies ?? this.aliveTeam(state,opposingTeam(actor.team)))
-        const reachable=state.world || action.srd?.key ? eligible.filter(t=>this.canTarget(state,actor,t,action)) : eligible
+        const reachable=state.world || state.srdAntimagic?.size || action.srd?.key ? eligible.filter(t=>this.canTarget(state,actor,t,action)) : eligible
         return action.srd?.metamagic==="twinned-spell" && reachable.length<2 ? [] : reachable
     }
 
@@ -2924,7 +2932,7 @@ class EncounterSimulator {
                 if (score>value) {alternative=a; value=score}
             }
             if (!alternative) return blessing.action
-            const hp=sum(enemies.map(t=>t.currentHP+(t.tempHP || 0)))
+            const hp=sum(enemies.map(t=>t.currentHP+availableTempHP(t)))
             const gain=Math.min(blessing.evaluation.futureGain,hp*averageFormula(blessing.action.effect.attackBonusFormula)/20)
             if (state.options.showDecisionReasons)
                 this.logReasoning(state,`${combatant.name} · Благословение ${formatScore(gain)}, ${alternative.name} сейчас ${formatScore(value)}`)
@@ -3187,7 +3195,7 @@ class EncounterSimulator {
         } else if (action.type==="heal") {
             recipients=chooseHealingTargets(state,actor,action)
             if (!recipients.length) return false
-        } else if (action.type==="effect" && (state.world || action.srd?.key)) {
+        } else if (action.type==="effect" && (state.world || state.srdAntimagic?.size || action.srd?.key)) {
             recipients=this.effectRecipients(state,actor,action)
             if (!recipients.length) return false
         } else if ((state.world || action.srd?.drain || action.srd?.specialThrow || action.components?.length) && !this.canActionAffectAnyTarget(state,actor,action)) return false
@@ -3279,6 +3287,7 @@ class EncounterSimulator {
 
         const baseEffect = normalizeActiveEffect({
             ...(action.effect ?? {}),
+            ...magicFlags(action.effect,action),
             label: effectLabelOrActionName(action),
             sourceName: action.sourceName || action.name,
             sourceId: action.sourceId,
@@ -3319,7 +3328,7 @@ class EncounterSimulator {
                 ? [...effectHost.activeEffects, effect]
                 : [...effectHost.activeEffects.filter(entry => !(entry.kind === effect.kind && (!entry.casterId || entry.casterId === actor.id))), effect]
             if (effect.kind==="rage") this.enterRage(state,effectHost,action.srd?.key==="rage")
-            if (effect.tempHpFormula) this.grantTemporaryHitPoints(state, actor, effectHost, effect.tempHpFormula, action.name, roller)
+            if (effect.tempHpFormula) this.grantTemporaryHitPoints(state, actor, effectHost, effect.tempHpFormula, action.name, roller, effect)
             refreshAbilityGroups(effectHost)
         }
 
@@ -3347,7 +3356,7 @@ class EncounterSimulator {
     preferredMarkTarget(state,actor,targets,effect) {
         if (targets.length<2) return targets[0]
         const decision=this.attackDecision(state,actor)
-        decision.mark={weaponDamageParts:effect.weaponDamageParts}
+        decision.mark={weaponDamageParts:effect.weaponDamageParts,...magicFlags(effect)}
         let best, score=0
         for (const weapon of actor.actions) {
             if (weapon.type!=="attack" || weapon.actionSlot!=="action" || weapon.components?.length ||
@@ -3411,9 +3420,9 @@ class EncounterSimulator {
         this.logReasoning(state, `${actor.name} ${choiceLabel(action)} targets ${rows}`)
     }
 
-    grantTemporaryHitPoints(state, actor, target, formula, sourceName = "", roller = new DiceRoller(state.rng)) {
+    grantTemporaryHitPoints(state, actor, target, formula, sourceName = "", roller = new DiceRoller(state.rng),effect) {
         const amount = Math.max(0, Math.floor(roller.roll(formula)))
-        if (!offerTemporaryHP(target,amount)) return 0
+        if (!offerTemporaryHP(target,amount,effect)) return 0
         this.log(state, `${actor.name} grants ${target.name} ${amount} temp HP (${sourceName})`)
         return amount
     }
@@ -3979,6 +3988,8 @@ class EncounterSimulator {
         if (actor.srdTimeStop && !actor.srdTimeStop.sculpted && target!==actor) releaseTime(state)
         const payload = action?.conditionPayload
         if (!payload?.supported) return false
+        const origin=magicFlags(payload,action)
+        if (effectSuppressed(target,origin)) return false
         if (resistsCondition(actor,target,payload.id) || freedomApplies(target,payload.id,action) || protectedFromControl({sim:this,state,actor},target,payload.id)) {
             this.log(state, `[condition] ${target.name} is immune to ${payload.id}`)
             return false
@@ -3992,7 +4003,7 @@ class EncounterSimulator {
         if (payload.id!=="invisible" && CONDITION_IDS.has(payload.id)) this.involveTarget(state,actor,target,"контроль")
         const condition = {
             ...cloneConditionPayload(payload),
-            ...(magicalCondition(action) && {magical:true}),
+            ...origin,
             sourceCombatantId: actor.id,
             sourceActionId: action.id
         }
@@ -4040,8 +4051,9 @@ class EncounterSimulator {
 
     collectOnHitRiders(state, actor, target, action, attackPart, { critical = false, strike } = {}) {
         const parts = []
-        if(actor.srdAbsorbReady && action.type==="attack" && !isRangedAttack(action,attackPart) && isMeleeAction(action)){
-            parts.push(actor.srdAbsorbReady)
+        if(actor.srdAbsorbReady && !effectSuppressed(actor,actor.srdAbsorbReady,target) && action.type==="attack" && !isRangedAttack(action,attackPart) && isMeleeAction(action)){
+            const {formula,type}=actor.srdAbsorbReady
+            parts.push({formula,type})
             delete actor.srdAbsorbReady
         }
         if (!actor.riders?.length) return parts
@@ -4105,6 +4117,7 @@ class EncounterSimulator {
     collectActiveDamageParts(actor, action, attackPart, target = null) {
         const parts = []
         for (const effect of normalizeActiveEffects(actor.activeEffects)) {
+            if (effectSuppressed(actor,effect,effect.applyToCaster ? target : null)) continue
             if (effect.kind === "rage" && isRageEligibleAttack(action, attackPart)) {
                 const formula = effect.damageParts?.length
                     ? ""
@@ -4127,7 +4140,7 @@ class EncounterSimulator {
 
     activateRecklessAttack(state, actor, action, attackPart) {
         if (state.options.useAdvantage === false) return false
-        const passive = normalizePassiveEffects(actor.passiveEffects).find(effect => effect.kind === "reckless-attack")
+        const passive = normalizePassiveEffects(actor.passiveEffects).find(effect => effect.kind === "reckless-attack" && !effectSuppressed(actor,effect))
         if (!passive) return false
         if (knows(actor,"reckless-attack") && state.turn) {
             if (state.turn.actor!==actor || state.turn.recklessDecided) return false
@@ -4157,7 +4170,7 @@ class EncounterSimulator {
         const ability = action.saveAbility
         let cover = ability==="dex" ? coverBetween(state,center?{position:center}:actor,target) : 0
         if(cover && state.oathArchers)cover=exposeCover({...ctx,actor},target,cover)
-        const saveBonus = toNumber(target.saveBonuses[ability], toNumber(target.abilityMods[ability], 0)) + (Number.isFinite(cover)?cover:0) + closeDefense(this,state,actor,target)
+        const saveBonus = getSaveBonus(target,ability) + (Number.isFinite(cover)?cover:0) + closeDefense(this,state,actor,target)
         const saveMode = getSaveRollMode(target, ability, state.options)
         const evasion = ability==="dex" && action.tags.includes("saveHalf") &&
             (target.srd?.evasion || target.srd?.origins && raiseShield(ctx,target))
@@ -4181,7 +4194,7 @@ class EncounterSimulator {
             : { total: 0 }
         const damage = combinedTotal(state,target,action,damageResult,riderResult)
         this.log(state, `[save] ${target.name} vs ${action.name}: ${action.saveAbility} d20 ${d20} + ${saveBonus}${activeBonus.label} = ${saveRoll} vs DC ${action.saveDC} => ${failed ? "fail" : "success"}${damage > 0 ? `; x${multiplier}; damage ${describeAdjustedDamage(damageResult.adjustedParts)} = ${damage}` : ""}`)
-        const conditionApplied = failed ? this.applyCondition(state, actor, target, action) : false
+        const conditionApplied = failed || action.conditionPayload?.onSave ? this.applyCondition(state, actor, target, action) : false
         if(action.srd?.bomb)areaEffect({...ctx,actor,event:srdEvent},target,failed,center)
 
         if (damage<=0 && target.srd?.split) splitOoze(ctx,target,damageResult.adjustedParts)
@@ -4263,7 +4276,7 @@ class EncounterSimulator {
         if (!reaction) return false
         const {action,slot}=reaction
         if (roller && action.tags?.includes("spell") && srdEvent({sim:this,state,actor:target,action,roller,roundStats},"counter",{action,slot})) return false
-        target.tempACBonus = Math.max(target.tempACBonus ?? 0, action.reaction?.acBonus ?? 5)
+        grantShield(target,action)
         this.log(state, `${target.name} использует ${action.name} (+${action.reaction?.acBonus ?? 5} AC)`)
         return true
     }
@@ -4293,7 +4306,8 @@ class EncounterSimulator {
 
         target.temporaryResistances = uniqueStrings([...(target.temporaryResistances ?? []), candidate.type])
         const slot=this.consumeReaction(target, action) || action.spellLevel || 1
-        target.srdAbsorbNext={formula:slot+"d6",type:candidate.type}
+        target.resistanceOrigin={type:candidate.type,...magicFlags(action)}
+        target.srdAbsorbNext={formula:slot+"d6",...target.resistanceOrigin}
         this.log(state, `${target.name} использует ${action.name}: сопротивление ${candidate.type}`)
         return true
     }
@@ -4362,9 +4376,9 @@ class EncounterSimulator {
         ctx.concentrationDamage=applied
         const hpBeforeDamage = target.currentHP
         const wasAtZero = hpBeforeDamage <= 0 && !target.dead
-        const tempBeforeDamage = target.tempHP
-        const tempAbsorbed = Math.min(target.tempHP, remainder)
-        target.tempHP = Math.max(0, target.tempHP - tempAbsorbed)
+        const tempBeforeDamage = availableTempHP(target)
+        const tempAbsorbed = Math.min(tempBeforeDamage, remainder)
+        if (tempAbsorbed) target.tempHP-=tempAbsorbed
         const loss = Math.max(0, remainder - tempAbsorbed)
         const shared=rideCredit?previousLoss(rideCredit,loss):0
         const hpDamage=loss-shared
@@ -4663,7 +4677,8 @@ class EncounterSimulator {
     }
 
     estimatedAttackChance(state,actor,target,action,ranged,pressure,decision,shield=0) {
-        const mode=getAttackRollMode(actor,target,action,action,state.options,null,state.turn?.actor,
+        const part=state.srdAntimagic?.size ? fieldStrike(state,actor,action,action,target) : action
+        const mode=getAttackRollMode(actor,target,action,part,state.options,null,state.turn?.actor,
             ranged && (pressure?.() ?? this.rangedPressure(state,actor)),undefined,state,this,decision)
         if (actor.srd?.monster?.packTactics && state.options.useAdvantage!==false &&
             packAdvantage({sim:this,state,actor},target)) mode.advantage=true
@@ -4671,7 +4686,8 @@ class EncounterSimulator {
         const cover=effectiveCover(actor,action,action,attackCover(coverBetween(state,actor,target),wand))+
             (ranged ? rangedArmor(state,target) : 0)+closeDefense(this,state,actor,target)
         if (!Number.isFinite(cover)) return 0
-        return d20Chance(getArmorClass(target,cover)+shield-toNumber(action.attackBonus,0)-(wand?.bonus ?? 0),mode,true)
+        const required=getArmorClass(target,cover)+shield-toNumber(part.attackBonus,0)-(wand?.bonus ?? 0)
+        return bonusChance(required,mode,true,actor.activeEffects?.length && activeBonusFormulas(actor,"attackBonusFormula"))
     }
 
     saveRollMode(target,ability,state,options={}) {
@@ -4699,7 +4715,7 @@ class EncounterSimulator {
             srdEvent(ctx,"saveMode",{mode,ability,action,caster,repeatCondition:condition.id})
         }
         const roll=roller.d20(mode)
-        const bonus=toNumber(actor.saveBonuses?.[ability],toNumber(actor.abilityMods?.[ability],0))
+        const bonus=getSaveBonus(actor,ability)
             +(state ? this.rollActiveSaveBonus(state,actor,ability,roller).total : 0)
         const remove=roll+bonus>=dc || !!state && srdEvent(ctx,"saveFailed",{ability,mode,roll,bonus,dc})
         this.log(state,`[condition-save] ${actor.name} ${condition.id}: ${roll} + ${bonus} vs DC ${dc} => ${remove ? "removed" : "remains"}`)
@@ -4709,7 +4725,7 @@ class EncounterSimulator {
         if (!roller || !target?.concentration?.id || target.dead) return false
         const dc = Math.max(10, Math.floor(damage / 2))
         const saveAbility = "con"
-        const baseBonus = toNumber(target.saveBonuses?.[saveAbility], toNumber(target.abilityMods?.[saveAbility], 0))
+        const baseBonus = getSaveBonus(target,saveAbility)
         const mode = getSaveRollMode(target, saveAbility, state.options)
         if(source?.srd?.origins || target.srd?.origins || target.srdEffects?.length)
             concentrationMode({state,sim:this,roller,disrupt},target,source,mode)
@@ -4831,7 +4847,7 @@ class EncounterSimulator {
         const srd2014=knows(target,"relentless-rage")
         if (!roller || (!srd2014 && originalTeam(target) !== "party")) return false
         if (!hasActiveEffect(target, "rage")) return false
-        const passive = normalizePassiveEffects(target.passiveEffects).find(effect => effect.kind === "relentless-rage")
+        const passive = normalizePassiveEffects(target.passiveEffects).find(effect => effect.kind === "relentless-rage" && !effectSuppressed(target,effect))
         if (!passive) return false
         if (appliedDamage >= hpBeforeDamage + target.maxHP) return false
 
@@ -4841,7 +4857,7 @@ class EncounterSimulator {
         const ctx={sim:this,state,actor:target,roller}
         if (srd2014) srdEvent(ctx,"saveMode",{ability:saveAbility,mode})
         const d20 = roller.d20(mode)
-        const saveBonus = toNumber(target.saveBonuses?.[saveAbility], toNumber(target.abilityMods?.[saveAbility], 0))
+        const saveBonus = getSaveBonus(target,saveAbility)
             + (srd2014 ? this.rollActiveSaveBonus(state,target,saveAbility,roller).total : 0)
         const total = d20 + saveBonus
         const success = total >= dc || srd2014 && srdEvent(ctx,"saveFailed",{ability:saveAbility,mode,dc,roll:d20,bonus:saveBonus})
@@ -4964,7 +4980,7 @@ class EncounterSimulator {
         if (Array.isArray(combatant.conditions)) {
             const retained = []
             for (const condition of combatant.conditions) {
-                let remove = condition.endSave && roller && this.endConditionSave(state,combatant,condition,roller)
+                let remove = condition.endSave && roller && !effectSuppressed(combatant,condition) && this.endConditionSave(state,combatant,condition,roller)
                 const next = condition.durationRounds > 0
                     ? { ...condition, remainingRounds: Math.max(0, condition.remainingRounds - 1) }
                     : condition
@@ -4995,7 +5011,7 @@ class EncounterSimulator {
 
         combatant.activeEffects = normalizeActiveEffects(combatant.activeEffects)
             .filter(effect => !effect.durationRounds || effect.remainingRounds > 0)
-        if(state && combatant.expertMark && !hasActiveEffect(combatant,"hunters-mark"))clearExpert(state,combatant)
+        if(state && combatant.expertMark && !combatant.activeEffects.some(e=>e.kind==="hunters-mark"))clearExpert(state,combatant)
         if ((combatant.srdRaging || combatant.srdFrenzy || combatant.srdRageControl) && !hasActiveEffect(combatant,"rage")) this.leaveRage(state,combatant)
         refreshAbilityGroups(combatant)
     }
@@ -5362,7 +5378,7 @@ function getActionSlotsPerTurn(actor) {
 }
 
 function hasHasteAction(actor) {
-    return !actor.hasteSpent && !limitedActions(actor) && actor.activeEffects?.some(e=>e.hastedWeaponAttack)
+    return !actor.hasteSpent && !limitedActions(actor) && actor.activeEffects?.some(e=>e.hastedWeaponAttack && !effectSuppressed(actor,e))
 }
 
 function resetTurnActions(actor) {
@@ -5485,7 +5501,7 @@ function activeBonusFormulas(actor,key,ability) {
     let blessed=false
     for (const e of actor.activeEffects ?? []) {
         const kind=e?.kind || e?.type
-        if (!kind || !e[key] || key==="saveBonusFormula" && e.saveAbilities?.length && !e.saveAbilities.includes(ability)) continue
+        if (!kind || !e[key] || effectSuppressed(actor,e) || key==="saveBonusFormula" && e.saveAbilities?.length && !e.saveAbilities.includes(ability)) continue
         if (kind==="bless") {
             if (blessed) continue
             blessed=true
@@ -5502,7 +5518,7 @@ function normalizeActiveEffects(effects = []) {
         .filter(effect => effect.kind)
 }
 
-function normalizeActiveEffect(effect = {}) {
+function normalizeActiveEffect(effect = {}, source) {
     const kind = cleanFormula(effect?.kind ?? effect?.type ?? "")
     const remainingRounds = clampInteger(effect?.remainingRounds ?? effect?.durationRounds, 0, 14400, 0)
     const damageParts = normalizeDamageParts(effect?.damageParts, { formula: "", type: "" }).filter(part => part.formula)
@@ -5510,6 +5526,7 @@ function normalizeActiveEffect(effect = {}) {
     const attackDamageParts = normalizeDamageParts(effect?.attackDamageParts, { formula: "", type: "" }).filter(part => part.formula)
     return {
         kind,
+        ...magicFlags(effect,source),
         label: cleanFormula(effect?.label ?? effect?.name ?? kind),
         sourceName: cleanFormula(effect?.sourceName ?? ""),
         sourceId: cleanFormula(effect?.sourceId ?? ""),
@@ -5572,6 +5589,7 @@ function normalizePassiveEffects(effects = []) {
     return rows
         .map((effect, index) => ({
             id: effect?.id ?? createId("passive"),
+            ...magicFlags(effect),
             kind: cleanFormula(effect?.kind ?? effect?.type ?? ""),
             name: cleanFormula(effect?.name ?? effect?.label ?? effect?.sourceName ?? `Passive ${index + 1}`),
             label: cleanFormula(effect?.label ?? effect?.name ?? effect?.sourceName ?? ""),
@@ -5616,7 +5634,7 @@ function refreshAbilityGroups(combatant) {
 }
 
 function getRelentlessRageInitialDC(combatant) {
-    const effect = normalizePassiveEffects(combatant?.passiveEffects).find(entry => entry.kind === "relentless-rage")
+    const effect = normalizePassiveEffects(combatant?.passiveEffects).find(entry => entry.kind === "relentless-rage" && !effectSuppressed(combatant,entry))
     return effect?.dc || 10
 }
 
@@ -5668,7 +5686,7 @@ function getEffectiveAttacks(actor, action) {
     const weaponTemplate = base.find(attack => isWeaponAttackAction(action, attack))
     if (!weaponTemplate) return attacks
 
-    const requiredWeaponAttacks = Math.max(0, ...effects.map(effect => effect.extraWeaponAttacks || 0))
+    const requiredWeaponAttacks = Math.max(0, ...effects.map(effect => effectSuppressed(actor,effect) ? 0 : effect.extraWeaponAttacks || 0))
     if (actor?.srdPossessed) return [base[0]]
     while (attacks.length < requiredWeaponAttacks) attacks.push({ ...weaponTemplate })
     if(action.srd?.magazine!=null)return bulkyStrike(actor,action,attacks)
@@ -5795,7 +5813,7 @@ function getAttackRollMode(actor, target, action, attackPart, options = {}, sigh
         advantage=true
         reasons.push("Кровавое бешенство")
     }
-    const wards=target?.srd?.wards
+    const wards=wardsFor(target)
     if (wards?.shield && target.srd.carriesShield && (action?.tags?.includes("spell") || attackPart?.tags?.includes("spell"))) {
         disadvantage=true
         reasons.push("Щит от заклинаний")
@@ -5840,13 +5858,13 @@ function getAttackRollMode(actor, target, action, attackPart, options = {}, sigh
         }
         if (sight.sees && outlined(target) && !knows(target,"elusive")) advantage=true
     }
-    if (actor.activeEffects?.some(effect => effect.attackAdvantage && !(sight && effect.kind==="greater-invisibility"))) {
+    if (actor.activeEffects?.some(effect => effect.attackAdvantage && !effectSuppressed(actor,effect) && !(sight && effect.kind==="greater-invisibility"))) {
         advantage = true
         reasons.push("active effect")
     }
 
     if (target.activeEffects?.some(effect=>{
-        if (!effect.attackersDisadvantage) return false
+        if (!effect.attackersDisadvantage || effectSuppressed(target,effect)) return false
         if (!dodgeEffect(effect)) return !(sight && effect.kind==="greater-invisibility")
         return canDodge(target) && (sight?.seen ?? (!actor.hidden && (worldFor(target)?.canSee(target,actor) ??
             (!hasCondition(target,"blinded") && !hasCondition(actor,"invisible") && !hasActiveEffect(actor,"greater-invisibility")))))
@@ -5912,9 +5930,9 @@ function getSaveRollMode(actor, ability, options = {}) {
         advantage:!!actor.srdTimeStop?.sculpted || !!actor.originShell?.trait.saveAdvantage?.includes(ability) ||
             (ability==="str" || ability==="con") && !!originRule(actor,"goliath-endurance") && canDodge(actor) && actor.activeEffects?.some(dodgeEffect) ||
             ability==="str" && !!actor.srdEffects?.some(e=>e.duergar && !e.removed) ||
-            ability==="dex" && !!actor?.activeEffects?.some(e=>(e?.kind || e?.type) && e.dexSaveAdvantage===true && (!dodgeEffect(e) || canDodge(actor))),
+            ability==="dex" && !!actor?.activeEffects?.some(e=>(e?.kind || e?.type) && e.dexSaveAdvantage===true && !effectSuppressed(actor,e) && (!dodgeEffect(e) || canDodge(actor))),
         disadvantage:ability==="dex" && !!actor.originShell || armorRollPenalty(actor.srd,ability) || ability==="str" && !!actor.srdWeakened || ability!=="cha" && !!ability && actor.srdDisease?.ability===ability ||
-            conditions.some(c=>c.id==="exhaustion" && c.level>=3 ||
+            conditions.some(c=>c.id==="exhaustion" && c.level>=3 && !effectSuppressed(actor,c) ||
             ability==="dex" && c.id==="restrained" && !suppressed(actor,c.id)),
         autoFail
     }
@@ -5923,7 +5941,7 @@ function getSaveRollMode(actor, ability, options = {}) {
 function chooseGreatWeaponMaster(actor, target, action, attackPart, { advantage = false, disadvantage = false, options = {}, extraParts = [] } = {}) {
     const custom=actor?.brawling && wildStrike(actor,action,attackPart) ||
         actor?.srd?.origins?.rules["power-attack"] && originPowerAttack(actor,action,attackPart)
-    const passive = custom || normalizePassiveEffects(actor?.passiveEffects).find(effect => effect.kind === "great-weapon-master")
+    const passive = custom || normalizePassiveEffects(actor?.passiveEffects).find(effect => effect.kind === "great-weapon-master" && !effectSuppressed(actor,effect))
     if (!passive) return null
     if (!custom && !isGreatWeaponMasterEligibleAttack(action, attackPart, passive)) return null
 
@@ -6208,7 +6226,7 @@ function scoreActionBase(action, round, targets = [], options = {},decision) {
         const eligible = targetList.filter(target => !resistsCondition(decision?.actor,target,action.conditionPayload.id))
         const impact = conditionTacticalValue(action.conditionPayload.id, action.conditionPayload.level)
         if (eligible.length) {
-            const chance = action.type === "save"
+            const chance = action.type === "save" && !action.conditionPayload.onSave
                 ? average(eligible.map(target => 1 - saveSuccessChance(action, target, options)))
                 : 1
             score += impact * chance * (action.isAoE ? Math.min(action.targetCount, eligible.length) : 1)
@@ -6268,9 +6286,12 @@ function projectedOffense(sim,state,actor,action,immediate=false) {
     const components=[]
     let budget=actor, charged, projected
     const reserve=part=>{
-        if (budget===actor) budget=Object.assign(Object.create(actor),{
-            pools:Object.create(actor.pools), actions:[], resourceUses:{}, turnSpellCast:{...actor.turnSpellCast}
-        })
+        if (budget===actor) {
+            budget=Object.assign(Object.create(actor),{
+                pools:Object.create(actor.pools), actions:[], resourceUses:{}, turnSpellCast:{...actor.turnSpellCast}
+            })
+            if (state?.srdRegisteredFields) registerFields(state,[budget])
+        }
         if (part.consumesSpellSlot && budget.spellSlots===actor.spellSlots) {
             budget.spellSlots=Object.fromEntries(Object.entries(actor.spellSlots).map(([level,slot])=>
                 [level,{...slot,pact:slot.pact && {...slot.pact}}]))
@@ -6326,6 +6347,7 @@ function underwaterMiss(water,sim,state,actor,target,action) {
 function predictedAttackMode(actor,target,action,attack,options,decision) {
     const ranged=isRangedAttack(action,attack)
     const mode=getAttackRollMode(actor,target,action,attack,options,null,decision?.turnActor,ranged && decision?.pressure(),decision?.sunlight,decision?.state,decision?.sim,decision)
+    if (actor?.activeEffects?.length) mode.attackBonuses=activeBonusFormulas(actor,"attackBonusFormula")
     if (actor?.srd?.berserkerAxe && decision?.state) axeMode(decision,action,mode)
     if (decision?.pack?.(target)) mode.advantage=true
     if (ranged && target.srd?.wards?.catchingShield) mode.rangedAC=rangedArmor(decision?.aimState,target)
@@ -6344,7 +6366,7 @@ function scoreTargetChoice(action, round, target, options = {}, actor = null, st
     const projected=shots || action.srd?.weaponEffect || actor?.srd?.berserkerAxe || decision?.aimState || decision?.sunlight || decision?.mark && isEffectTargetMatched(decision.mark,target) ? decision : undefined
     const base = scoreActionBase(actor ? monsterAttack(actor,action) : action, round, [target], options,projected)
     const maxHP = Math.max(1, toNumber(target?.maxHP, 1))
-    const currentHP = Math.max(1, toNumber(target?.currentHP, maxHP) + toNumber(target?.tempHP, 0))
+    const currentHP = Math.max(1, toNumber(target?.currentHP, maxHP) + availableTempHP(target))
     const hpRatio = Math.max(0, Math.min(1, currentHP / maxHP))
     // Preserve direct damage as the floor. A practiced team pays more
     // attention to finishing a turn and interrupting a visible caster.
@@ -6375,7 +6397,7 @@ function scoreTargetChoice(action, round, target, options = {}, actor = null, st
         const cover=rollMode.sworn && Number.isFinite(obstacle) ? 0 : obstacle
         const bonus=toNumber(attackPart?.attackBonus ?? action?.attackBonus,0)+(wand?.bonus ?? 0)
         const normalChance=attackHitChance(projected ? bonus : attackPart?.attackBonus ?? action?.attackBonus,target,projected && rollMode)
-        const shield=Math.max(0,(intel?.shield||0)-(target.tempACBonus||0))
+        const shield=Math.max(0,(intel?.shield||0)-temporaryArmor(target))
         const adjusted=bonus-cover-shield
         let followChance
         if (skill && sim && state) {
@@ -6647,7 +6669,7 @@ function expectedAttackDamageAgainstTargets(action, attack, targets = [], option
                 }
             }
             const mark=decision?.mark
-            if (mark?.weaponDamageParts?.length && isEffectTargetMatched(mark,target) && isWeaponAttackAction(action,attack)) {
+            if (mark?.weaponDamageParts?.length && !effectSuppressed(decision.actor,mark,target) && isEffectTargetMatched(mark,target) && isWeaponAttackAction(action,attack)) {
                 for (const part of mark.weaponDamageParts) {
                     const damage=averageFormula(part.formula)
                     value+=options.useResistances===false ? damage : adjustDamageForTraits(damage,
@@ -6700,19 +6722,34 @@ function expectedSaveDamageAgainstTargets(action, targets = [], options = {}, ta
     return sum(scores.slice(0, Math.max(1, targetCount)))
 }
 
+// Count the faces of a single bonus die (e.g. Bless) without touching the
+// battle RNG. Keep compound formulas as a bounded estimate for the planner.
+function bonusChance(required,mode,attack,formulas) {
+    if (!formulas?.length) return d20Chance(required,mode,attack)
+    if (formulas.length===1 && /^1?d(4|6|8|10|12|20)$/i.test(formulas[0])) {
+        const sides=Number(formulas[0].split(/d/i)[1])
+        let total=0
+        for (let i=1;i<=sides;i++) total+=d20Chance(required-i,mode,attack)
+        return total/sides
+    }
+    let bonus=0
+    for (const formula of formulas) bonus+=formulaValue(formula) || 0
+    return d20Chance(required-bonus,mode,attack)
+}
+
 function attackHitChance(attackBonus, target, mode) {
-    return d20Chance(getArmorClass(target,mode?.rangedAC)-toNumber(attackBonus,0),mode,true)
+    return bonusChance(getArmorClass(target,mode?.rangedAC)-toNumber(attackBonus,0),mode,true,mode?.attackBonuses)
 }
 
 function saveSuccessChance(action, target, options = {},condition) {
     const ability = action?.saveAbility || "dex"
-    const bonus = toNumber(target?.saveBonuses?.[ability], toNumber(target?.abilityMods?.[ability], 0))
+    const bonus = getSaveBonus(target,ability)
     const dc = toNumber(action?.saveDC, 12)
     const mode=getSaveRollMode(target,ability,options)
     if (options.useAdvantage!==false && (wardSave(target,action) ||
         target?.srd?.monster?.magicResistance && magicalCondition(action) ||
         target?.srd?.monster?.duergarResilience && duergarSave(action,condition))) mode.advantage=true
-    return d20Chance(dc-bonus,mode)
+    return bonusChance(dc-bonus,mode,false,target?.activeEffects?.length && activeBonusFormulas(target,"saveBonusFormula",ability))
 }
 
 function actionAvailable(action, options, actor = null, familiarOrder = false, component = false) {
@@ -7282,7 +7319,7 @@ function evaluateRecurringTempHpAuraAction(action, caster, allies = [caster], en
     if (!recipients.length) return { score: 0, target: caster, futureGain: 0, riskPenalty: 0, targetDropRisk: 0, concentrationBreakRisk: 0, rows: [] }
 
     const averageTempHp = averageFormula(effect.endOfTurnTempHpFormula)
-    const perRound = sum(recipients.map(ally => Math.max(0, averageTempHp - Math.min(toNumber(ally.tempHP, 0), averageTempHp))))
+    const perRound = sum(recipients.map(ally => Math.max(0, averageTempHp - Math.min(availableTempHP(ally), averageTempHp))))
     const horizon = getRecurringTempHpAuraHorizon(effect, options, caster)
     const futureGain = perRound * horizon
     const intelligenceScale = getTacticalIntelligenceScale(options, caster)
@@ -7448,7 +7485,7 @@ function estimateOneTurnDropRisk(target, enemies = [], options = {}) {
     if (!target || target.currentHP <= 0 || target.dead) return 1
     const incoming = estimateIncomingDamageOneTurn(target, enemies, options)
     if (incoming <= 0) return 0
-    const effectiveHp = Math.max(1, target.currentHP + toNumber(target.tempHP, 0))
+    const effectiveHp = Math.max(1, target.currentHP + availableTempHP(target))
     return Math.max(0, Math.min(0.95, incoming / (effectiveHp * 1.25)))
 }
 
@@ -7456,9 +7493,9 @@ function estimateConcentrationBreakRisk(caster, enemies = [], options = {}) {
     if (!caster || caster.currentHP <= 0 || caster.dead) return 1
     const incoming = estimateIncomingDamageOneTurn(caster, enemies, options)
     if (incoming <= 0) return 0
-    const damageChance = Math.max(0, Math.min(0.95, incoming / Math.max(1, caster.currentHP + toNumber(caster.tempHP, 0))))
+    const damageChance = Math.max(0, Math.min(0.95, incoming / Math.max(1, caster.currentHP + availableTempHP(caster))))
     const dc = Math.max(10, Math.floor(incoming / 2))
-    const conBonus = toNumber(caster.saveBonuses?.con, toNumber(caster.abilityMods?.con, 0))
+    const conBonus = getSaveBonus(caster,"con")
     const failChance = 1 - saveBonusSuccessChance(conBonus, dc)
     return Math.max(0, Math.min(0.95, damageChance * failChance))
 }
@@ -7504,7 +7541,7 @@ function averageActionDamage(combatant) {
 }
 
 function hasActiveEffect(combatant, kind) {
-    return !!kind && !!combatant?.activeEffects?.some(effect=>cleanFormula(effect?.kind ?? effect?.type)===kind)
+    return !!kind && !!combatant?.activeEffects?.some(effect=>cleanFormula(effect?.kind ?? effect?.type)===kind && !effectSuppressed(combatant,effect))
 }
 
 function isEffectTargetMatched(effect, target) {
@@ -7720,7 +7757,7 @@ function normalizeConditionEndSave(value) {
     return ability && dc > 0 ? { ability, dc } : null
 }
 
-function normalizeConditionPayload(value) {
+function normalizeConditionPayload(value, source) {
     const row = value && typeof value === "object" ? value : { id: value }
     const rawId = cleanFormula(row.id ?? row.condition).toLowerCase().replace(/[\s_]+/g, "-")
     const id = normalizeConditionId(rawId)
@@ -7728,6 +7765,8 @@ function normalizeConditionPayload(value) {
     const durationRounds = clampInteger(row.remainingRounds ?? row.durationRounds, 0, 100, 0)
     return {
         id: id || rawId,
+        ...magicFlags(row,source),
+        ...(row.onSave===true && {onSave:true}),
         level: id === "exhaustion" ? clampInteger(row.level, 1, 6, 1) : 1,
         durationRounds,
         remainingRounds: durationRounds,
@@ -7750,7 +7789,7 @@ function normalizeConditions(values) {
         return {
             id: id || rawId,
             level: id === "exhaustion" ? clampInteger(row.level, 1, 6, 1) : 1,
-            ...(row.magical===true && {magical:true}),
+            ...magicFlags(row),
             ...(row.innate===true && {innate:true}),
             ...((row.sourceKind==="token" || row.sourceKind==="actor") && {sourceKind:row.sourceKind}),
             sourceCombatantId: cleanFormula(row.sourceCombatantId),
@@ -7778,7 +7817,7 @@ function causedBy(actor,id,target) {
     if (!actor?.conditions?.length) return false
     return actor.conditions.some(row=>{
         const origin=row.sourceCombatantId
-        return origin && !row.fearPoint && !row.calmId && conditionId(row)===id && (origin===target.id || origin===target.baseId ||
+        return origin && !effectSuppressed(actor,row) && !row.fearPoint && !row.calmId && conditionId(row)===id && (origin===target.id || origin===target.baseId ||
             row.sourceKind==="actor" && origin===target.actorId || row.sourceKind==="token" && origin===target.tokenId)
     }) && !suppressed(actor,id)
 }
@@ -7789,7 +7828,7 @@ function canTargetUnderConditions(actor, target) {
 
 function allowedFearStep(state,actor,position,from) {
     if (!hasCondition(actor,"frightened")) return true
-    if(actor.conditions.some(c=>c.fearPoint && !c.calmId && !keepsDistance(actor,c.fearPoint,position,from)))return false
+    if(actor.conditions.some(c=>c.fearPoint && !c.calmId && !effectSuppressed(actor,c) && !keepsDistance(actor,c.fearPoint,position,from)))return false
     for (const source of state.combatants) {
         if (!source.engaged || source.dead || !causedBy(actor,"frightened",source) || facesFear(actor,source)) continue
         const seen=visible(state,actor,source)
@@ -7809,13 +7848,13 @@ function keepsDistance(actor, target, nextPosition, origin) {
 
 function canMoveCloserUnderConditions(actor, target, nextPosition, origin=actor?.position) {
     if(origin && nextPosition && actor?.conditions?.length && hasCondition(actor,"frightened") &&
-        actor.conditions.some(c=>c.fearPoint && !c.calmId && !keepsDistance(actor,c.fearPoint,nextPosition,origin)))return false
+        actor.conditions.some(c=>c.fearPoint && !c.calmId && !effectSuppressed(actor,c) && !keepsDistance(actor,c.fearPoint,nextPosition,origin)))return false
     return !origin || !target?.position || !nextPosition || !causedBy(actor,"frightened",target) || facesFear(actor,target)>0 ||
         keepsDistance(actor,target,nextPosition,origin)
 }
 
 export function getExhaustionLevel(combatant) {
-    const row=combatant?.conditions?.find(c=>conditionId(c)==="exhaustion")
+    const row=combatant?.conditions?.find(c=>conditionId(c)==="exhaustion" && !effectSuppressed(combatant,c))
     return row ? clampInteger(row.level,1,6,1) : 0
 }
 
@@ -7888,7 +7927,7 @@ function getMovementCells(actor, full = false, position, standing=false,approach
     let base = Math.max(0, toNumber(waterSpeed(actor,position), 0) / 5)
     if(base>0 && actor.srd?.origins)base+=(approachBonus+terrainSpeed(actor,worldFor(actor),position))/5
     if(base>0 && actor.gruumsh?.blessing===3)base+=3
-    if (actor.activeEffects?.some(e=>e.kind==="haste")) base*=2
+    if (actor.activeEffects?.some(e=>e.kind==="haste" && !effectSuppressed(actor,e))) base*=2
     if (worldFor(actor)?.guardianSlow?.(actor,position)) base/=2
     if (actor.srdHold && (sizeRank(actor)-sizeRank(actor.srdHold.target)<2 ||
         actor.srdSecondHold && sizeRank(actor)-sizeRank(actor.srdSecondHold.target)<2)) base=Math.floor(base/2)
@@ -7930,6 +7969,7 @@ function isWithinFeet(actor, target, rangeFeet) {
 }
 
 function isCombatantInEffectArea(source, target, effect = {}) {
+    if (effectSuppressed(source,effect,target)) return false
     const radius = toNumber(effect.auraRadius ?? effect.auraRadiusFeet, 0)
     if (radius <= 0) return true
     if (worldFor(source) && !worldFor(source).lineOfEffect(source,target)) return false
@@ -8188,11 +8228,18 @@ function scoreMovementPosition(actor,target,rangeFeet,position,directPosition,co
     let auraScore = 0, incomingDamage = 0
     for (const aura of auras) if (isCombatantInEffectArea(aura.source,probe,aura.effect)) auraScore+=aura.weight
     auraScore *= (0.2 + intelligenceScale * 0.8)
+    const covered=context.fields && inAntimagic(probe)
     for (const {enemy,actions} of threats) {
         const distance=distanceBetweenCombatantsFeet(enemy,probe)
         let worst=0
         for(const row of actions) if (distance<=row.reach) {
-            worst=Math.max(worst,row.fixed ?? expectedDamageAtPosition(context.state,actor,probe,row.action))
+            if (covered && row.stopped) continue
+            // Non-save damage depends on the field, not the exact square.
+            // Saves can also change with distance to a friendly aura.
+            const damage=row.action.type==="save" ? expectedDamageAtPosition(context.state,actor,probe,row.action) :
+                covered ? row.covered??=expectedStrikeAtPosition(context.state,enemy,probe,row.action) :
+                    row.open??=expectedStrikeAtPosition(context.state,enemy,probe,row.action)
+            worst=Math.max(worst,damage)
         }
         incomingDamage+=worst
     }
@@ -8265,17 +8312,21 @@ function combatantAreasOverlap(left, right) {
 function movementContext(state,actor,target,plannedAction) {
     const opponents=aliveOpponentsFor(state,actor)
     const probe={...actor}
+    const fields=!!state.srdAntimagic?.size
+    if (fields) registerFields(state,[probe])
     const occupants=actor.srd?.monster?.swarm ? [] :
         state.combatants.filter(c=>c!==actor && !c.dead && c.currentHP>0 && !c.srd?.monster?.swarm)
     const threats=opponents.map(enemy=>{
         const move=getMovementCells(enemy,true)*5
-        const actions=enemy.actions.filter(a=>!a.disabled && a!==plannedAction && !["heal","effect"].includes(a.type)).map(action=>{
+        const blocked=fields && inAntimagic(enemy)
+        const actions=enemy.actions.filter(a=>!a.disabled && a!==plannedAction && !["heal","effect"].includes(a.type) &&
+            !(blocked && fieldStopsTargeting(a))).map(action=>{
             let range=getActionRangeFeet(action)
             if(hasAreaTemplate(action)) {
                 const area=getActionAreaSizeFeet(action)
                 range=["cone","line"].includes(getAreaShape(action)) ? Math.max(range,area) : isSourceAreaTemplate(action) ? area : range+area
             }
-            return {action,reach:move+range+.001,fixed:action.type==="save"?null:expectedDamageAtPosition(state,actor,probe,monsterAttack(enemy,action))}
+            return {action:monsterAttack(enemy,action),reach:move+range+.001,stopped:fields && fieldStopsTargeting(action)}
         })
         return {enemy,actions}
     })
@@ -8289,19 +8340,27 @@ function movementContext(state,actor,target,plannedAction) {
         }
         for(const effect of normalizeActiveEffects(provider.activeEffects)) {
             let weight=0
-            if(effect.endOfTurnTempHpFormula) weight+=Math.max(0,averageFormula(effect.endOfTurnTempHpFormula)-toNumber(actor.tempHP,0))*8
+            if(effect.endOfTurnTempHpFormula) weight+=Math.max(0,averageFormula(effect.endOfTurnTempHpFormula)-availableTempHP(actor))*8
             if(effect.saveBonusFormula) weight+=averageFormula(effect.saveBonusFormula)*(saveThreat?45:12)
             if(weight) auras.push({source,effect,weight})
         }
     }
-    return {state,probe,occupants,auras,threats,swarmBite:plannedAction?.srd?.bloodiedDice,startDistance:distanceBetweenCombatantsFeet(actor,target),
+    return {state,probe,fields,occupants,auras,threats,swarmBite:plannedAction?.srd?.bloodiedDice,startDistance:distanceBetweenCombatantsFeet(actor,target),
         aggression:getCombatantAggressionProfile(actor),intelligenceScale:getTacticalIntelligenceScale(state.options,actor)}
 }
 
+function expectedStrikeAtPosition(state,enemy,probe,action) {
+    if (state.srdAntimagic?.size && action.type==="attack" && action.attacks?.length) {
+        const attacks=action.attacks.map(part=>fieldStrike(state,enemy,action,part,probe))
+        action={...action,attacks}
+    }
+    return expectedDamageAgainstTargets(action,[probe],state.options)
+}
+
 function expectedDamageAtPosition(state, actor, probe, action) {
-    if (action.type !== "save") return expectedDamageAgainstTargets(action, [probe], state?.options ?? {})
     const ability = action.saveAbility || "dex"
     const auraBonus = estimatePassiveSaveAuraBonusAtPosition(state, actor, probe, ability)
+    if (!auraBonus) return expectedDamageAgainstTargets(action,[probe],state.options)
     const baseBonus = toNumber(probe.saveBonuses?.[ability], toNumber(probe.abilityMods?.[ability], 0))
     const adjustedProbe = {
         ...probe,
@@ -8310,6 +8369,7 @@ function expectedDamageAtPosition(state, actor, probe, action) {
             [ability]: baseBonus + auraBonus
         }
     }
+    if (state?.srdAntimagic?.size) registerFields(state,[adjustedProbe])
     return expectedDamageAgainstTargets(action, [adjustedProbe], state?.options ?? {})
 }
 
@@ -8318,7 +8378,7 @@ function estimatePassiveSaveAuraBonusAtPosition(state, actor, probe, ability) {
     for (const provider of state?.combatants ?? []) {
         if (provider.team !== actor.team) continue
         if (provider.dead || provider.currentHP <= 0) continue
-        const providerProbe = provider === actor ? { ...provider, position: probe.position } : provider
+        const providerProbe = provider === actor ? probe : provider
         for (const effect of normalizePassiveEffects(provider.passiveEffects)) {
             if (!effect.saveBonusFormula) continue
             if (effect.saveAbilities.length && !effect.saveAbilities.includes(ability)) continue
@@ -8450,8 +8510,8 @@ function basicFinisher(candidates,action,state,actor,sim) {
     const first=action.attacks?.[0] ?? action
     let best=null
     for (const t of candidates) {
-        const hp=t.currentHP+t.tempHP
-        if (hp<=0 || hp>=t.maxHP || best && hp>=best.currentHP+best.tempHP) continue
+        const hp=t.currentHP+availableTempHP(t)
+        if (hp<=0 || hp>=t.maxHP || best && hp>=best.currentHP+availableTempHP(best)) continue
         if (hp<=averageDamageAgainstTargets(first,[t],state.options,1,action) && canSee({state,sim},actor,t)) best=t
     }
     return best
@@ -8538,7 +8598,7 @@ function estimateOpportunityDropChance(sim,state,enemy,target,pair) {
     const auto=d20Chance(threshold,mode,true)
     const hit=Math.max(auto,attackHitChance(part.attackBonus ?? pair.action.attackBonus,target,mode))
     const crit=!state.options.useCriticalHits || target.srd?.stopCritical ? 0 : mode.criticalOnHit ? hit : auto
-    const hp=Math.max(1,target.currentHP+(target.tempHP??0))
+    const hp=Math.max(1,target.currentHP+availableTempHP(target))
     const parts=normalizeDamageParts(part.damageParts,{
         formula:part.damageFormula || pair.action.damageFormula || (part.conditionPayload ? "" : "1d6"),
         type:part.damageType ?? pair.action.damageType ?? ""

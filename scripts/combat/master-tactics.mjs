@@ -1,3 +1,6 @@
+import {registerFields} from "../scene/space-guards.mjs"
+import {getSaveBonus} from "./actor-stats.mjs"
+import {getArmorClass} from "../srd/armor.mjs"
 import {getTacticalIntelligence} from "./tactics.mjs"
 import {srdRule} from "../srd/rules.mjs"
 import {canReact} from "../srd/core.mjs"
@@ -23,6 +26,7 @@ export function readOpponent(ctx,target) {
     const next=target.turnSpellCast || target.bonusSpent ? Object.assign(Object.create(target),{
         turnSpellCast:null,bonusSpent:false,turnActionSpent:false,actionSlotsRemaining:1
     }) : target
+    if (next!==target && state.srdRegisteredFields) registerFields(state,[next])
     let highest=0
     for (const power of target.actions) {
         if (!power.executable || power.disabled || power.srd?.castTurns>1) continue
@@ -53,8 +57,8 @@ export function explainOpponent(ctx,target,ability) {
     const {sim,state,actor}=ctx
     if (!state.options.showDecisionReasons || !state.options.showDebugRun || !master(state,actor)) return
     const info=readOpponent(ctx,target)
-    const reasons=[ability ? "спасбросок "+ability.toUpperCase()+" "+(target.saveBonuses?.[ability]??target.abilityMods?.[ability]??0)
-        : "КД "+target.AC]
+    const reasons=[ability ? "спасбросок "+ability.toUpperCase()+" "+getSaveBonus(target,ability)
+        : "КД "+getArmorClass(target)]
     if (info.shield) reasons.push("доступен Щит +"+info.shield)
     if (info.legendary) reasons.push("легендарное сопротивление ×"+info.legendary)
     if (target.concentration) reasons.push("концентрация")

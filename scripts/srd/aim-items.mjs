@@ -1,12 +1,14 @@
+import {legacyRollKey,rollBonus} from "../combat/actor-stats.mjs"
+import {applicable} from "../combat/foundry-effects.mjs"
 import {antimagicAt} from "../scene/space-guards.mjs"
 const archeryId="ZYEqOSY9BLZs2GPx"
 
 function activeItem(i,rows) {
     const s=i.system
     return i.type==="equipment" && s.equipped && s.attuned && s.identified!==false && s.magicAvailable!==false &&
-        !rows(i.effects).some(e=>e.transfer && (e.disabled || e.isSuppressed) &&
+        !rows(i.effects).some(e=>e.transfer && !applicable(e) &&
             rows(e.system?.changes ?? e.changes).some(c=>c.key==="system.traits.weaponProf.value" ||
-                c.key==="system.bonuses.rsak.attack" || c.key==="system.bonuses.msak.attack"))
+                /^system\.bonuses\.[rm]sak\.attack$/.test(legacyRollKey(c.key))))
 }
 
 // Only equipped, in-stock equipment reaches this pass. A label, translated
@@ -49,9 +51,9 @@ export function addWarWand(actor,item,origin,transfer,document,rows) {
     list.push({id,bonus})
     if (list.length>1) list.sort((a,b)=>b.bonus-a.bonus)
     for (const kind of ["rsak","msak"]) {
-        const total=document.system?.bonuses?.[kind]?.attack
+        const total=rollBonus(document.system,kind,"attack")
         const raw=document._source?.system ?? document.system?._source
-        if (!total || total==="0" || raw && raw.bonuses?.[kind]?.attack===total ||
+        if (!total || total==="0" || raw && rollBonus(raw,kind,"attack")===total ||
             !transfer(item,"system.bonuses."+kind+".attack")) continue
         const applied=s.wandInAttack ??= {}
         applied[kind]=(applied[kind] || 0)+bonus

@@ -1,3 +1,4 @@
+import {wardsFor} from "./protective-items.mjs"
 import {waterJetFall} from "../origins/genasi.mjs"
 import {safeFall} from "./enhance-ability.mjs"
 import { suspendMovement } from "./movement-effects.mjs"
@@ -16,13 +17,14 @@ function move(ctx,target,elevation) {
 
 export function impact(ctx,target,height) {
     const glide=target.srd?.origins?.rules.glide?.[0]
-    if(glide && height>=10 && ctx.sim.canAct(target) && !target.srd?.wards?.fall){
+    const ring=wardsFor(target)?.fall
+    if(glide && height>=10 && ctx.sim.canAct(target) && !ring){
         if(!glide.reaction)height=Math.max(0,height-100)
         else if(takeReaction(target))return
     }
-    if(target.srd?.origins?.rules?.["element-burst"] && !target.srd?.wards?.fall)height=waterJetFall(ctx,target,height)
+    if(target.srd?.origins?.rules?.["element-burst"] && !ring)height=waterJetFall(ctx,target,height)
     const dice=Math.min(20,Math.floor(height/10))
-    if (target.dead || !dice || target.srd?.wards?.fall || safeFall(ctx,target,height)) return
+    if (target.dead || !dice || ring || safeFall(ctx,target,height)) return
     let amount=ctx.roller.roll(dice+"d6")
     if (knows(target,"slow-fall") && ctx.sim.canAct(target) && takeReaction(target))
         amount=Math.max(0,amount-5*(!target.srd?.classes?.monk && target.srd?.origins?.rules["slow-fall"]?target.proficiencyBonus:level(target,"monk")))
@@ -63,7 +65,7 @@ export function settleFalls(ctx,raised,reverse=true) {
         victim.position.elevation>floor && !airborne(victim) && !effect(victim,"feather-fall")
     const eligible=row=>drops(row) && row.victim.position.elevation-row.floor>=10 &&
         !safeFall(ctx,row.victim,row.victim.position.elevation-row.floor)
-    if (reverse) for (const row of raised) if (row.victim.srd?.wards?.fall && eligible(row))
+    if (reverse) for (const row of raised) if (wardsFor(row.victim)?.fall && eligible(row))
         protectedTargets.set(row.victim,{actor:row.victim,action:ringAction,slot:0})
     if (reverse) for (const caster of state.combatants) {
         if (!canReact(caster) || !knows(caster,"feather-fall")) continue

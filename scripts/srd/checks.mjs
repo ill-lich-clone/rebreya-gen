@@ -1,3 +1,4 @@
+import {effectSuppressed} from "../scene/space-guards.mjs"
 import {spendInk} from "../origins/ink.mjs"
 import {adviceBonus,vocabulary} from "../origins/preparation.mjs"
 import {share} from "../origins/rounding.mjs"
@@ -106,7 +107,7 @@ export function checkMode(ctx,actor,ability,opts={}) {
         advantage:!!(opts.advantage || actor.readThoughts?.has(opts.opponent) || ability==="wis" && effect(actor,"origin-shifting")?.mode==="wild" || actor.srd?.origins && checkAdvantage(actor,ability,opts) || opts.skill==="ste" && ability==="dex" && stealthBenefit(actor,opts) ||
             opts.activity==="climb" && opts.skill==="ath" && ability==="str" && !actor.srdMobilityBlocked && effect(actor,"climbing") ||
             sight && actor.srd?.wards?.eagleEyes || mode===1 || (size && !size.reduced) || effect(actor,"foresight") ||
-            enhance && ability===(enhance.ability ?? "con") || ability==="str" && !(actor.srdRaging && actor.srd?.heavyArmor) && actor.activeEffects?.some(e=>e.kind==="rage")),
+            enhance && ability===(enhance.ability ?? "con") || ability==="str" && !(actor.srdRaging && actor.srd?.heavyArmor) && actor.activeEffects?.some(e=>e.kind==="rage" && !effectSuppressed(actor,e))),
         disadvantage:!!(opts.disadvantage || actor.hexes?.some(e=>e.stat===ability) || visual && dimPenalty(ctx.state.world,actor,opts.subject) || actor.originWet || armorRollPenalty(actor.srd,ability) || ability==="str" && (actor.srdWeakened || actor.srdEffects?.some(e=>e.tendril)) || sunlight || sight && opts.subject?.srd?.wards?.elvenUp || (opts.skill==="ste" && actor.srd?.noisyArmor) || effect(actor,"hot-metal") || actor.srd?.monster?.fireAversion && effect(actor,"fire-aversion") || effect(actor,"eyebite")?.sickened || mode===-1 || size?.reduced || has(actor,"poisoned") || has(actor,"exhaustion") ||
             fear || (ability==="str" || ability==="con") && !!effect(actor,"staff-of-withering") ||
             ability && (actor.srdDisease?.ability===ability || effect(actor,"bestow-curse")?.ability===ability))

@@ -1,3 +1,5 @@
+import {grantShield,temporaryArmor} from "./armor.mjs"
+import {wardsFor} from "./protective-items.mjs"
 import {isJoint} from "../origins/cooperation.mjs"
 import {readGem} from "./checks.mjs"
 import {share} from "../origins/rounding.mjs"
@@ -755,11 +757,11 @@ function resolvePaidAction(ctx,candidates,placement) {
             break
         case "missiles": {
             const target = targets[0]
-            if (target.srd?.wards?.brooch) break
-            if (!(target.tempACBonus >= 5 || react(ctx, target, "shield"))) {
+            if (wardsFor(target)?.brooch || temporaryArmor(target)>=5) break
+            if (!react(ctx, target, "shield")) {
                 const value=spellAmount(ctx,"1d4+1","force",target)
                 for (let i = 0, n=hitCount(ctx); i < n && !target.dead; i++) damage(ctx, target, value, "force")
-            } else target.tempACBonus = Math.max(target.tempACBonus, 5)
+            } else grantShield(target)
             break
         }
         case "save": resolveSave(ctx, targets); break

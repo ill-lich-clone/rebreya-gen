@@ -19,18 +19,17 @@ import {touchesBand} from "./wall-band.mjs"
 import {onDeck,rampSteps} from "./stone-deck.mjs"
 import { prepareRegions } from "./regions.mjs"
 import { findPath } from "./path.mjs"
-import { ethereal, fogBlocksRay, living, outlined, veilSuppressed } from "./space-guards.mjs"
+import { effectSuppressed, ethereal, fogBlocksRay, living, outlined, sheltered, veilSuppressed } from "./space-guards.mjs"
 
 export { captureScene } from "./capture.mjs"
 
 const compiled = new WeakMap()
 const noDoors = Object.freeze([])
 const editable = wall => wall?.door === 1 && wall.ds !== 2
-const has = (actor, status) => status==="deafened" && windDeaf(actor) || actor.conditions?.some(c => (c.id ?? c) === status)
-const invisible = actor => (actor.invisible || has(actor,"invisible") && !veilSuppressed(actor) ||
-    actor.activeEffects?.some(e=>e.kind==="greater-invisibility")) && !outlined(actor) && !actor.originBranded && !actor.oathBranded
-const enchanted = (actor, key) => actor.srdEffects?.some(e => e.key === key && !e.removed)
-const sheltered = actor => enchanted(actor, "rope-trick") || enchanted(actor, "demiplane") || enchanted(actor, "meld-into-stone")
+const has = (actor, status) => status==="deafened" && windDeaf(actor) || actor.conditions?.some(c => (c.id ?? c) === status && !effectSuppressed(actor,c))
+const invisible = actor => (actor.invisible || has(actor,"invisible") ||
+    actor.activeEffects?.some(e=>e.kind==="greater-invisibility" && !effectSuppressed(actor,e))) && !outlined(actor) && !actor.originBranded && !actor.oathBranded
+const enchanted = (actor, key) => actor.srdEffects?.some(e => e.key === key && !e.removed && !effectSuppressed(actor,e))
 const rawDistance = (p, q, grid) => Math.hypot((p.x - q.x) * grid.feet, (p.y - q.y) * grid.feet, (p.elevation ?? 0) - (q.elevation ?? 0))
 const enabled = (source, darkness) => !source.darkness ||
     (darkness >= source.darkness.min && darkness <= source.darkness.max)
@@ -276,7 +275,7 @@ export function createSceneRuntime(snapshot) {
 
     function terrainContains(zone, point, flying, proposed) {
         if ((zone.grounded && flying) || !inZone(zone, point)) return false
-        if (zone.quake && antimagic.length && antimagic.some(z=>
+        if ((zone.quake || zone.magical) && antimagic.length && antimagic.some(z=>
             distance(grid,z.center,point)<=z.radius && (physical(z.center,point,proposed) ||
                 obstruction(z.center,point,proposed)<Infinity))) return false
         if (zone.clearings?.some(cube=>{
@@ -353,6 +352,7 @@ export function createSceneRuntime(snapshot) {
     }
 
     function crossesZone(z, a, b) {
+        if (z.magical && antimagic.length && antimagic.some(field=>fieldCovers(field,a) && fieldCovers(field,b))) return false
         if (z.kind==="illusion" && z.side) return throughImage(z,a,b,grid.feet)
         if (z.prism) return forceBetween(z.prism,a,b,grid.feet)
         if (z.band) return touchesBand(z.band,a,b,true)
@@ -499,9 +499,12 @@ export function createSceneRuntime(snapshot) {
         return choices
     }
 
+    function fieldCovers(z,point) {
+        return distance(grid,z.center,point)<=z.radius && (physical(z.center,point) || obstruction(z.center,point)<Infinity)
+    }
+
     function lightSuppressed(point) {
-        return antimagic.some(z=>distance(grid,z.center,point)<=z.radius &&
-            (physical(z.center,point) || obstruction(z.center,point)<Infinity))
+        return antimagic.some(z=>fieldCovers(z,point))
     }
 
     function lightAt(point,change,checkSun=false,requireLantern=false) {
@@ -564,6 +567,7 @@ export function createSceneRuntime(snapshot) {
                 if (!change?.lantern || change.replace!==z.id) apply(z,z.center)
                 continue
             }
+            if (z.magical && antimagic.length && lightSuppressed(point)) continue
             if (z.light) {
                 const cylinder=z.shape==="cylinder"
                 if (!cylinder || inZone(z,point)) apply({...z.light,priority:z.spellLevel>2?2:1},

@@ -1,3 +1,5 @@
+import {magicFlags} from "./combat/magic.mjs"
+import {applicable,effectKind,effectOrigin,effectRounds,effectUuid,projectChanges,separatePrepared,transferable} from "./combat/foundry-effects.mjs"
 import {curseGear} from "./origins/curses.mjs"
 import {validRide,tokenRide} from "./origins/mount.mjs"
 import {classBook,setAside} from "./origins/memory.mjs"
@@ -23,7 +25,7 @@ import {waterWeaponTags} from "./scene/water.mjs"
 import { feetPerUnit } from "./scene/units.mjs"
 import { abilityItems, abilityArmor, adjusted } from "./srd/ability-items.mjs"
 import { deviceSources } from "./srd/equipment.mjs"
-import { getAbilityMods, getSaveBonuses, statValue, equipmentAC } from "./combat/actor-stats.mjs"
+import { getAbilityMods, getSaveBonuses, rollBonus, statValue, equipmentAC } from "./combat/actor-stats.mjs"
 import { availableWeapon, unarmedStrike } from "./combat/equipped.mjs"
 import { activityCosts } from "./combat/resources.mjs"
 import { blessFields } from "./combat/bless.mjs"
@@ -142,7 +144,8 @@ class FoundryActorAdapter {
         if (!actor?.system?.attributes?.hp) warnings.push("не удалось распознать HP")
         if (Array.isArray(source.warnings)) warnings.push(...source.warnings)
         const attributes=actor.system?.attributes ?? {}
-        const conditions=getActorConditions(actor)
+        const activeEffects=[]
+        const conditions=getActorConditions(actor,items,activeEffects)
         const exhaustion=conditions.find(c=>c.id==="exhaustion")?.level ?? 0
         const movement=actorMovement(actor,attributes.movement,exhaustion)
         const hp=attributes.hp
@@ -200,6 +203,7 @@ class FoundryActorAdapter {
             resistances: getTraitValues(actor, "dr"),
             vulnerabilities: getTraitValues(actor, "dv"),
             immunities: getTraitValues(actor, "di"),
+            activeEffects,
             conditions: conditions.filter(c=>c.id!=="stable" && c.id!=="dead"),
             conditionImmunities: getTraitValues(actor, "ci"),
             passiveEffects,
@@ -209,6 +213,7 @@ class FoundryActorAdapter {
             passivePerception: adjusted(actor.system?.skills?.prc?.passive,gear?.wis?.delta),
             senses: actor.system?.attributes?.senses
         })
+        if (activeEffects.length) separatePrepared(actor,fighter,activeEffects)
         applySrdFeatures(fighter, actor, {CombatActionModel, items, devices, gear,originKeys:origins?.keys,book:context.book,spellStats:context.spellStats, preview:trial && isHeroPreview(actor),
             proficiency:item=>getItemProficiencyBonus(item,actor,context),
             monsterSave:(item,id)=>readMonsterSave(item,actor,context,id),
@@ -2063,7 +2068,7 @@ function appendWeaponDamageBonuses(formula, activity, item, actor, context) {
     const magic = getMagicBonus(item,context)
     if (magic) parts.push(String(magic))
 
-    const actorDamageBonus = readFormulaNumber(actor?.system?.bonuses?.[actionType]?.damage, actor, rollContext, 0, item, activity)
+    const actorDamageBonus = readFormulaNumber(rollBonus(actor?.system,actionType,"damage"), actor, rollContext, 0, item, activity)
     if (actorDamageBonus) parts.push(String(actorDamageBonus))
 
     return joinFormulaParts(parts)
@@ -2162,7 +2167,7 @@ function getLocalActivityAttackBonus(activity, item, actor, context) {
     const activityBonus = readFormulaNumber(attackBonusFormula, actor, rollContext, 0, item, activity)
     const itemMagic = formulaReferencesMagic(attackBonusFormula) ? 0 : magic
     const actionType = getActivityActionType(activity, item)
-    const actorBonus = readFormulaNumber(actor?.system?.bonuses?.[actionType]?.attack, actor, rollContext, 0, item, activity)
+    const actorBonus = readFormulaNumber(rollBonus(actor?.system,actionType,"attack"), actor, rollContext, 0, item, activity)
     return Math.round(abilityMod + proficiency + activityBonus + itemMagic + actorBonus)
 }
 
@@ -3701,7 +3706,7 @@ function conditionStatusRow(value) {
 }
 
 function conditionSourceIds(effect) {
-    const origin = cleanFormula(effect?.origin)
+    const origin = cleanFormula(effectUuid(effect))
     const token=origin.match(/(?:^|\.)Token\.([^.]+)/i)?.[1]
     const actor=origin.match(/(?:^|\.)Actor\.([^.]+)/i)?.[1]
     return {
@@ -3711,23 +3716,53 @@ function conditionSourceIds(effect) {
     }
 }
 
-function getActorConditions(actor) {
-    const conditions = collectionContents(actor?.effects).filter(effect=>!effect.disabled && !effect.isSuppressed).flatMap(effect => {
-        const source = conditionSourceIds(effect)
-        const statuses = effect?.statuses instanceof Set
-            ? [...effect.statuses]
-            : Array.isArray(effect?.statuses) ? effect.statuses : [effect?.statusId, effect?.system?.statusId]
-        return statuses.map(conditionStatusRow).filter(Boolean).map(status => ({
-            id: status.id,
-            ...(status.id==="exhaustion" && {level:effect.system?.level ?? effect.flags?.dnd5e?.exhaustionLevel}),
-            sourceKind: source.sourceKind,
-            sourceCombatantId: source.sourceCombatantId,
-            sourceActionId: source.sourceActionId,
-            durationRounds: clampInteger(effect?.duration?.rounds, 0, 100, 0),
-            remainingRounds: clampInteger(effect?.duration?.remaining ?? effect?.duration?.rounds, 0, 100, 0),
-            supported: status.supported
-        }))
-    })
+function getActorConditions(actor,items,activeEffects) {
+    const conditions=[]
+    const own=collectionContents(actor?.effects)
+    function collect(effect,transferred) {
+        if (!applicable(effect)) return
+        const source=conditionSourceIds(effect)
+        const time=effectRounds(effect)
+        if (time.durationRounds && !time.remainingRounds) return
+        const origin=transferred ?? effectOrigin(actor,items,source,effect)
+        const kind=effectKind(origin)
+        const flags=magicFlags(effect,origin)
+        // Equipment contributes its prepared numbers in importDefenses. The
+        // transferable status still needs its own duration and provenance.
+        if (!transferred) {
+            const mods=projectChanges(collectionContents(effect.system?.changes ?? effect.changes),!flags)
+            if (mods) {
+                if (Number.isFinite(actor.system?.attributes?.ac?.override)) delete mods.acBonus
+                if (kind==="haste") Object.assign(mods,{dexSaveAdvantage:true,hastedWeaponAttack:true,skipTurnOnEnd:true})
+                activeEffects.push({kind,sourceId:effect.id ?? effect._id,
+                    casterId:source.sourceCombatantId,label:effect.name,...time,...flags,...mods})
+            }
+        }
+        const statuses=effect.statuses ?? [effect.statusId,effect.system?.statusId]
+        for (const id of statuses) {
+            const status=conditionStatusRow(id)
+            if (status) conditions.push({
+                id:status.id,
+                ...(status.id==="exhaustion" && {level:effect.system?.level ?? effect.flags?.dnd5e?.exhaustionLevel}),
+                ...flags,
+                ...source,
+                ...time,
+                supported:status.supported
+            })
+        }
+    }
+    for (const effect of own) collect(effect)
+    const applied=actor?.allApplicableEffects?.() ?? actor?.appliedEffects
+    if (applied) {
+        const personal=new Set(own)
+        for (const effect of collectionContents(applied)) {
+            if (!personal.has(effect)) collect(effect,effect.parent ?? true)
+        }
+    } else {
+        for (const item of items) if (transferable(item)) {
+            for (const effect of collectionContents(item.effects)) if (effect.transfer) collect(effect,item)
+        }
+    }
     for (const id of actor?.statuses ?? []) {
         const row=conditionStatusRow(id)
         if(row && !conditions.some(c=>c.id===row.id)) conditions.push(row)
@@ -3741,25 +3776,48 @@ function getActorConditions(actor) {
     return conditions
 }
 
+// dnd5e 6 links an activity to an embedded ActiveEffect by ID. Only a
+// matching link may supply the status or its magic flag.
+function activityStatus(activity,item) {
+    const data=activity?.effects
+    const explicit=conditionStatusRow(activity?.condition ?? activity?.conditionId ?? data?.condition ?? data?.conditionId)
+    let fallback
+    const links=collectionContents(data)
+    for (const link of links) {
+        const id=link?._id ?? link?.id
+        const e=id && (item?.effects?.get?.(id) ?? collectionContents(item?.effects).find(row=>(row._id ?? row.id)===id))
+        if (e?.disabled || e?.isSuppressed || link?.disabled) continue
+        const direct=conditionStatusRow(link?.condition ?? link?.conditionId ?? link?.statusId)
+        if (direct && (!explicit || direct.id===explicit.id)) return [direct,e || link,link]
+        if (!e) continue
+        const statuses=collectionContents(e.statuses)
+        if (explicit && statuses.some(k=>conditionStatusRow(k)?.id===explicit.id)) return [explicit,e,link]
+        // Several links can be different stages of one save (e.g. Gorgon).
+        // Neither those nor special sub-actions imply a standalone status.
+        if (!explicit && links.length===1 && statuses.length===1 && getActivityType(activity)==="save" &&
+            (activity.activation?.type ?? item?.system?.activation?.type)!=="special") {
+            const status=conditionStatusRow(statuses[0])
+            if (status?.supported) fallback??=[status,e,link]
+        }
+    }
+    if (explicit) return [explicit,data]
+    return fallback ?? [conditionStatusRow(item?.system?.condition ?? item?.system?.conditionId),activity]
+}
+
 function getActivityConditionPayload(activity, item) {
-    const candidates = [
-        activity?.condition,
-        activity?.conditionId,
-        activity?.effects?.condition,
-        activity?.effects?.conditionId,
-        ...(Array.isArray(activity?.effects) ? activity.effects.flatMap(effect => [effect?.condition, effect?.conditionId, effect?.statusId]) : []),
-        item?.system?.condition,
-        item?.system?.conditionId
-    ]
-    const status = candidates.map(conditionStatusRow).find(Boolean)
+    const [status,source,link]=activityStatus(activity,item)
     if (!status) return null
-    const rawDuration = activity?.duration?.value ?? activity?.duration?.rounds ?? item?.system?.duration?.value
+    const duration=[activity?.duration,item?.system?.duration,source?.duration].find(d=>
+        d && (d.value!=null && d.value!=="" || d.rounds!=null || d.seconds!=null))
+    const rawDuration=duration?.value ?? duration?.rounds ?? duration?.seconds
     const durationIsValid = rawDuration == null || rawDuration === "" || (Number.isFinite(Number(rawDuration)) && Number(rawDuration) >= 0)
-    const durationRounds = clampInteger(rawDuration, 0, 100, 0)
+    const durationRounds=clampInteger(effectRounds({duration}).durationRounds,0,100,0)
     const ability = cleanFormula(activity?.save?.ability ?? activity?.save?.abilityId)
     const dc = readNumber(activity?.save?.dc?.value ?? activity?.save?.dc, 0)
     return {
         id: status.id,
+        ...magicFlags(source,item),
+        ...(link?.onSave===true && {onSave:true}),
         durationRounds,
         endSave: activity?.effects?.saveAtEnd === true && ability && dc > 0 ? { ability, dc } : null,
         supported: status.supported && durationIsValid && (activity?.effects?.saveAtEnd !== true || Boolean(ability && dc > 0))

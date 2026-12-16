@@ -1,3 +1,4 @@
+import {getSaveBonus} from "../combat/actor-stats.mjs"
 import {d20Chance} from "../combat/roll-chance.mjs"
 import {applyCondition,attach,effect,has,push,save,putToSleep} from "./core.mjs"
 import {markCompulsion} from "./compulsion.mjs"
@@ -20,7 +21,7 @@ function plan(ctx,ignoreRange) {
         ignoreRange,suppressReasoning:true,
         areaScore(t) {
             if (!eligible(t,key,condition)) return 0
-            const bonus=t.saveBonuses[ability] ?? t.abilityMods[ability] ?? 0
+            const bonus=getSaveBonus(t,ability)
             const chance=1-d20Chance(action.saveDC-bonus,sim.saveRollMode(t,ability,state,{action}))
             let weight=score*chance
             if (key==="weakening-breath" && !t.actions.some(x=>x.tags?.includes("str"))) weight*=.35

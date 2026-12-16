@@ -1,3 +1,4 @@
+import {inAntimagic} from "../scene/space-guards.mjs"
 import {active,applyCondition,attach,canHear,canReact,canSee,has,isWeapon,mod,nearby,protectedFromControl,save,takeReaction} from "../srd/core.mjs"
 import {srdRule} from "../srd/rules.mjs"
 import {offerTemporaryHP} from "../combat/temporary-hp.mjs"
@@ -6,7 +7,8 @@ import {charged,expend,originRule} from "./rules.mjs"
 export const scare=(action,repeat)=>repeat==="frightened" || action?.srd?.control==="frightened" ||
     action?.conditionPayload?.id==="frightened" || srdRule(action?.srd?.key)?.condition==="frightened"
 const ignoresFearImmunity=(actor,id)=>id==="frightened" && !!originRule(actor,"fear-master")
-export const resistsCondition=(actor,t,id)=>t.conditionImmunities?.includes(id) && !ignoresFearImmunity(actor,id)
+export const resistsCondition=(actor,t,id)=>t.conditionImmunities?.includes(id) && !ignoresFearImmunity(actor,id) &&
+    !(t.srd?.itemConditions?.includes(id) && inAntimagic(t))
 const value=a=>Math.max(2,Math.floor((a?.proficiencyBonus||2)/2))
 export function markFear({state,actor},target,action,condition){
     const master=ignoresFearImmunity(actor,"frightened")

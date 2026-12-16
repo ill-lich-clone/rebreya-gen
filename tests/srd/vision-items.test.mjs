@@ -236,12 +236,16 @@ check("antimagic temporarily suppresses the stone and the dust on a creature and
         }
         assert.ok(c.use())
         active(true)
+        const stored=effect(actor,key)
+        assert.ok(stored?.magical)
         const mage=field(c,2)
         active(false)
-        assert.ok(effect(actor,key))
+        assert.ok(actor.srdEffects.includes(stored) && !stored.removed)
+        assert.ok(!effect(actor,key))
         mage.position=pos(12)
         c.sim.moved(state,mage,c.roller,c.roundStats,10)
         active(true)
+        assert.equal(effect(actor,key),stored)
         assert.equal(actor.resourcesUsed,1)
     }
 })

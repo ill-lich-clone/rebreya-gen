@@ -4,6 +4,7 @@ import {syncPower} from "./staff-power.mjs"
 import {antimagicAt} from "../scene/space-guards.mjs"
 import {attach,detach,effect} from "./core.mjs"
 import {ceiling,checkFlight,onFlightEnd} from "./flight.mjs"
+import {syncControl} from "./compulsion.mjs"
 import {refreshMovement} from "./movement-effects.mjs"
 
 const shoes="ZgXJE9pjvZLMCeHg"
@@ -49,7 +50,7 @@ export function mobilityGear(actor,item,id,rows,add) {
 
 export function prepareMobility(state,actor) {
     const wards=actor.srd.wards ?? {}
-    if (!actor.srd.powerGear && !actor.srd.hammer && !wards.spiderShoes && !wards.waterRing && !wards[speed] && !wards.wingedBoots && !wards[wings]) return
+    if (!actor.srd.powerGear && !actor.srd.hammer && !wards.freeAction && !wards.mantaUp && !wards.spiderShoes && !wards.waterRing && !wards[speed] && !wards.wingedBoots && !wards[wings]) return
     ;(state.mobilityUsers??=new Set()).add(actor)
     if (wards.spiderShoes || wards.wingedBoots) refreshMovement(actor)
 }
@@ -76,6 +77,7 @@ export function syncMobility(ctx,moved) {
         if (actor.srd?.powerGear) syncPower(actor,blocked)
         if (actor.srd?.hammer) syncHammer(state,actor)
         if (!actor.srd?.wards && !actor.srdEffects?.length) return
+        if (actor.srdEffects?.length) syncControl(actor)
         refreshMovement(actor)
         if (blocked && (actor.srdClimbing || actor.flying)) checkFlight({...state.turn,...ctx,actor,
             roller:ctx.roller ?? state.turn?.roller ?? state.roller,

@@ -55,7 +55,7 @@ import {movementBoundary} from "../origins/movement.mjs"
 import {beforeRoll,saveAdvantage,improveRoll,surpriseDamage,criticalDice} from "../origins/rolls.mjs"
 import {originReduction,witnessDeath} from "../origins/defenses.mjs"
 import {repeatMelody} from "./harpy-song.mjs"
-import {antimagicAt} from "../scene/space-guards.mjs"
+import {antimagicAt,effectSuppressed} from "../scene/space-guards.mjs"
 import {guardianShield,boundGuardian} from "./monster-support.mjs"
 import {packArrives,dismissPack} from "./monster-arrivals.mjs"
 import {countercharmSave,canPerform} from "./countercharm.mjs"
@@ -74,7 +74,7 @@ import {whelmTurn} from "./elemental-actions.mjs"
 import {burnTurn} from "./elemental-body.mjs"
 import {monsterDrop} from "./monster-burst.mjs"
 import {cutWeb} from "./monster-powers.mjs"
-import {wardSave} from "./protective-items.mjs"
+import {wardSave,wardsFor} from "./protective-items.mjs"
 import {packAdvantage,legendarySave,parry,tacticDamage} from "./monster-traits.mjs"
 import {normalRangeFeet} from "./weapon-skills.mjs"
 import {investigateImage,touchImage} from "./illusions.mjs"
@@ -466,7 +466,7 @@ function afterDamage(ctx, { target, damage: value, action, parts, critical, save
     if (target.srdFeyCharm) feyHarm(ctx,target,true)
     if(target.packLeader && value>0 && !environmental)endTaming(ctx,target)
     if (value>0 && target.srdLured && (environmental || actor!==target.srdLured.actor)) repeatMelody(ctx,target)
-    if (value>0 && target.srd?.wards?.cloak) target.displacementLost=true
+    if (value>0 && wardsFor(target)?.cloak) target.displacementLost=true
     if (value>0 && target.srdDisease?.key==="slimy-doom") diseaseHit(ctx,target)
     if (!environmental && target.srd?.elementalKind && value>0) ringDamage(actor,target)
     if(!environmental && actor.srd?.origins?.rules.hinder && value>0)hinder(ctx,target)
@@ -670,6 +670,7 @@ function triggerZones(ctx, phase) {
     for (const entry of state.srdZones) {
         if (entry.removed || !entry.rule?.when || !entry.occupants) continue
         const { rule, key, action } = entry
+        if (effectSuppressed(actor,entry)) continue
         const present = !actor.srdIsolated && inside(state, entry, actor)
         if (!present && key==="moonbeam") entry.locked?.delete(actor.id)
         if (!present && key==="web") {
@@ -791,7 +792,7 @@ function boundary(ctx, phase) {
             actor.srdBrokenTendrils=(actor.srdBrokenTendrils??actor.srd.tendrilsSpent)-1
         if (state.srdHags?.size || actor.srdAverted?.size) seeHags(ctx)
         if (actor.displacementLost) actor.displacementLost=false
-        if (actor.srd?.wards?.stabilize && !actor.dead && actor.lifeState==="unstable" && !actor.currentHP) {
+        if (wardsFor(actor)?.stabilize && !actor.dead && actor.lifeState==="unstable" && !actor.currentHP) {
             actor.lifeState="stable"
             actor.deathSuccesses=actor.deathFailures=0
             ctx.sim.log(state,actor.name+" — Медальон затягивающихся ран стабилизировал владельца")
@@ -844,7 +845,8 @@ function boundary(ctx, phase) {
         for (const entry of [...state.srdEffects]) {
             if (entry.removed) continue
             const key = entry.key
-            if (entry.target === actor && phase === "end") {
+            const activeHere=!effectSuppressed(entry.target,entry)
+            if (activeHere && entry.target === actor && phase === "end") {
                 if (key==="intimidating-presence" && (!nearby(ctx,entry.actor,actor,60) || !canSee(ctx,entry.actor,actor))) {
                     detach(ctx,entry)
                     continue
@@ -856,8 +858,8 @@ function boundary(ctx, phase) {
                     detach(ctx, entry)
                 }
             }
-            if (phase==="start" && entry.actor===actor && key==="earthbind")earthboundDescent(ctx,entry)
-            if (phase === "start" && entry.target === actor) {
+            if (activeHere && phase==="start" && entry.actor===actor && key==="earthbind")earthboundDescent(ctx,entry)
+            if (activeHere && phase === "start" && entry.target === actor) {
                 if (key === "heroism" && entry.actor.srd.mod > actor.tempHP) {
                     offerTemporaryHP(actor,entry.actor.srd.mod,entry)
                 }
@@ -866,7 +868,7 @@ function boundary(ctx, phase) {
                     damage({...ctx,actor:entry.actor,action:entry.action},actor,roller.roll(entry.action.srd.formula),"poison")
                 if (entry.blocksReactions) lockReactions(actor)
             }
-            if (phase === "start" && key === "holy-nimbus" && actor.team !== entry.actor.team && actor.team!=="neutral" &&
+            if (phase === "start" && key === "holy-nimbus" && !effectSuppressed(entry.actor,entry,actor) && actor.team !== entry.actor.team && actor.team!=="neutral" &&
                 !actor.srdIsolated && !entry.actor.srdIsolated && (state.world?.brightFrom?.(entry.zone,actor) ?? nearby(ctx, entry.actor, actor, 30))) {
                 damage({ ...ctx, actor: entry.actor, action: entry.action }, actor, 10, "radiant")
             }

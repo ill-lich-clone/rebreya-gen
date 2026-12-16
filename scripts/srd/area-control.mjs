@@ -1,3 +1,4 @@
+import {getSaveBonus} from "../combat/actor-stats.mjs"
 import {resistsCondition} from "../origins/fear.mjs"
 import {countercharmSave} from "./countercharm.mjs"
 import {carefulRecipients} from "./save-choice.mjs"
@@ -26,7 +27,7 @@ export function controlPlacement(ctx,key,rule) {
             key==="fear" && (knows(t,"brave") || knows(t,"steel-will")) ||
             countercharmSave(ctx,t,action)
         const mode=sim.saveRollMode(t,rule.ability,state,{action,advantage})
-        const bonus=t.saveBonuses?.[rule.ability] ?? t.abilityMods?.[rule.ability] ?? 0
+        const bonus=getSaveBonus(t,rule.ability)
         const chance=1-d20Chance(action.saveDC-bonus,mode)
         odds.set(t,chance)
         return friend ? -1.5*chance : chance

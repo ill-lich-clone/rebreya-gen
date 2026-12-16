@@ -142,10 +142,17 @@ check("ring AI can conceal a distant wearer but does not cycle or hide from blin
     assert.equal(c.score(),0)
     target.senses.blindsight=0
     assert.ok(c.cast(c.action))
+    const status=actor.conditions.find(e=>e.id==="invisible")
+    const veil=actor.srdRingVeil
+    const spent=actor.resourcesUsed
+    assert.ok(status?.magical && veil && has(actor,"invisible") && !state.world.canSee(target,actor))
     const anti=area(c,"antimagic-field")
-    assert.ok(state.world.canSee(target,actor) && has(actor,"invisible"))
+    assert.ok(state.world.canSee(target,actor) && !has(actor,"invisible"))
+    assert.ok(actor.conditions.includes(status) && actor.srdEffects.includes(veil) && !veil.removed)
     detach(c,anti)
-    assert.ok(!state.world.canSee(target,actor))
+    assert.ok(has(actor,"invisible") && !state.world.canSee(target,actor))
+    assert.equal(actor.srdRingVeil,veil)
+    assert.equal(actor.resourcesUsed,spent)
     const outline=area(c,"faerie-fire")
     assert.ok(state.world.canSee(target,actor))
     detach(c,outline)

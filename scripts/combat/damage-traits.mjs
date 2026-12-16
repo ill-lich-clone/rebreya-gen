@@ -1,3 +1,4 @@
+import {effectSuppressed,inAntimagic} from "../scene/space-guards.mjs"
 import {purified,preservesLife} from "../origins/auras.mjs"
 import {originAmount} from "../origins/rules.mjs"
 import {underwater} from "../scene/water.mjs"
@@ -11,22 +12,25 @@ const contains = (list,type) => list?.length && (list.includes(type) || list.som
 // Read live traits once for each damage part. No normalization or cloning of
 // unrelated attacks/conditions/effects on the scoring path.
 function defenses(target, type, magical, material) {
-    const petrified=target.conditions?.some(c=>c.id==="petrified" || c==="petrified")
+    const petrified=target.conditions?.some(c=>(c.id ?? c)==="petrified" && !effectSuppressed(target,c))
     if (petrified && (type==="poison" || type==="disease") || type==="thunder" && target.srdSilenced) return IMMUNE
     let flags=petrified || type==="fire" && underwater(target) ? RESISTANT : 0
     if (!type) return flags
     if (type==="poison" && target.srd?.origins?.rules?.["branch-infection"] && target.currentHP*2>target.maxHP)flags|=RESISTANT
     if (type==="poison" && purified(target) || type==="necrotic" && preservesLife(target)) flags|=RESISTANT
-    if (type==="fire" && target.srd?.frostBrands?.some(i=>!target.srdDropped?.has(i.sourceId))) flags|=RESISTANT
+    if (type==="fire" && target.srd?.frostBrands?.some(i=>!target.srdDropped?.has(i.sourceId)) && !inAntimagic(target)) flags|=RESISTANT
     const direct=physical.has(type)
     const magic=magical && direct && target.srd?.magicBypass
     const treated=material && direct && target.srd?.materialBypass?.[material]
-    if (!magic?.di && !treated?.di && contains(target.immunities,type)) return IMMUNE
-    if (!magic?.dr && !treated?.dr && contains(target.resistances,type) || contains(target.temporaryResistances,type) ||
-        target.srd?.wards?.resistanceArmor?.type===type) flags|=RESISTANT
+    if (!magic?.di && !treated?.di && contains(target.immunities,type) &&
+        !(target.srd?.itemImmunities?.includes(type) && inAntimagic(target))) return IMMUNE
+    if (!magic?.dr && !treated?.dr && contains(target.resistances,type) &&
+        !(target.srd?.itemResistances?.includes(type) && !target.srd.retainedDR?.includes(type) && inAntimagic(target)) ||
+        contains(target.temporaryResistances,type) && !(target.resistanceOrigin?.type===type && effectSuppressed(target,target.resistanceOrigin)) ||
+        target.srd?.wards?.resistanceArmor?.type===type && !inAntimagic(target)) flags|=RESISTANT
     if (!magic?.dv && !treated?.dv && contains(target.vulnerabilities,type)) flags|=VULNERABLE
     for (const effect of target.activeEffects ?? []) {
-        if (effect.kind==="stoneskin" && magical) continue
+        if (effect.kind==="stoneskin" && magical || effectSuppressed(target,effect)) continue
         if (contains(effect.immunities,type)) return IMMUNE
         if (contains(effect.resistances,type)) flags|=RESISTANT
         if (contains(effect.vulnerabilities,type)) flags|=VULNERABLE

@@ -4,6 +4,7 @@ import {knows} from "../srd/core.mjs"
 import {avoidDanger} from "../srd/compulsion.mjs"
 import {normalRangeFeet} from "../srd/weapon-skills.mjs"
 import {body} from "../scene/geometry.mjs"
+import {registerFields} from "../scene/space-guards.mjs"
 
 export function skirmisher(options,actor) {
     return !usesDirectTactics(options,actor) &&
@@ -63,6 +64,7 @@ export function safeApproach(sim,state,actor,target,range,movement,reach,arrived
     const avoid=avoidDanger(state,actor)
     const path=world.path(actor,target,range,state.combatants,null,null,avoid)
     const probe=Object.create(actor)
+    if (state.srdAntimagic?.size) registerFields(state,[probe])
     let cost=0,from=actor.position
     for (const [i,step] of path.entries()) {
         cost+=step.cost
@@ -154,6 +156,7 @@ export function lineUpShot(sim,state,actor,action,range,roller,stats,movement,re
     if (!baseline) return false
 
     const probe=Object.create(actor)
+    if (state.srdAntimagic?.size) registerFields(state,[probe])
     // Only the target stays fixed. Re-evaluate its view from each new square.
     const view={sees:true,seen:false}
     const forecast=checkSight ? {sightChecks:new Map([[target,view]])} : undefined
@@ -192,6 +195,7 @@ export function takeCover(sim,state,actor,roller,stats,left,allowed) {
     const {hold,exposed}=firingLane(sim,state,actor,turn.shot,observers,witnesses)
     if (hold || !exposed) return
     const probe=Object.create(actor)
+    if (state.srdAntimagic?.size) registerFields(state,[probe])
     const avoid=avoidDanger(state,actor)
     for (const [dx,dy] of offsets) {
         const p=probe.position={...actor.position,x:actor.position.x+dx,y:actor.position.y+dy}

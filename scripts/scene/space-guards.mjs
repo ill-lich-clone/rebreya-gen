@@ -1,17 +1,26 @@
+import {fieldException,magicalSource} from "../combat/magic.mjs"
 import {forceBetween} from "./force.mjs"
 import { body, wallIntersection, distance } from "./geometry.mjs"
 
 // Combatant references are unique per run. No live state or functions are
 // attached to the actor data that is exported or sent to another worker.
 const battles = new WeakMap()
+const coverage = new WeakMap()
 const defaultGrid = { type: 1, feet: 5, diagonals: 0, defaultLevel: "" }
 const spell = action => action?.tags?.includes("spell") || action?.spellLevel > 0
 const magicEffect=action=>spell(action) || action?.tags?.includes("spellAttack") ||
+    (action?.type==="srd" || action?.type==="effect" || action?.type==="save" || action?.type==="condition" ||
+        action?.type==="heal" || action?.type==="damage" || action?.srd?.dose) &&
+        (magicalSource(action) || action.effect?.magical || action.conditionPayload?.magical && !action.damageFormula) ||
     action?.srd?.magical && (action.srd.pulse || action.srd.monsterField || action.srd.disruptLife || action.srd.key==="luring-song") ||
     action?.srd?.innateVeil || action?.srd?.teleport || action?.srd?.activeItem || action?.srd?.key==="consume-life"
-const has = (actor, key) => actor?.srdEffects?.some(e => e.key === key && !e.removed)
+const has = (actor, key) => actor?.srdEffects?.some(e => e.key === key && !e.removed && !effectSuppressed(actor,e))
 export const ethereal=actor=>actor?.etherealPlane===true || !!actor?.srdEffects?.some(e=>!e.removed && (e.key==="etherealness" || e.key==="blink" && e.away))
 export const outlined=t=>!!t?.srdOutline && !t.srdOutline.dormant && !t.srdOutline.absent
+// Pockets are a geometric boundary for the field itself. Querying their
+// suppression while computing that boundary would recurse into lineOfEffect.
+const pocket=e=>!e.removed && (e.key==="rope-trick" || e.key==="demiplane" || e.key==="meld-into-stone")
+export const sheltered=actor=>!!actor?.srdEffects?.some(pocket)
 export const living = actor => !["undead", "construct"].includes(actor?.srd?.kind || actor?.creatureType)
 export function registerFields(state,entrants) {
     if (entrants) {
@@ -31,14 +40,52 @@ function within(world, zone, actor) {
     return distance(defaultGrid, body(defaultGrid, zone), body(defaultGrid, actor)) <= zone.radius
 }
 
+// A ray is reusable only for the same field, token footprint, plane and
+// scene revision. A step may mutate coordinates in place. Snapshot numbers,
+// not position references, and never hold simulation data on exported tokens.
+function fieldReaches(world,field,target) {
+    const a=field.actor.position,b=target?.position
+    if (!b || target.srdIsolated || sheltered(target)) return false
+    const plane=ethereal(field.actor)
+    if (plane!==ethereal(target)) return false
+    const radius=field.zone.radius
+    const revision=world?.sightRevision
+    if (!Number.isFinite(revision)) return within(world,{position:a,radius,etherealPlane:plane},target)
+    let cache=coverage.get(field)
+    if (!cache) coverage.set(field,cache=new WeakMap())
+    const last=cache.get(target)
+    const level=b.levelId || target.levelId,height=b.elevation ?? target.elevation
+    if (last && last.revision===revision && last.world===world && last.radius===radius && last.plane===plane &&
+        last.ax===a.x && last.ay===a.y && last.az===a.elevation && last.al===a.levelId &&
+        last.x===b.x && last.y===b.y && last.z===height && last.level===level &&
+        last.w===target.size?.width && last.h===target.size?.height && last.depth===target.depth) return last.result
+    const origin={position:a,etherealPlane:plane}
+    const result=world.distance(origin,target)<=radius && world.lineOfEffect(origin,target)
+    cache.set(target,{revision,world,radius,plane,ax:a.x,ay:a.y,az:a.elevation,al:a.levelId,
+        x:b.x,y:b.y,z:height,level,w:target.size?.width,h:target.size?.height,depth:target.depth,result})
+    return result
+}
+
 export function antimagicAt(state,target) {
     if (!state?.srdAntimagic?.size) return false
     for (const field of state.srdAntimagic) {
         const {actor,zone,removed}=field
         if (removed || actor.srdIsolated || zone.absent || !actor.position) continue
-        if (within(state.world,{position:actor.position,radius:zone.radius,etherealPlane:ethereal(actor)},target)) return field
+        if (fieldReaches(state.world,field,target)) return field
     }
     return false
+}
+
+// Test at the point of use. Moving the source or recipient, opening a door,
+// or removing one of several fields can change the answer within a turn.
+export function inAntimagic(actor) {
+    const state=battles.get(actor)
+    return !!state?.srdAntimagic?.size && !!antimagicAt(state,actor)
+}
+
+export function effectSuppressed(actor,entry,recipient) {
+    return entry?.magical===true && !entry.antimagicImmune && entry.key!=="antimagic-field" &&
+        (inAntimagic(actor) || !!recipient && recipient!==actor && inAntimagic(recipient))
 }
 
 export function songSuppressed(t) {
@@ -48,10 +95,18 @@ export function songSuppressed(t) {
 
 export const veilSuppressed=t=>!!(t?.srdVeil || t?.srdRingVeil || t?.srdDust) && !!antimagicAt(battles.get(t),t)
 
+function fieldExempt(action) {
+    return fieldException(action) || fieldException(action?.effect) || fieldException(action?.conditionPayload)
+}
+
+export function fieldStopsTargeting(action) {
+    return !!(magicEffect(action) || action?.srd?.specialThrow || action?.srd?.key==="mace-of-terror") && !fieldExempt(action)
+}
+
 export function spaceAllowed(actor, action) {
     if (has(actor, "gaseous-form") && (action?.type === "attack" || spell(action) || action?.tags?.includes("weaponAttack"))) return false
     if (!magicEffect(action) && !action?.srd?.device && action?.srd?.dose?.kind!=="climbing") return true
-    return !antimagicAt(battles.get(actor),actor)
+    return !inAntimagic(actor) || fieldExempt(action)
 }
 
 function ordinaryProjectile(actor,action) {
@@ -71,8 +126,7 @@ export function spaceCanTarget(actor, target, action) {
     }
     const state = battles.get(actor) ?? battles.get(target)
     if (!state?.srdZones?.length || !actor?.position || !target?.position) return true
-    if (state.srdAntimagic?.size && (magicEffect(action) || action?.srd?.specialThrow ||
-        action?.srd?.key==="mace-of-terror") && antimagicAt(state,target)) return false
+    if (state.srdAntimagic?.size && fieldStopsTargeting(action) && antimagicAt(state,target)) return false
     const { world } = state
     for (const {zone} of state.srdZones) {
         if (zone.kind === "globe" && spell(action) && (action.spellLevel ?? action.srd?.level ?? 0) <= zone.limit &&
